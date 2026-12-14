@@ -1,0 +1,31 @@
+<body><script>
+// chrome stub with persistent store across "page loads" via sessionStorage
+const S = JSON.parse(sessionStorage.store || '{}'); const save = () => (sessionStorage.store = JSON.stringify(S));
+const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } } },
+  storage: { onChanged: { addListener(f) { L.push(f); } },
+    local: { get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k||{}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); save(); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); save(); fire(ch); } } } };
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+// fake bank: 6 offers; signs out after 3 adds; "user" signs in 4s later (same page, no reload)
+let signedOut = false, added = new Set(), clicks = 0; const log = [];
+const offers = [1,2,3,4,5,6].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
+PerkRunner.register({
+  bank: 'fake', name: 'Fake', signedOut: () => signedOut, isOffersPage: () => true, ready: async () => {},
+  currentCard: () => 'Card …1234', listCards: async () => [{ label: 'Card …1234', index: 0 }], onCard: () => true,
+  cardIdentity: () => ({ accountId: '1' }), steps: () => ['identify', 'add', 'scan'],
+  loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
+  canAdd: (e) => !added.has(e.id),
+  addOne: async (e) => { clicks++; added.add(e.id); log.push('add ' + e.id); if (added.size === 3) { signedOut = true; log.push('SIGNED OUT'); setTimeout(() => { signedOut = false; log.push('SIGNED IN'); }, 4000); } return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
+});
+window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }], details: false }, {}, () => {});
+const statuses = []; setInterval(async () => { const st = (await chrome.storage.local.get('status')).status; if (st && statuses.at(-1) !== st.state + ': ' + st.text.split('\n')[0]) statuses.push(st.state + ': ' + st.text.split('\n')[0]); }, 200);
+// × on the progress box early in the run: it must stay closed while the run carries on
+let xClosed = null;
+setTimeout(() => { const x = document.querySelector('[data-perkit-x]'); if (x) { x.click(); xClosed = true; } }, 1500);
+setTimeout(() => { document.title = JSON.stringify({ log, clicks, statuses, final: S.status?.text, runLeft: !!S.activeRun, lockLeft: !!S.runLock, xClosed, boxAfterX: !!document.querySelector('[data-perkit-text]') }); }, 40000);
+</script></body>

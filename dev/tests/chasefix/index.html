@@ -1,0 +1,20 @@
+<script src="chase-data.js"></script><script src="chase-listen.js"></script>
+<script>
+const res = [];
+document.addEventListener('perkit:chase-data', (e) => res.push(JSON.parse(e.detail)));
+const U = '/svc/digital-customer-targeted-offers/v3/customer-offers?offer-count=&a=1';
+(async () => {
+  // 1. XHR, like Chase today: page must get the untouched response
+  const pageGot = await new Promise((r) => { const x = new XMLHttpRequest(); x.open('GET', U); x.onload = () => r(JSON.parse(x.responseText).primaryIndividualEnterprisePartyIdentifier); x.send(); });
+  // 2. XHR with responseType json
+  const pageGotJson = await new Promise((r) => { const x = new XMLHttpRequest(); x.open('GET', U); x.responseType = 'json'; x.onload = () => r(x.response.customerOffers.length); x.send(); });
+  // 3. fetch
+  const f = await fetch(U); const fj = await f.json();
+  // 4. unrelated request not captured
+  await fetch('/index.html');
+  await new Promise((r) => setTimeout(r, 300));
+  // 5. late listener asks for cached data
+  let late = 0; document.addEventListener('perkit:chase-data', () => late++); document.dispatchEvent(new CustomEvent('perkit:chase-data-request'));
+  document.title = JSON.stringify({ pageGot, pageGotJson, fetchOk: fj.customerOffers[0].offers.length, events: res.length, offers: res[0]?.offers.length, account: res[0]?.account, leaked: JSON.stringify(res).includes('SECRET'), late });
+})();
+</script>

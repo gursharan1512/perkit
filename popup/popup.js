@@ -1,0 +1,758 @@
+const $ = (id) => document.getElementById(id);
+let tabId = null;
+let bank = null; // PerkBanks entry for the current tab, or null
+let ready = false;
+let running = false;
+let listView = false; // "All banks" opened from a bank's screen (Back button)
+
+// ---------- talking to the bank tab ----------
+
+async function send(cmd, extra = {}) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, { cmd, ...extra });
+  } catch {
+    return { ok: false, error: `Refresh the ${bank?.name || 'bank'} page, then try again.` };
+  }
+}
+
+// A run moving between pages (Amex) has no page answering for a moment; it still counts as running.
+async function runInProgress() {
+  const run = await PerkStore.getRun();
+  if (!run) return false;
+  const { runLock } = await chrome.storage.local.get('runLock');
+  return !!runLock && runLock.token === run.token && Date.now() - runLock.beat < PerkStore.LOCK_FRESH_MS;
+}
+
+async function checkTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  tabId = tab?.id;
+  bank = PerkBanks.forUrl(tab?.url);
+  let ping = bank ? await send('ping') : null;
+  // The tab must be running this same PerkIt version (it keeps old code until refreshed).
+  if (ping?.ok && ping.version !== chrome.runtime.getManifest().version) {
+    ping = { ok: false, error: `PerkIt was updated. Refresh the ${bank.name} page, then open PerkIt again.` };
+  }
+  ready = !!(ping?.ok && ping.onOffersPage);
+  running = !!ping?.running || (await runInProgress());
+
+  $('cardsTitle').textContent = bank ? `Your ${bank.name} cards` : 'Your cards';
+  $('buttons').hidden = !ready || running;
+  $('connect').hidden = ready || running;
+  if (bank) {
+    $('orderHint').textContent = bank.orderHint;
+    if (!editing) $('editCards').textContent = bank.orderHint ? 'Change order' : 'Edit';
+  }
+  if (!ready && !running) {
+    $('hint').textContent = !bank
+      ? 'Sign in to your bank, then open its offers page.'
+      : ping?.ok
+        ? `Sign in and go to the ${bank.name} offers page.`
+        : ping?.error || `Refresh the ${bank.name} page, then open PerkIt again.`;
+  }
+  setRunning(running);
+  $('back').hidden = !(ready || running);
+}
+
+// The bank whose run is going (or waiting for sign-in), from saved state: any tab.
+async function runningBank() {
+  const run = await PerkStore.getRun();
+  if (!run) return null;
+  return run.signedOutAt || (await runInProgress()) ? { id: run.bank, waiting: !!run.signedOutAt } : null;
+}
+
+// Back button: show all banks, without stopping anything.
+async function showBankList() {
+  listView = true;
+  $('back').hidden = true;
+  $('buttons').hidden = true;
+  $('statusBox').hidden = true;
+  $('connect').hidden = false;
+  const rb = await runningBank();
+  const name = rb && PerkBanks[rb.id]?.name;
+  $('hint').textContent = rb
+    ? `${name} is ${rb.waiting ? 'waiting for you to sign in' : 'running'}. Tap it to see progress. PerkIt runs one bank at a time, so start the next one when it finishes.`
+    : bank
+      ? `Open another bank, or tap ${bank.name} to go back.`
+      : 'Open another bank.';
+  await renderBankTiles();
+}
+
+// Back to the bank's own screen (cards, or the run's progress).
+async function showBankView() {
+  listView = false;
+  await checkTab();
+  const status = await PerkStore.getStatus();
+  if (running || status?.state === 'waiting' || (ready && (!status?.bank || status.bank === bank?.id))) showStatus(status);
+}
+
+function setRunning(isRunning) {
+  running = isRunning;
+  const noCards = cardBoxes().length === 0 && !cardsUnavailable;
+  const noneTicked = cardBoxes().length > 0 && !cardBoxes().some((b) => b.checked);
+  ['addAll'].forEach((id) => ($(id).disabled = isRunning || noCards || noneTicked));
+  $('editCards').disabled = isRunning;
+  $('cards').querySelectorAll('input, button').forEach((i) => (i.disabled = isRunning));
+  $('stop').hidden = !isRunning;
+  if (isRunning && !listView) {
+    $('buttons').hidden = true;
+    if ($('statusBox').hidden) showStatus({ state: 'running', text: 'Working…' });
+  }
+}
+
+// ---------- tabs ----------
+
+const TABS = [
+  ['add', 'tabAdd', 'panelAdd'],
+  ['list', 'tabList', 'panelList'],
+  ['cards', 'tabCards', 'panelCards'],
+];
+function setTab(name, focus = false) {
+  for (const [n, tab, panel] of TABS) {
+    const on = n === name;
+    $(tab).setAttribute('aria-selected', on);
+    $(tab).tabIndex = on ? 0 : -1;
+    $(panel).hidden = !on;
+    if (on && focus) $(tab).focus();
+  }
+  if (name === 'cards') renderMyCards();
+}
+TABS.forEach(([n, tab], i) => {
+  $(tab).onclick = () => {
+    setTab(n);
+    if (n === 'list') $('search').focus(); // ready to type (arrow keys keep focus on the tabs)
+  };
+  // Arrow keys move between tabs (Home/End jump to the ends).
+  $(tab).onkeydown = (e) => {
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    setTab(TABS[(to + TABS.length) % TABS.length][0], true);
+  };
+});
+
+// ---------- card art (generic colours by card name; no bank artwork) ----------
+
+const ART = [
+  [/platinum|delta/i, ['#e3e6ea', '#9aa3ad']],
+  [/gold/i, ['#e9c46a', '#b8862f']],
+  [/green/i, ['#5c9a78', '#2f5f46']],
+  [/blue cash|blue business|\bblue\b/i, ['#3d8bef', '#1b4fa3']],
+  [/hilton/i, ['#6b7f99', '#2e3b4e']],
+  [/marriott|bonvoy/i, ['#55555c', '#1f1f23']],
+  [/sapphire reserve/i, ['#2b3a5c', '#0c1424']],
+  [/sapphire/i, ['#3a63b0', '#162a55']],
+  [/freedom/i, ['#4a8ae0', '#1d4d9b']],
+  [/prime|amazon/i, ['#37475a', '#131a22']],
+  [/united/i, ['#2f5aa8', '#142a5c']],
+  [/southwest/i, ['#3d5fd0', '#1e2f80']],
+  [/\bink\b/i, ['#3b3f46', '#16181c']],
+  [/custom cash/i, ['#5fb3d9', '#1f6f9b']],
+  [/double cash/i, ['#4a4f57', '#1c1f24']],
+  [/strata|premier|prestige/i, ['#2a3550', '#0f1626']],
+  [/costco/i, ['#d9dde2', '#8a929c']],
+  [/aadvantage/i, ['#8a97a8', '#3c4a5c']],
+];
+const BANK_ART = { amex: ['#2e7fcf', '#134a85'], chase: ['#2a6fd1', '#0d3b7a'], citi: ['#1f6fb5', '#0b3d6e'] };
+
+function cardColors(name, bankId) {
+  const hit = ART.find(([re]) => re.test(name || ''));
+  return hit ? hit[1] : BANK_ART[bankId] || ['#8a94a3', '#4b5563'];
+}
+function paint(el, name, bankId) {
+  const [c1, c2] = cardColors(name, bankId);
+  el.style.setProperty('--c1', c1);
+  el.style.setProperty('--c2', c2);
+}
+
+// ---------- "open your bank" tiles ----------
+
+const faviconFor = (url) => chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(url)}&size=64`);
+
+// Banks you have cards with come first.
+async function renderBankTiles() {
+  const mine = new Set((await PerkCards.list()).filter((c) => !c.hidden).map((c) => c.bank));
+  const rb = await runningBank();
+  const banks = Object.values(PerkBanks).filter((b) => typeof b === 'object');
+  banks.sort((a, b) => mine.has(b.id) - mine.has(a.id));
+  $('openBanks').replaceChildren(
+  ...banks
+    .map((b) => {
+      const btn = document.createElement('button');
+      btn.className = 'bank-tile';
+      btn.title = `Opens ${b.name} offers in a new tab`;
+      btn.setAttribute('aria-label', `Add ${b.name} offers (opens a new tab)`);
+      btn.innerHTML = '<span class="bank-logo"><img alt="" /></span><span class="t"></span>';
+      // The bank's own site icon, from Chrome's icon cache (PerkIt ships no bank logos).
+      const img = btn.querySelector('img');
+      img.src = faviconFor(b.offersUrl);
+      btn.querySelector('.t').textContent = b.name;
+      const busy = rb?.id === b.id;
+      if (busy) {
+        btn.classList.add('is-running');
+        btn.querySelector('.t').append(
+          Object.assign(document.createElement('span'), { className: 'state', textContent: rb.waiting ? 'Sign in' : 'Running' })
+        );
+        btn.title = `See ${b.name} progress`;
+        btn.setAttribute('aria-label', `${b.name}: ${rb.waiting ? 'waiting for sign-in' : 'running'}. See progress`);
+      } else if (listView && b.id === bank?.id) {
+        btn.title = `Back to ${b.name}`;
+        btn.setAttribute('aria-label', `Back to ${b.name}`);
+      }
+      btn.onclick = async () => {
+        // The running bank, or the bank of this tab: show its screen here (progress or cards).
+        if (busy || (listView && b.id === bank?.id)) return showBankView();
+        // Some banks (Citi) forget where you were going after sign-in; the bank's script uses this to finish the trip.
+        await chrome.storage.local.set({ openIntent: { bank: b.id, at: Date.now() } });
+        await chrome.tabs.create({ url: b.offersUrl });
+        window.close();
+      };
+      return btn;
+    }),
+  Object.assign(document.createElement('div'), {
+    className: 'bank-tile soon',
+    innerHTML: '<span class="bank-logo dots" aria-hidden="true">•••</span><span class="t">More soon</span>',
+  })
+  );
+}
+
+// ---------- card checklist (remembered per bank, so opening the popup doesn't touch the page) ----------
+// Order matters for Amex: cards run top to bottom, so the top card gets first pick of shared offers.
+
+let cardsUnavailable = false; // true = no card menu on the page; use the card showing
+let shownCards = [];
+
+const cardBoxes = () => [...$('cards').querySelectorAll('input[type=checkbox]')];
+const choiceKey = (label) => `${bank.id}|${label}`;
+
+async function getCardPrefs() {
+  const { cardChoice = {}, cardOrder = {} } = await chrome.storage.local.get(['cardChoice', 'cardOrder']);
+  return { cardChoice, order: cardOrder[bank.id] || [] };
+}
+
+const GRIP =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>';
+
+async function renderCards(cards) {
+  const { cardChoice, order } = await getCardPrefs();
+  const pos = (c) => (order.includes(c.label) ? order.indexOf(c.label) : 1000 + c.index);
+  cards = [...cards].sort((a, b) => pos(a) - pos(b));
+  shownCards = cards;
+  // Edit mode: card order (Amex: the top card gets first pick) and "read cards again".
+  const ordered = editing && !!bank.orderHint && cards.length > 1;
+  $('orderHint').hidden = !ordered;
+  $('refreshCards').hidden = !editing;
+
+  const ul = $('cards');
+  cardsUnavailable = !cards.length;
+  if (!cards.length) {
+    ul.innerHTML = '<li class="muted pad">No card menu found. PerkIt will use the card showing on the page.</li>';
+  } else {
+    ul.replaceChildren(
+      ...cards.map((card, i) => {
+        const { product, last4 } = PerkStore.parseCardLabel(card.label);
+        const li = document.createElement('li');
+        li.innerHTML =
+          '<label class="card-row">' +
+          (ordered ? '<span class="rank"></span>' : '') +
+          '<span class="art"></span>' +
+          '<span class="card-text"><span class="card-name"></span><span class="card-sub digits"></span></span>' +
+          '<input type="checkbox" /><span class="check" aria-hidden="true"></span>' +
+          (ordered ? `<button class="handle" type="button">${GRIP}</button>` : '') +
+          '</label>';
+        const row = li.firstChild;
+        paint(row.querySelector('.art'), product, bank.id);
+        row.querySelector('.card-name').textContent = product;
+        row.querySelector('.digits').textContent = last4 ? `•••• ${last4}` : '';
+
+        const box = row.querySelector('input');
+        box.value = card.label;
+        box.dataset.card = JSON.stringify(card);
+        const saved = cardChoice[choiceKey(card.label)] ?? cardChoice[card.label]; // older versions keyed by label
+        box.checked = saved !== false; // ticked unless you unticked it before
+        row.classList.toggle('on', box.checked);
+        box.onchange = () => {
+          row.classList.toggle('on', box.checked);
+          saveCardChoice();
+        };
+
+        if (ordered) {
+          row.querySelector('.rank').textContent = i + 1;
+          setupReorder(li, row, row.querySelector('.handle'), i);
+        }
+        return li;
+      })
+    );
+  }
+  syncAllBox();
+  setRunning(running);
+}
+
+// Drag the grip to reorder; or focus it and use ↑/↓.
+let dragFrom = null;
+function setupReorder(li, row, handle, i) {
+  handle.setAttribute('aria-label', `Move ${shownCards[i].label}. Use up and down arrow keys.`);
+  handle.title = 'Drag to reorder';
+  handle.onclick = (e) => e.preventDefault(); // don't toggle the checkbox
+  handle.onkeydown = (e) => {
+    const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    moveCard(i, i + dir, true);
+  };
+  handle.onmousedown = () => (li.draggable = true);
+  li.ondragstart = (e) => {
+    dragFrom = i;
+    row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  };
+  li.ondragend = () => {
+    li.draggable = false;
+    row.classList.remove('dragging');
+    clearDropMarks();
+  };
+  li.ondragover = (e) => {
+    if (dragFrom == null) return;
+    e.preventDefault();
+    clearDropMarks();
+    const after = e.offsetY > li.offsetHeight / 2 || (e.clientY - li.getBoundingClientRect().top) > li.offsetHeight / 2;
+    row.classList.add(after ? 'drop-after' : 'drop-before');
+  };
+  li.ondrop = (e) => {
+    e.preventDefault();
+    const after = e.clientY - li.getBoundingClientRect().top > li.offsetHeight / 2;
+    const from = dragFrom;
+    dragFrom = null;
+    clearDropMarks();
+    let to = i + (after ? 1 : 0);
+    if (from < to) to--;
+    moveCard(from, to);
+  };
+}
+const clearDropMarks = () =>
+  $('cards').querySelectorAll('.drop-before, .drop-after').forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+
+async function moveCard(from, to, refocus = false) {
+  if (from == null || to < 0 || to >= shownCards.length || from === to) return;
+  const next = [...shownCards];
+  const [c] = next.splice(from, 1);
+  next.splice(to, 0, c);
+  const { cardOrder = {} } = await chrome.storage.local.get('cardOrder');
+  cardOrder[bank.id] = next.map((x) => x.label);
+  await chrome.storage.local.set({ cardOrder });
+  await renderCards(next);
+  if (refocus) $('cards').querySelectorAll('.handle')[to]?.focus();
+}
+
+// A saved card list is only trusted if every entry looks right ({label, index}).
+const validCards = (cards) =>
+  Array.isArray(cards) &&
+  cards.length > 0 &&
+  cards.every((c) => c && typeof c.label === 'string' && c.label && Number.isInteger(c.index));
+
+async function cachedCards() {
+  const { cardsCache = {} } = await chrome.storage.local.get('cardsCache');
+  return cardsCache[bank.id]?.cards;
+}
+
+async function refreshCards() {
+  $('cards').innerHTML = '<li class="muted pad">Reading your cards…</li>';
+  setRunning(running);
+  const r = await send('listCards');
+  if (!r?.ok) {
+    const li = document.createElement('li');
+    li.className = 'muted pad';
+    li.textContent = r?.error || "Couldn't read your cards.";
+    $('cards').replaceChildren(li);
+    return;
+  }
+  const cards = validCards(r.cards) ? r.cards : [];
+  if (cards.length) {
+    const { cardsCache = {} } = await chrome.storage.local.get('cardsCache');
+    const fresh = cardsCache && !cardsCache.cards ? cardsCache : {}; // drop the old one-bank format
+    fresh[bank.id] = { cards, at: Date.now() };
+    await chrome.storage.local.set({ cardsCache: fresh });
+  }
+  await renderCards(cards);
+}
+
+async function loadCards() {
+  const cards = await cachedCards();
+  if (validCards(cards)) await renderCards(cards);
+  else await refreshCards(); // first time, or an old/broken saved list
+}
+
+// Ticked cards, top to bottom.
+const selectedCards = () =>
+  cardBoxes()
+    .filter((b) => b.checked)
+    .map((b) => JSON.parse(b.dataset.card));
+
+function syncAllBox() {
+  const n = cardBoxes().filter((b) => b.checked).length;
+  $('addAll').textContent = n > 1 ? `Add offers to ${n} cards` : 'Add all offers';
+  setRunning(running);
+}
+
+async function saveCardChoice() {
+  const { cardChoice = {} } = await chrome.storage.local.get('cardChoice');
+  cardBoxes().forEach((b) => (cardChoice[choiceKey(b.value)] = b.checked));
+  await chrome.storage.local.set({ cardChoice });
+  syncAllBox();
+}
+
+// "Edit" shows the extras: card order (Amex) and reading the cards again. "Done" hides them.
+let editing = false;
+$('editCards').onclick = () => {
+  editing = !editing;
+  $('editCards').textContent = editing ? 'Done' : bank?.orderHint ? 'Change order' : 'Edit';
+  $('editCards').setAttribute('aria-pressed', editing);
+  renderCards(shownCards);
+};
+
+$('refreshCards').onclick = () => {
+  if (ready && !running) refreshCards();
+};
+
+// ---------- buttons ----------
+
+async function start(mode, limit) {
+  const cards = selectedCards();
+  if (cardBoxes().length && !cards.length) {
+    showStatus({ state: 'error', text: 'Tick at least one card.' });
+    return;
+  }
+  setRunning(true); // before asking, so a double-click can't send a second "run"
+  // Terms (min spend, caps) are always read: free on Chase, one-time on Citi, one page per card on Amex.
+  const r = await send('run', { mode, cards, limit, details: true });
+  if (!r?.ok) {
+    setRunning(false);
+    showStatus({ state: 'error', text: r?.error || 'Could not start.' });
+  }
+}
+
+
+// Hidden extras (for developers): Option/Alt-click adds just 2 offers (a quick check after a bank
+// changes its page); Shift-click updates the list of every ticked card without adding anything.
+// Everyday list updates happen silently when you visit an offers page (src/core/runner.js).
+$('addAll').onclick = (e) => (e.altKey ? start('add', 2) : e.shiftKey ? start('scan') : start('add'));
+$('stop').onclick = async () => {
+  const r = await send('stop');
+  if (!r?.ok) {
+    // No page answered (e.g. between Amex pages): stop the saved run directly.
+    const run = await PerkStore.getRun();
+    if (run) await Promise.all([PerkStore.clearRun(run.token), PerkStore.releaseLock(run.token)]);
+    await PerkStore.setStatus('stopped', 'Stopped.');
+  }
+};
+
+// ---------- status ----------
+
+function showStatus(status) {
+  if (!status?.text) return;
+  if (listView) {
+    if (status.state !== 'running' && running) running = false;
+    renderBankTiles(); // "Running" label comes and goes
+    return;
+  }
+  const box = $('statusBox');
+  box.hidden = false;
+  box.className = `callout ${{ error: 'error', done: 'done', running: 'running', waiting: 'waiting' }[status.state] || ''}`;
+  $('status').textContent = status.text;
+  if (status.state !== 'running' && running) {
+    setRunning(false);
+    $('buttons').hidden = !ready;
+    $('back').hidden = !ready;
+    if (ready) loadCards(); // refresh the "N added" counts
+  }
+  // Waiting for you to sign in again: the run can still be stopped.
+  if (status.state === 'waiting') $('stop').hidden = false;
+}
+
+// ---------- my offers ----------
+
+function expiryText(o) {
+  const date = o.expiry?.date;
+  if (!date) return o.expiringSoon ? { day: 'Soon', left: '', soon: true } : { day: '', left: '', soon: false };
+  const days = Math.round((new Date(date + 'T00:00') - new Date(PerkStore.ymd() + 'T00:00')) / 86400000);
+  const shown = new Date(date + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const approx = o.expiry.source === 'exact' ? '' : '~';
+  if (days <= 0) return { day: 'Today', left: 'last day', soon: true };
+  return { day: approx + shown, left: days === 1 ? '1 day left' : `${days} days`, soon: days <= 7 };
+}
+
+// Soonest expiry first, then A–Z.
+const byExpiry = (a, b) =>
+  (a.expiry?.date || '9999').localeCompare(b.expiry?.date || '9999') || a.merchant.localeCompare(b.merchant);
+
+// A steady colour per store (used for bank letter logos in My cards).
+const hue = (s) => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+
+async function renderList() {
+  const { cards, offers } = await PerkStore.getAll();
+  const today = PerkStore.ymd();
+  const q = $('search').value.trim().toLowerCase();
+
+  // Card name without digits ("Freedom Unlimited"); search still matches the full name.
+  const fullName = (o) => cards[o.cardId]?.label || o.cardId;
+  const cardName = (o) => cards[o.cardId]?.product || PerkStore.parseCardLabel(fullName(o)).product || fullName(o);
+  const live = Object.values(offers).filter((o) => PerkStore.isLive(o, today));
+  const list = live
+    .filter((o) => o.status === 'added') // My offers lists added offers only
+    .filter((o) => !q || [o.merchant, o.deal, PerkOffers.describe(o), fullName(o)].join(' ').toLowerCase().includes(q))
+    .sort(byExpiry);
+
+  $('list').replaceChildren(
+    ...list.map((o) => {
+      const li = document.createElement('li');
+      li.className = 'offer';
+      li.innerHTML =
+        '<span class="grow"><span class="offer-top"><span class="merchant"></span></span>' +
+        '<span class="deal"></span><span class="card-chip"><span class="mini-art"></span><span class="cn"></span></span></span>' +
+        '<span class="exp"></span>';
+      li.querySelector('.merchant').textContent = o.merchant;
+      li.querySelector('.deal').textContent = PerkOffers.describe(o);
+      const card = cards[o.cardId];
+      paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
+      li.querySelector('.cn').textContent = cardName(o);
+
+      // "Jan 3", or "Dec 16 · 3 days" when it ends within a week.
+      const exp = expiryText(o);
+      const expEl = li.querySelector('.exp');
+      expEl.textContent = exp.soon && exp.left ? `${exp.day} · ${exp.left}` : exp.day;
+      if (exp.soon) expEl.classList.add('soon');
+      return li;
+    })
+  );
+  const added = live.filter((o) => o.status === 'added');
+  $('count').textContent = added.length || '';
+  renderSummary(added);
+  $('empty').hidden = list.length > 0;
+  $('empty').querySelector('p').textContent = q ? 'Nothing matches your search.' : 'No offers here yet.';
+  return live.length;
+}
+
+// "7 added · 2 expire this week" (counts only; dollar values stay hidden for now)
+function renderSummary(added) {
+  $('summary').hidden = !added.length;
+  if (!added.length) return;
+  const soon = added.filter((o) => expiryText(o).soon).length;
+  $('summary').textContent = `${added.length} added · ${soon ? `${soon} expire${soon === 1 ? 's' : ''} this week` : 'nothing expires this week'}`;
+  $('summary').classList.toggle('warn', soon > 0);
+}
+
+$('search').oninput = renderList;
+
+// New-offer reminders on bank pages (shown by src/core/runner.js). On unless turned off.
+function showReminderPref(on) {
+  $('reminders').textContent = `New-offer reminders: ${on ? 'on' : 'off'}`;
+  $('reminders').setAttribute('aria-pressed', on);
+}
+$('reminders').onclick = async () => {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  const on = prefs.reminders === false; // flip
+  await chrome.storage.local.set({ prefs: { ...prefs, reminders: on } });
+  showReminderPref(on);
+};
+
+async function loadPrefs() {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  showReminderPref(prefs.reminders !== false);
+}
+
+// ---------- my cards ----------
+
+let showHidden = false;
+let undoTimer = null;
+
+function letterLogo(name) {
+  const el = document.createElement('span');
+  el.className = 'bank-letter';
+  el.style.setProperty('--h', hue(name));
+  el.textContent = (name.match(/[a-z]/i)?.[0] || '?').toUpperCase();
+  return el;
+}
+
+function bankLogo(bankId, name) {
+  const supported = PerkBanks[bankId];
+  if (!supported || typeof supported !== 'object') return letterLogo(name);
+  const img = document.createElement('img');
+  img.className = 'bank-icon';
+  img.alt = '';
+  img.src = faviconFor(supported.offersUrl);
+  return img;
+}
+
+const notSeenText = (c) =>
+  c.lastSeenAt
+    ? `Not seen since ${new Date(c.lastSeenAt + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+    : 'Not seen lately';
+
+async function renderMyCards() {
+  const all = await PerkCards.list();
+  const hiddenCount = all.filter((c) => c.hidden).length;
+  const shown = all.filter((c) => showHidden || !c.hidden);
+
+  // Group by bank, banks A–Z; cards before accounts, then by name.
+  const groups = {};
+  for (const c of shown) (groups[c.bankName] ||= []).push(c);
+  const order = { credit: 0, debit: 1, account: 2 };
+
+  $('myCards').replaceChildren(
+    ...Object.keys(groups)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => {
+        const group = document.createElement('div');
+        group.className = 'bank-group';
+        const head = document.createElement('div');
+        head.className = 'bank-head';
+        head.append(bankLogo(groups[name][0].bank, name), Object.assign(document.createElement('span'), { textContent: name }));
+        const ul = document.createElement('ul');
+        ul.className = 'my-card-list';
+        const cards = groups[name].sort((a, b) => order[a.kind] - order[b.kind] || a.product.localeCompare(b.product));
+        ul.append(...cards.map(myCardRow));
+        group.append(head, ul);
+        return group;
+      })
+  );
+  $('cardsEmpty').hidden = shown.length > 0;
+  $('toggleHidden').hidden = hiddenCount === 0;
+  $('toggleHidden').textContent = showHidden ? 'Hide hidden cards' : `Show hidden (${hiddenCount})`;
+}
+
+function myCardRow(c) {
+  const li = document.createElement('li');
+  li.className = 'my-card' + (c.hidden ? ' is-hidden' : '') + (c.active ? '' : ' inactive');
+  li.innerHTML =
+    '<span class="art"></span><span class="card-text"><span class="card-top"><span class="card-name"></span></span>' +
+    '<span class="card-sub"></span></span><button class="row-action"></button>';
+  paint(li.querySelector('.art'), c.product, c.bank);
+  li.querySelector('.card-name').textContent = c.product;
+  if (c.source === 'manual') {
+    li.querySelector('.card-top').append(Object.assign(document.createElement('span'), { className: 'tag not', textContent: 'Manual' }));
+  }
+  const sub = [];
+  if (c.ending) sub.push(`${c.kind === 'account' ? 'Account ' : ''}•••• ${c.ending}`);
+  else if (c.kind === 'account') sub.push('Account');
+  if (!c.active) sub.push(notSeenText(c));
+  else if (c.addedCount) sub.push(`${c.addedCount} offer${c.addedCount === 1 ? '' : 's'} added`);
+  if (c.hidden) sub.push('Hidden');
+  li.querySelector('.card-sub').textContent = sub.join(' · ');
+
+  // Tap a card to show its action (Hide / Remove / Show); tap again to close.
+  li.tabIndex = 0;
+  li.setAttribute('aria-expanded', 'false');
+  const toggle = () => {
+    const open = !li.classList.contains('open');
+    li.parentElement?.querySelectorAll('.my-card.open').forEach((x) => x !== li && (x.classList.remove('open'), x.setAttribute('aria-expanded', 'false')));
+    li.classList.toggle('open', open);
+    li.setAttribute('aria-expanded', open);
+  };
+  li.addEventListener('click', (e) => !e.target.closest('.row-action') && toggle());
+  li.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && e.target === li && (e.preventDefault(), toggle()));
+
+  const btn = li.querySelector('.row-action');
+  if (c.hidden) {
+    btn.textContent = 'Show';
+    btn.onclick = () => PerkCards.setHidden(c.key, false);
+  } else if (c.source === 'manual') {
+    btn.textContent = 'Remove';
+    btn.onclick = async () => {
+      const removed = await PerkCards.removeManual(c.id);
+      if (removed) showUndo(`Removed ${c.product}.`, () => PerkCards.restoreManual(removed));
+    };
+  } else {
+    btn.textContent = 'Hide';
+    btn.title = 'Stops listing this card. It still gets offers.';
+    btn.onclick = () => {
+      PerkCards.setHidden(c.key, true);
+      showUndo(`Hid ${c.product}. It still gets offers.`, () => PerkCards.setHidden(c.key, false));
+    };
+  }
+  btn.setAttribute('aria-label', `${btn.textContent} ${c.product}${c.ending ? ` ending ${c.ending}` : ''}`);
+  return li;
+}
+
+function showUndo(text, undo) {
+  clearTimeout(undoTimer);
+  $('undoText').textContent = text;
+  $('undoBar').hidden = false;
+  $('undoBtn').onclick = async () => {
+    $('undoBar').hidden = true;
+    await undo();
+  };
+  undoTimer = setTimeout(() => ($('undoBar').hidden = true), 7000);
+}
+
+$('toggleHidden').onclick = () => {
+  showHidden = !showHidden;
+  renderMyCards();
+};
+
+// "Add a card" form
+$('mcBank').replaceChildren(
+  Object.assign(document.createElement('option'), { value: '', textContent: 'Choose a bank' }),
+  ...PerkCards.BANKS.map((b) => Object.assign(document.createElement('option'), { value: b.id, textContent: b.name }))
+);
+$('mcBank').onchange = () => ($('mcOtherWrap').hidden = $('mcBank').value !== 'other');
+$('mcEnding').oninput = () => ($('mcEnding').value = $('mcEnding').value.replace(/\D/g, '').slice(0, 5));
+
+function openCardForm(open) {
+  $('addCardForm').hidden = !open;
+  $('addCardBtn').setAttribute('aria-expanded', open);
+  $('mcError').hidden = true;
+  if (open) $('mcBank').focus();
+  else $('addCardForm').reset(), ($('mcOtherWrap').hidden = true);
+}
+$('addCardBtn').onclick = () => openCardForm($('addCardForm').hidden);
+$('mcCancel').onclick = () => openCardForm(false);
+$('addCardForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await PerkCards.addManual({
+    bank: $('mcBank').value,
+    bankName: $('mcOther').value,
+    product: $('mcName').value,
+    ending: $('mcEnding').value,
+  });
+  if (!r.ok) {
+    $('mcError').textContent = r.error;
+    $('mcError').hidden = false;
+    return;
+  }
+  openCardForm(false);
+  $('addCardBtn').focus();
+};
+
+// Live updates while a bank tab is working.
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.status) showStatus(changes.status.newValue);
+  if (changes.offers || changes.cards) renderList();
+  if (changes.offers || changes.cards || changes.cardsCache || changes.manualCards || changes.cardSettings) {
+    if (!$('panelCards').hidden) renderMyCards();
+    if (!$('connect').hidden) renderBankTiles();
+  }
+});
+
+(async () => {
+  await PerkStore.ready();
+  await loadPrefs();
+  await checkTab();
+  const status = await PerkStore.getStatus();
+  // A "running" status left over from a run whose tab was closed or refreshed mid-way.
+  // Recent: say what to do. Older than 6 hours: not worth showing.
+  if (status?.state === 'running' && !running) {
+    const name = PerkBanks[status.bank]?.name || 'PerkIt';
+    if (Date.now() - (status.at || 0) > 6 * 3600 * 1000) status.text = '';
+    else {
+      status.state = 'stopped';
+      status.text = `Your last ${name} run stopped before it finished. Press Add offers to continue; offers already added are skipped.`;
+    }
+  }
+  // Show the last result only on that bank's page (not on the "Add Chase/Amex offers" screen).
+  if (running || status?.state === 'waiting' || (ready && (!status?.bank || status.bank === bank.id))) showStatus(status);
+  await renderList();
+  setTab('add');
+  renderBankTiles();
+  if (ready && !running) loadCards();
+})();
+
+$('back').onclick = () => showBankList();

@@ -1,0 +1,52 @@
+<body><script>
+// Runner safety with several tabs (one page = one tab; storage is "shared" via this stub):
+//  1. a run started by ANOTHER tab is not continued here (resume checks the tab)
+//  2. a double-click sends two "run" messages: only one run starts
+//  3. Stop from another tab (it removes the lock) stops this tab's run
+const S = {}; const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } } },
+  storage: { onChanged: { addListener(f) { L.push(f); } },
+    local: { get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k||{}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
+// another tab's run is in progress (fresh lock)
+S.meta = { schemaVersion: 3 };
+S.activeRun = { token: 'other', bank: 'fake', tabId: 'some-other-tab', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }], i: 0, step: 0, totalAdded: 0, lines: [] };
+S.runLock = { token: 'other', beat: Date.now() };
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+const res = {}; let clicks = 0; const added = new Set();
+const offers = [1,2,3,4,5,6,7,8].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
+PerkRunner.register({
+  bank: 'fake', name: 'Fake', signedOut: () => false, isOffersPage: () => true, ready: async () => {},
+  currentCard: () => 'Card …1234', listCards: async () => [{ label: 'Card …1234', index: 0 }], onCard: () => true,
+  cardIdentity: () => ({ accountId: '1' }), steps: () => ['identify', 'add', 'scan'],
+  loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
+  canAdd: (e) => !added.has(e.id),
+  addOne: async (e) => { clicks++; added.add(e.id); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
+});
+setTimeout(() => {
+  // 1. nothing was driven for the other tab's run, and its run/lock are untouched
+  res.otherTabUntouched = clicks === 0 && S.activeRun?.token === 'other' && S.runLock?.token === 'other';
+  // the other tab finishes; now this tab starts, twice (double-click)
+  delete S.activeRun; delete S.runLock;
+  const replies = [];
+  window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }] }, {}, (r) => replies.push(r));
+  window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }] }, {}, (r) => replies.push(r));
+  setTimeout(() => {
+    res.doubleClick = replies.filter((r) => r.ok).length === 1 && replies.some((r) => !r.ok);
+    res.lockedBy = S.runLock?.token ? 'one run' : 'none';
+    // 3. after a couple of adds, "Stop" from another tab: it removes the run and the lock
+    const stopAt = clicks;
+    chrome.storage.local.remove(['activeRun', 'runLock']);
+    setTimeout(() => {
+      res.clicksBeforeStop = stopAt; res.clicksAfter = clicks;
+      res.stoppedByOtherTab = clicks <= stopAt + 1 && clicks < 8 && /^Stopped/.test(S.status?.text || '');
+      res.status = S.status?.state;
+      document.title = JSON.stringify(res);
+    }, 8000);
+  }, 6000);
+}, 2000);
+</script></body>

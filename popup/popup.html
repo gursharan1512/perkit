@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PerkIt</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <img class="logo" src="../icons/logo.svg" alt="" />
+        <h1>PerkIt</h1>
+      </div>
+      <span class="private" title="Your offers are saved only in this browser. Nothing is sent anywhere.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        Private
+      </span>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" id="tabAdd" aria-controls="panelAdd" aria-selected="true">Add offers</button>
+      <button role="tab" id="tabList" aria-controls="panelList" aria-selected="false" tabindex="-1">My offers <span id="count" class="badge"></span></button>
+      <button role="tab" id="tabCards" aria-controls="panelCards" aria-selected="false" tabindex="-1">My cards</button>
+    </nav>
+
+    <!-- ADD OFFERS -->
+    <section id="panelAdd" role="tabpanel" aria-labelledby="tabAdd">
+      <button id="back" class="back-link" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>All banks
+      </button>
+      <div id="connect" hidden>
+        <h2>Choose your bank</h2>
+        <p id="hint" class="muted connect-hint"></p>
+        <div id="openBanks" class="bank-grid"></div>
+      </div>
+
+      <div id="buttons">
+        <div class="section-head">
+          <h2 id="cardsTitle">Your cards</h2>
+          <button id="editCards" class="link" type="button" aria-pressed="false">Edit</button>
+        </div>
+        <p id="orderHint" class="note" hidden></p>
+        <ul id="cards" class="card-list"><li class="muted pad">Reading your cards…</li></ul>
+        <button id="refreshCards" class="link center" type="button" hidden>Read my cards from the page again</button>
+
+        <div id="actionsBox">
+          <button id="addAll" class="primary">Add all offers</button>
+        </div>
+      </div>
+
+      <div id="statusBox" class="callout" hidden>
+        <span class="callout-icon" aria-hidden="true"></span>
+        <p id="status" aria-live="polite"></p>
+        <button id="stop" class="stop" hidden>Stop</button>
+      </div>
+    </section>
+
+    <!-- MY OFFERS -->
+    <section id="panelList" role="tabpanel" aria-labelledby="tabList" hidden>
+      <p id="summary" class="summary-line" hidden></p>
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="Search stores, deals or cards" aria-label="Search offers" />
+      </div>
+      <ul id="list" class="offer-list"></ul>
+      <div id="empty" class="empty small-empty" hidden>
+        <p class="empty-text">No offers here yet.</p>
+      </div>
+    </section>
+
+    <!-- MY CARDS -->
+    <section id="panelCards" role="tabpanel" aria-labelledby="tabCards" hidden>
+      <div class="section-head">
+        <h2>Your cards</h2>
+        <button id="addCardBtn" class="link" aria-expanded="false" aria-controls="addCardForm">+ Add a card</button>
+      </div>
+
+      <form id="addCardForm" class="card-form" autocomplete="off" hidden>
+        <label>Bank
+          <select id="mcBank" name="perkit-bank" required></select>
+        </label>
+        <label id="mcOtherWrap" hidden>Bank name
+          <input id="mcOther" name="perkit-bank-name" type="text" maxlength="40" autocomplete="off" />
+        </label>
+        <label>Card name
+          <input id="mcName" name="perkit-card-name" type="text" maxlength="60" placeholder="e.g. Double Cash" autocomplete="off" required />
+        </label>
+        <label><span>Last 4 digits <span class="muted">(optional)</span></span>
+          <input id="mcEnding" name="perkit-ending" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{4,5}" placeholder="1234" autocomplete="off" />
+        </label>
+        <p class="form-note">Never the full card number. Saved only on this computer.</p>
+        <p id="mcError" class="form-error" role="alert" hidden></p>
+        <div class="row">
+          <button type="button" id="mcCancel" class="ghost">Cancel</button>
+          <button type="submit" class="primary small">Save card</button>
+        </div>
+      </form>
+
+      <div id="myCards"></div>
+      <div id="cardsEmpty" class="empty small-empty" hidden>
+        <p class="empty-text">Cards show up here after PerkIt reads your bank, or add one yourself.</p>
+      </div>
+      <button id="toggleHidden" class="link center" hidden></button>
+      <div id="undoBar" class="undo" role="status" hidden>
+        <span id="undoText"></span><button id="undoBtn" class="link">Undo</button>
+      </div>
+    </section>
+
+    <footer>
+      Saved only on this computer ·
+      <button id="reminders" class="foot-link" type="button" aria-pressed="true"
+        title="A small box on your bank's offers page when offers aren't added yet">New-offer reminders: on</button>
+    </footer>
+
+    <script src="../src/storage.js"></script>
+    <script src="../src/offers.js"></script>
+    <script src="../src/cards.js"></script>
+    <script src="../src/banks/index.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

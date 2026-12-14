@@ -1,0 +1,50 @@
+<body><script>
+// Silent save: on an offers page PerkIt quietly saves the card on screen.
+//   ?m=save  -> offers saved (added + available), no clicks, no scrolling, nothing marked gone,
+//               and after a card switch the new card is saved too
+//   ?m=busy  -> another tab's run is going: nothing is saved
+const S = {}; const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } } },
+  storage: { onChanged: { addListener(f) { L.push(f); } },
+    local: { get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k||{}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
+const mode = new URLSearchParams(location.search).get('m') || 'save';
+S.meta = { schemaVersion: 3 };
+S.prefs = { reminders: false }; // only the silent save in this test
+// an offer saved earlier that isn't on the page now: must NOT be marked missing by a silent save
+S.offers = { 'fake|fake-1111|old': { key: 'fake|fake-1111|old', bank: 'fake', cardId: 'fake-1111', bankOfferId: 'old', merchant: 'Old', status: 'added', lastSeenAt: '2026-12-01' } };
+S.cards = { 'fake-1111': { id: 'fake-1111', bank: 'fake', label: 'Gold …1111', product: 'Gold', last4: '1111', aliases: ['Gold …1111'] } };
+if (mode === 'busy') { S.activeRun = { token: 'r', bank: 'amex', tabId: 'gone', cards: [], i: 0, step: 0, totalAdded: 0, lines: [] }; S.runLock = { token: 'r', beat: Date.now() }; }
+let scrolls = 0; const realScroll = window.scrollTo; window.scrollTo = (...a) => { scrolls++; return realScroll.apply(window, a); };
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+let card = 'Gold …1111'; let clicks = 0; const t0 = performance.now(); window.__saves = [];
+const realApply = PerkStore.applyScan.bind(PerkStore); PerkStore.applyScan = (a) => { window.__saves.push([Math.round(performance.now() - t0), a.cardId, a.records.length, a.complete]); return realApply(a); };
+const offers = [1,2,3].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
+PerkRunner.register({
+  bank: 'fake', name: 'Fake', signedOut: () => false, isOffersPage: () => true, ready: async () => {},
+  currentCard: () => card, listCards: async () => [], onCard: () => true,
+  cardIdentity: () => ({ accountId: card }), steps: () => ['identify', 'add', 'scan'],
+  loadAll: async () => { window.scrollTo(0, 9999); return { complete: true }; }, offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: e.id === 'o1' ? 'added' : 'available', expiry: { date: '2027-01-31', source: 'exact' } }),
+  canAdd: (e) => e.id !== 'o1',
+  addOne: async () => { clicks++; return null; },
+});
+const res = { mode };
+setTimeout(() => {
+  const mine = (id) => Object.values(S.offers || {}).filter((o) => o.cardId === id && o.key !== 'fake|fake-1111|old');
+  res.cardIds = Object.keys(S.cards); res.offerCards = [...new Set(Object.values(S.offers).map((o) => o.cardId))];
+  res.goldSaved = mine('fake-1111').length;
+  res.goldStatuses = mine('fake-1111').map((o) => o.status).sort().join(',');
+  res.oldKept = S.offers['fake|fake-1111|old']?.status === 'added' && !S.offers['fake|fake-1111|old'].missCount;
+  card = 'Silver …2222'; // you switch cards on the page
+  setTimeout(() => {
+    const silver = Object.values(S.cards || {}).find((c) => c.label === 'Silver …2222');
+    res.silverSaved = silver ? Object.values(S.offers).filter((o) => o.cardId === silver.id).length : 0;
+    res.saves = window.__saves; res.clicks = clicks; res.scrolls = scrolls; res.shownAnything = !!document.querySelector('[data-perkit]');
+    document.title = JSON.stringify(res);
+  }, 6000);
+}, 6000);
+</script></body>

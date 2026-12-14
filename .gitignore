@@ -1,0 +1,19 @@
+# macOS / editors
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Never commit real data: screenshots, exports, saved storage, local test output
+*.png
+!icons/*.png
+*.jpg
+*.jpeg
+*.zip
+*.crx
+*.pem
+exports/
+dev/out/
+dev/local/
+*.local.*
+node_modules/

@@ -1,0 +1,79 @@
+# PerkIt
+
+**Adds all your card offers for you, and keeps track of them. Free, open source, and your offers never leave your computer.**
+
+Banks give you "card-linked offers" (for example *$10 back on $50 at a store*), but you have to click **Add** on each one, on each card, and they expire. PerkIt does the clicking for you at a human pace and keeps one searchable list of what you've added, with exact expiry dates and minimum spend.
+
+| Bank | Add offers | Exact expiry | Min spend / max reward |
+| --- | --- | --- | --- |
+| Chase | ✅ | ✅ | ✅ |
+| American Express | ✅ | ✅ | ✅ |
+| Citi | ✅ | ✅ | ✅ |
+
+More banks are planned (Bank of America, Capital One, Wells Fargo, U.S. Bank). Help is welcome: see [Adding a bank](#adding-a-bank).
+
+## Why PerkIt
+
+- **Private.** PerkIt runs inside your own signed-in browser tab. It never asks for or sees your password, has no server, no account, no analytics, and makes no network requests of its own. See [PRIVACY.md](PRIVACY.md).
+- **Free and open.** No subscription, no paywall. Read every line of code.
+- **Gentle.** Adds offers one at a time with short random pauses, like a person clicking.
+- **Keeps working.** You can switch to other tabs while it runs. If the bank signs you out, it waits and continues after you sign in again.
+
+## Install
+
+From the Chrome Web Store: *coming soon*.
+
+From source (developer mode):
+
+1. Download this repository (Code → Download ZIP) and unzip it.
+2. Open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the `PerkIt` folder.
+4. Pin PerkIt from the puzzle-piece menu.
+
+Works in Chrome and other Chromium browsers (Edge, Brave), version 111 or newer.
+
+## Use
+
+1. Click the PerkIt icon and choose your bank. Sign in on the bank's page.
+2. On the bank's offers page, open PerkIt and tick the cards you want.
+   - Amex usually lets an offer go on only one card: drag cards to set which gets first pick.
+3. Choose:
+   - **Add offers**: adds every offer not yet added, then saves the list with each offer's terms (minimum spend, cap, exact expiry).
+
+   You don't need to press anything to keep your list current: whenever you open a bank's offers page, PerkIt quietly saves the offers of the card shown (it only reads what the page already loaded: no clicks, no scrolling, nothing shown).
+
+   The first run on a bank can take a few minutes while PerkIt reads the terms of offers you added before. Later runs only read new ones.
+4. A small box on the bank page shows progress. Press **Stop** anytime.
+
+**New-offer reminder:** when you open a bank's offers page and some offers on that card aren't added yet, a small box says how many, with **Add for all cards** / **Just this card**. Close it with × to hide it for that card until tomorrow. Turn it off in the box or at the bottom of the popup.
+
+**My offers** lists everything you've added across banks and cards: search by store; soonest expiry first.
+**My cards** lists your cards. You can also add a card by hand (name and last 4 digits only).
+
+PerkIt stops on its own, without guessing, if the bank shows a message it doesn't recognize or the card on the page changes.
+
+## Your data
+
+- Saved only in your browser (`chrome.storage.local`). Removing the extension deletes it.
+- PerkIt stores card names and the last 4–5 digits the bank shows (e.g. "Freedom Unlimited …4242"), never full card numbers.
+- Offers that disappear from the bank are marked "missing", then "ended". They are never wiped just because a page loaded slowly.
+
+## If it stops working
+
+Banks change their pages. If PerkIt finds no offers or can't add them, please [open an issue](../../issues) with the bank name and what PerkIt said (please remove any card digits). Each bank's page details live in one file, `src/banks/<bank>.js`, in the `SELECTORS` and `TEXT` blocks at the top.
+
+## Adding a bank
+
+1. Copy `src/banks/citi.js` (the simplest adapter) to `src/banks/<bank>.js` and describe the bank's page: how to find offers, the Add button, the "added" mark, and the card picker. `src/core/runner.js` does the rest (pacing, progress, stop, sign-out, saving).
+2. Add an entry in `src/banks/index.js` and a `content_scripts` entry in `manifest.json`.
+3. Test with **Save list only** and **Test: add 2** first.
+
+Developer notes and tests: [dev/README.md](dev/README.md).
+
+## Disclaimer
+
+PerkIt is an independent project and is not affiliated with, endorsed by, or sponsored by JPMorgan Chase, American Express, Citi, or any other bank. Automated clicking may go against a bank's online terms, and a bank could limit your access. PerkIt only adds offers to the cards you choose, at a human pace, and never tries to get around an offer's rules, but use it at your own risk.
+
+## License
+
+[MIT](LICENSE)

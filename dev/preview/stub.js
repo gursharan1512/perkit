@@ -1,0 +1,76 @@
+const sc0 = new URLSearchParams(location.search).get('s') || 'add';
+const back = sc0 === 'back'; // 'back' = a running Amex run, then the Back button pressed
+const sc = back ? 'run' : sc0;
+const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const cards = {
+  'amex-11001': { id: 'amex-11001', bank: 'amex', label: 'Platinum Card® …11001', product: 'Platinum Card®', last4: '11001' },
+  'amex-22004': { id: 'amex-22004', bank: 'amex', label: 'Blue Cash Everyday® …22004', product: 'Blue Cash Everyday®', last4: '22004' },
+  'chase-3333': { id: 'chase-3333', bank: 'chase', label: 'Freedom Unlimited …3333', product: 'Freedom Unlimited', last4: '3333' },
+};
+const off = (merchant, cardId, status, deal, minSpend, max, exp, est) => ({ merchant, cardId, status, deal, terms: { minSpend, maxReward: max }, expiry: { date: d(exp), source: est ? 'daysLeft' : 'exact' } });
+const offers = {};
+[
+  off('Chewy', 'chase-3333', 'added', '$10 cash back', 50, null, 5, true),
+  off('Chewy', 'amex-11001', 'added', 'Earn $8 back', 50, null, 20),
+  off('Outback Steakhouse', 'amex-11001', 'added', 'Earn 15% back', null, 15, 36),
+  off('Massage Envy', 'amex-11001', 'added', 'Earn 15% back', null, 30, 36),
+  off('Nordstrom', 'amex-11001', 'added', 'Earn $50 back', 200, null, 60),
+  off('Grubhub', 'amex-22004', 'added', 'Earn $6 back', 20, 12, 2),
+  off('Panera Bread', 'amex-22004', 'available', 'Earn 10% back', null, 3, 12),
+  off('Levi\'s', 'amex-11001', 'added', 'Earn $35 back', 175, null, 80),
+].forEach((o, i) => (offers['k' + i] = o));
+const store = {
+  meta: { schemaVersion: 3 }, cards,
+  ...(sc === 'run' ? { activeRun: { bank: 'amex', token: 't' }, runLock: { token: 't', beat: Date.now() } } : {}), offers: sc === 'empty' ? {} : offers,
+  cardChoice: { 'amex|Delta SkyMiles® Platinum Card …44444': false },
+  cardsCache: { chase: { cards: [{ label: 'TOTAL CHECKING …4444', index: 0 }, { label: 'Prime Visa …5555', index: 1 }, { label: 'Freedom Unlimited …3333', index: 2 }] } },
+  manualCards: { 'manual-x': { id: 'manual-x', bank: 'citi', product: 'Double Cash', ending: '7788' } },
+  cardSettings: { 'chase|4444': { hidden: true } },
+  status: sc === 'run' ? { state: 'running', text: 'Platinum Card® …11001: adding offer 3 of 41…' } : sc === 'add' ? { state: 'done', text: 'Added 2 offers.' } : null,
+};
+const amexCards = [
+  { label: 'Platinum Card® …11001', index: 0, token: 'a' },
+  { label: 'Blue Cash Everyday® …22004', index: 1, token: 'b' },
+  { label: 'Hilton Honors Card …33000', index: 2, token: 'c' },
+  { label: 'Delta SkyMiles® Platinum Card …44444', index: 3, token: 'd' },
+];
+const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
+window.chrome = {
+  runtime: { getManifest: () => ({ version: '0.6.0' }), getURL: (u) => u.includes('chase') ? 'https://secure.chase.com/favicon.ico' : 'https://www.americanexpress.com/favicon.ico' },
+  storage: { local: {
+    get: async (keys) => { const ks = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {}); const r = {}; ks.forEach((k) => k in store && (r[k] = clone(store[k]))); return r; },
+    set: async (o) => Object.assign(store, clone(o)), remove: async () => {},
+  }, onChanged: { addListener() {} } },
+  tabs: {
+    query: async () => [{ id: 1, url: sc === 'empty' ? 'https://example.com' : 'https://global.americanexpress.com/offers/eligible' }],
+    sendMessage: async (_, m) => m.cmd === 'ping' ? { ok: true, bank: 'amex', onOffersPage: true, running: sc === 'run', version: '0.6.0' } : m.cmd === 'listCards' ? { ok: true, cards: amexCards } : { ok: true },
+    create: async () => {},
+  },
+};
+
+window.addEventListener('load',()=>setTimeout(()=>{ if(back) document.getElementById('back').click(); if(sc==='list'){document.getElementById('tabList').click();} if(sc==='order'||sc==='kbd'){document.getElementById('editCards').click();} if(sc==='tapcard'){document.getElementById('tabCards').click(); setTimeout(()=>document.querySelector('.my-card')?.click(),300);} if(sc==='light') document.documentElement.style.colorScheme='light'; },600));
+window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='kbd') return;
+  document.querySelectorAll('.handle')[0].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+  await new Promise(r=>setTimeout(r,500));
+  const names=[...document.querySelectorAll('.card-name')].map(e=>e.textContent);
+  document.title='ORDER:'+names.join('|')+' SAVED:'+JSON.stringify(store.cardOrder);
+},800));
+
+window.addEventListener('load',()=>setTimeout(()=>{ if(sc==='cards'||sc==='form'){document.getElementById('tabCards').click(); if(sc==='form') document.getElementById('addCardBtn').click();} },700));
+window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='flow') return;
+  const $=(i)=>document.getElementById(i); const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const res=[];
+  $('tabCards').click(); await wait(200); $('addCardBtn').click();
+  $('mcBank').value='discover'; $('mcBank').onchange(); $('mcName').value='It Card'; $('mcEnding').value='4111111111';
+  $('addCardForm').requestSubmit(); await wait(200); res.push('err:'+$('mcError').textContent);
+  $('mcEnding').value='9876'; $('addCardForm').requestSubmit(); await wait(200);
+  window.chrome.storage.local.get('x'); // noop
+  // onChanged is stubbed, so re-render manually like the listener would
+  await renderMyCards(); res.push('rows:'+[...document.querySelectorAll('.my-card .card-name')].map(e=>e.textContent).join('|'));
+  res.push('formHidden:'+$('addCardForm').hidden);
+  const btn=[...document.querySelectorAll('.row-action')].find(b=>/It Card/.test(b.getAttribute('aria-label'))); btn.click(); await wait(200); await renderMyCards();
+  res.push('afterRemove:'+document.querySelectorAll('.my-card').length+' undo:'+!$('undoBar').hidden);
+  $('undoBtn').click(); await wait(200); await renderMyCards(); res.push('afterUndo:'+document.querySelectorAll('.my-card').length);
+  $('toggleHidden').click(); await wait(200); res.push('hiddenShown:'+[...document.querySelectorAll('.is-hidden .card-sub')].map(e=>e.textContent).join('|'));
+  res.push('tiles:'+[...document.querySelectorAll('#openBanks .t')].map(e=>e.textContent).join('|'));
+  document.title=res.join(' ;; ');
+},800));

@@ -1,0 +1,51 @@
+<body><script>
+// New-offer reminder: shows on the offers page with this card's count and other cards' last-seen counts;
+// "Not now" hides it for today; "Add for all" starts a run on every chosen card; off = never shown;
+// grow = the count goes up while the page loads and the box updates in place; shownAfterMs = how fast it appears.
+const S = {}; const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } } },
+  storage: { onChanged: { addListener(f) { L.push(f); } },
+    local: { get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k||{}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
+const mode = new URLSearchParams(location.search).get('m') || 'on';
+S.meta = { schemaVersion: 3 };
+S.cardsCache = { fake: { cards: [{ label: 'Gold …1111', index: 0 }, { label: 'Silver …2222', index: 1 }, { label: 'Bronze …3333', index: 2 }], at: 1 } };
+S.cardChoice = { 'fake|Bronze …3333': false }; // unticked in the popup: not part of "all"
+S.cards = { 'fake-2222': { id: 'fake-2222', bank: 'fake', label: 'Silver …2222', last4: '2222' } };
+S.offers = { a: { key: 'a', bank: 'fake', cardId: 'fake-2222', status: 'available', lastSeenAt: '2026-12-01' },
+             b: { key: 'b', bank: 'fake', cardId: 'fake-2222', status: 'available', lastSeenAt: '2026-12-01' } };
+if (mode === 'off') S.prefs = { reminders: false };
+// stale = a run left behind by a closed tab yesterday (old lock): must not block the box, and gets cleared
+if (mode === 'stale') { S.activeRun = { token: 'old', bank: 'amex', tabId: 'gone', cards: [], i: 0, step: 2, totalAdded: 0, lines: [] }; S.runLock = { token: 'other', beat: Date.now() - 27 * 3600e3 }; }
+// live = another tab's run is really going: no box
+if (mode === 'live') { S.activeRun = { token: 'r', bank: 'amex', tabId: 'gone', cards: [], i: 0, step: 2, totalAdded: 0, lines: [] }; S.runLock = { token: 'r', beat: Date.now() }; }
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+const res = { mode }; const added = new Set(); window.__n = 3; const t0 = performance.now();
+if (mode === 'grow') setTimeout(() => (window.__n = 5), 2500);
+new MutationObserver(() => { if (!res.shownAfterMs && box()) res.shownAfterMs = Math.round(performance.now() - t0); }).observe(document.body, { childList: true });
+const offers = [1,2,3].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
+PerkRunner.register({
+  bank: 'fake', name: 'Fake', signedOut: () => false, isOffersPage: () => true, ready: async () => {},
+  currentCard: () => 'Gold …1111', listCards: async () => S.cardsCache.fake.cards, onCard: () => true,
+  cardIdentity: () => ({ accountId: '1' }), steps: () => ['identify', 'add', 'scan'],
+  loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
+  canAdd: (e) => !added.has(e.id), newOfferCount: () => window.__n,
+  addOne: async (e) => { added.add(e.id); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
+});
+const box = () => [...document.querySelectorAll('[data-perkit]')].find((x) => /not added yet/.test(x.innerText));
+setTimeout(async () => {
+  const b = box();
+  res.shown = !!b;
+  if (b) {
+    res.text = b.innerText.replace(/\s+/g, ' ').trim();
+    if (mode === 'later') { b.querySelector('[data-a="later"]').click(); await new Promise((r) => setTimeout(r, 500)); res.hidden = !box(); res.seen = Object.keys(S.reminderDismissed || {}); }
+    if (mode === 'on') { b.querySelector('[data-a="all"]').click(); await new Promise((r) => setTimeout(r, 1500)); res.runCards = (S.activeRun?.cards || []).map((c) => c.label); }
+  }
+  if (mode === 'stale' || mode === 'live') res.runLeft = !!S.activeRun;
+  document.title = JSON.stringify(res);
+}, 5000);
+</script></body>
