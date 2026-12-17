@@ -243,14 +243,29 @@ const PerkRunner = (() => {
       btn.style.cssText = btnCss(this.t, done ? 'secondary' : 'stop');
       btn.onclick = done ? () => this.hide() : () => requestStop();
     },
+    closeSoon(ms) {
+      const el = this.el;
+      if (!el) return;
+      let timer = null;
+      const later = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => (el.matches(':hover') ? later() : el === this.el && this.hide()), ms);
+      };
+      el.addEventListener('mouseenter', () => clearTimeout(timer));
+      el.addEventListener('mouseleave', later);
+      later();
+    },
     hide() {
       this.el?.remove();
       this.el = null;
     },
   };
 
-  async function report(state, text) {
+  // autoClose: a run that finished with nothing to look at ("Added 8 offers.") closes its box by
+  // itself after 5 s (kept while the mouse is on it). Problems and stops stay until you close them.
+  async function report(state, text, autoClose = false) {
     banner.update(text, state !== 'running');
+    if (autoClose) banner.closeSoon(5000);
     await PerkStore.setStatus(state, text, adapter.bank);
   }
 
@@ -599,7 +614,7 @@ const PerkRunner = (() => {
       const s = (x) => `${x} offer${x === 1 ? '' : 's'}`;
       const head = run.mode === 'scan' ? 'Your list is up to date.' : `Added ${s(run.totalAdded)}.`;
       // One card: the head says it all. Several: one short line per card.
-      await report('done', [head, ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'));
+      await report('done', [head, ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote);
     } catch (err) {
       if (err instanceof Stop) {
         await report('stopped', [`Stopped. Added ${run.totalAdded}.`, ...run.lines].join('\n'));
