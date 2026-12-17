@@ -213,7 +213,7 @@ async function maybeShowBox(tabId, url, now = false) {
     (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
     (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
   const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi' };
-  const rows = list.sort(best).slice(0, 8).map((o) => ({
+  const rows = list.sort(best).slice(0, 40).map((o) => ({
     merchant: o.merchant,
     deal: PerkOffers.describe(o),
     card: cardName(cards[o.cardId], o.cardId),
@@ -226,7 +226,7 @@ async function maybeShowBox(tabId, url, now = false) {
     await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
       func: perkitShowBox,
-      args: [{ site: m.site, open, logo: await logo(), maybe, offers: rows }],
+      args: [{ site: m.site, open, logo: await logo(), maybe, stores: PerkSites.group(rows).slice(0, 6) }],
     });
   } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
 }

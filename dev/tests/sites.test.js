@@ -98,4 +98,21 @@ const twoCards = S.withBankSites([
 assert.deepEqual(twoCards.map((o) => o.bankSite), ['nike.com', 'nike.com', undefined]);
 assert.equal(S.match('https://meowtel.com/book', filled, { today }).sure.length, 1);
 
+// --- the box on a store's page: store -> offer -> cards ---
+assert.equal(S.storeName('YouTube Premium: 50% off your plan'), 'YouTube Premium');
+assert.equal(S.storeName('Nordstrom - Special Amex Offer'), 'Nordstrom');
+assert.equal(S.storeName('7-Eleven'), '7-Eleven');
+assert.equal(S.storeName('HEYDUDE.com'), 'HEYDUDE.com');
+const g = S.group([
+  { merchant: 'YouTube TV', deal: '$20 back', expires: 'Dec 29', card: 'Freedom Unlimited', added: true, bank: 'Chase' },
+  { merchant: 'YouTube TV', deal: '$20 back', expires: 'Dec 29', card: 'Gold Card', added: false, bank: 'Amex' },
+  { merchant: 'YouTube TV', deal: '$20 back', expires: 'Dec 29', card: 'Prime Visa', added: true, bank: 'Chase' },
+  { merchant: 'YouTube TV', deal: '$20 back', expires: 'Dec 29', card: 'Prime Visa', added: true, bank: 'Chase' }, // same card twice
+  { merchant: 'YouTube Premium: 50% off', deal: '50% back', expires: 'Dec 31', card: 'Prime Visa', added: true, bank: 'Chase' },
+  { merchant: 'YouTube TV', deal: '$5 back', expires: 'Jan 9', card: 'Prime Visa', added: true, bank: 'Chase' }, // another offer, same store
+]);
+assert.deepEqual(g.map((st) => st.name), ['YouTube TV', 'YouTube Premium']);
+assert.equal(g[0].offers.length, 2);
+assert.deepEqual(g[0].offers[0].cards.map((c) => c.name), ['Freedom Unlimited', 'Prime Visa', 'Gold Card']); // added first, no repeats
+
 console.log('sites ok');

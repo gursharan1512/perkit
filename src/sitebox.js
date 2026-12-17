@@ -6,7 +6,8 @@
 // shadow root: the site can't style it or read it, and PerkIt doesn't read the site's page.
 // Everything it shows comes from `data`; it never sends anything anywhere.
 //
-// data = { site, open, logo, maybe, offers: [{ merchant, deal, card, colors, expires, soon, added, bank }] }
+// data = { site, open, logo, maybe, stores: [{ name, offers: [{ deal, expires, soon, cards: [{ name, colors, added, bank }] }] }] }
+// (grouped by PerkSites.group: each store once, each offer once with every card it's on)
 // open = true: the full box (first page on this site); false: just the small tab.
 // maybe = true: offers whose store has the same name as this site, but PerkIt isn't sure it's the
 // same store: the box asks "Same store?" Yes (remembered: a sure match from now on) / No (not again here).
@@ -18,7 +19,8 @@ function perkitShowBox(data) {
   host.id = ID;
   host.style.cssText = 'all: initial; position: fixed; top: 16px; right: 16px; z-index: 2147483647;';
   const root = host.attachShadow({ mode: 'closed' });
-  const n = data.offers.length;
+  const stores = data.stores || [];
+  const n = stores.reduce((k, st) => k + st.offers.length, 0); // offers, not cards
 
   root.innerHTML = `
 <style>
@@ -50,22 +52,25 @@ function perkitShowBox(data) {
   .store { padding: 8px 14px 10px; }
   .store h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
   .store p { margin: 1px 0 0; color: var(--muted); font-size: 12px; }
-  ul { list-style: none; margin: 0 10px; padding: 0; overflow-y: auto; flex-shrink: 0; max-height: 46vh; min-height: 64px; border: 1px solid var(--line); border-radius: 10px; }
-  li { display: grid; grid-template-columns: 30px 1fr auto; column-gap: 10px; padding: 10px 10px 10px 8px; align-items: start; }
+  ul { list-style: none; margin: 0 10px; padding: 0; overflow-y: auto; flex-shrink: 0; max-height: 52vh; min-height: 64px; border: 1px solid var(--line); border-radius: 10px; }
+  li { padding: 10px 10px 11px 12px; }
   li + li { border-top: 1px solid var(--line); }
+  .sn { margin-bottom: 3px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top { display: flex; align-items: baseline; gap: 10px; }
+  .d { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; line-height: 1.35; letter-spacing: -0.005em; }
+  .e { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .e.soon { color: var(--warn); }
+  .cards { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px 3px 4px; border-radius: 7px; background: var(--soft); font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .chip span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip.not { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
   .art {
-    width: 30px; height: 20px; margin-top: 1px; border-radius: 3.5px; position: relative; overflow: hidden;
+    flex: none; width: 20px; height: 13px; border-radius: 2.5px; position: relative; overflow: hidden;
     background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   }
-  .art::before { content: ""; position: absolute; left: 4px; top: 7px; width: 6px; height: 4.5px; border-radius: 1px; background: rgba(255, 220, 140, 0.85); }
-  .g { min-width: 0; }
-  .card { font-weight: 700; font-size: 13.5px; line-height: 1.3; }
-  .not .card { font-weight: 600; color: var(--muted); }
-  .d { margin-top: 1px; }
-  .m { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .warn { margin-top: 2px; color: var(--warn); font-size: 12px; }
-  .e { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; line-height: 1.6; }
-  .e.soon { color: var(--warn); }
+  .art::before { content: ""; position: absolute; left: 3px; top: 4.5px; width: 4px; height: 3px; border-radius: 1px; background: rgba(255, 220, 140, 0.85); }
+  .chip.not .art { opacity: 0.55; }
+  .warn { margin-top: 5px; color: var(--warn); font-size: 12px; }
   .ask { display: flex; align-items: center; gap: 8px; margin: 10px 10px 0; padding: 9px 10px; border-radius: 10px; background: var(--accent-soft); }
   .ask span { flex: 1; font-weight: 600; font-size: 12.5px; }
   .btn { padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 13px; line-height: 1.2; }
@@ -100,44 +105,58 @@ function perkitShowBox(data) {
   const box = $('.box');
   const pill = $('.pill');
   root.querySelectorAll('img').forEach((i) => (i.src = data.logo));
-  // The store's name once, at the top (the shortest name the bank uses for it).
-  const store = data.offers.map((o) => o.merchant).sort((a, b) => a.length - b.length)[0] || data.site;
-  $('h2').textContent = store;
+  // Heading: the store's name; for several stores on one site, what their names share
+  // ("YouTube" for YouTube TV and YouTube Premium), else the site.
+  const names = stores.map((st) => st.name);
+  const shared = (() => {
+    const words = names.map((x) => x.split(/\s+/));
+    const out = [];
+    for (let i = 0; words.every((w) => w[i] && w[i].toLowerCase() === words[0][i].toLowerCase()); i++) out.push(words[0][i]);
+    return out.join(' ');
+  })();
+  const heading = names.length === 1 ? names[0] : shared || data.site;
+  $('h2').textContent = heading;
   const label = (maybe) => {
     $('.store p').textContent = maybe ? `Maybe for ${data.site}` : `${n === 1 ? '1 offer' : `${n} offers`} on ${data.site}`;
     $('.pt').textContent = (n === 1 ? '1 offer here' : `${n} offers here`) + (maybe ? '?' : '');
     $('.ask').hidden = !maybe;
   };
-  if (data.maybe) $('.ask span').textContent = `Is this ${store}'s website?`;
+  if (data.maybe) $('.ask span').textContent = `Is this ${heading}'s website?`;
   label(!!data.maybe);
 
-  // One row per offer, card first: which card to pay with is the point.
-  for (const o of data.offers) {
-    const li = document.createElement('li');
-    if (!o.added) li.className = 'not';
-    li.innerHTML = '<span class="art"></span><div class="g"><div class="card"></div><div class="d"></div></div><div class="e"></div>';
-    const art = li.querySelector('.art');
-    art.style.setProperty('--c1', o.colors?.[0] || '#8a94a3');
-    art.style.setProperty('--c2', o.colors?.[1] || '#4b5563');
-    li.querySelector('.card').textContent = o.card;
-    li.querySelector('.d').textContent = o.deal;
-    const g = li.querySelector('.g');
-    if (o.merchant !== store) {
-      const m = document.createElement('div');
-      m.className = 'm';
-      m.textContent = o.merchant;
-      g.append(m);
-    }
-    if (!o.added) {
-      const w = document.createElement('div');
-      w.className = 'warn';
-      w.textContent = `Not added yet: add it on ${o.bank} first`;
-      g.append(w);
-    }
-    const e = li.querySelector('.e');
-    e.textContent = o.expires || '';
-    if (o.soon) e.classList.add('soon');
-    $('ul').append(li);
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  // One row per offer: the deal and when it ends, then every card it's on (the cards to pay with).
+  for (const st of stores) {
+    st.offers.forEach((o, i) => {
+      const li = el('li');
+      if (names.length > 1 && i === 0) li.append(el('div', 'sn', st.name));
+      const top = el('div', 'top');
+      top.append(el('div', 'd', o.deal));
+      const e = el('div', 'e', o.expires || '');
+      if (o.soon) e.classList.add('soon');
+      top.append(e);
+      li.append(top);
+      const cards = el('div', 'cards');
+      for (const c of o.cards) {
+        const chip = el('span', c.added ? 'chip' : 'chip not');
+        const art = el('span', 'art');
+        art.style.setProperty('--c1', c.colors?.[0] || '#8a94a3');
+        art.style.setProperty('--c2', c.colors?.[1] || '#4b5563');
+        chip.append(art, el('span', '', c.name));
+        cards.append(chip);
+      }
+      li.append(cards);
+      // Cards the offer isn't added to yet, by bank: "Not added yet on Gold Card: add it on Amex first"
+      const byBank = new Map();
+      for (const c of o.cards.filter((c) => !c.added)) byBank.set(c.bank, [...(byBank.get(c.bank) || []), c.name]);
+      for (const [bank, cs] of byBank) li.append(el('div', 'warn', `Not added yet on ${cs.join(' and ')}: add it on ${bank} first`));
+      $('ul').append(li);
+    });
   }
 
   let timer = null;

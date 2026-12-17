@@ -187,6 +187,33 @@ var PerkSites = {
     });
   },
 
+  // The store part of a bank's offer name: "YouTube Premium: 50% off your…" -> "YouTube Premium",
+  // "Nordstrom - Special Amex Offer" -> "Nordstrom".
+  storeName(merchant) {
+    const m = String(merchant || '').trim();
+    return m.split(/\s*:\s+|\s+[-–—|]\s+/)[0].trim() || m;
+  },
+
+  // Rows for the box on a store's page, grouped: store -> offer (same deal and end date) -> the cards
+  // it's on. rows = [{ merchant, deal, expires, soon, card, colors, added, bank }] (best first).
+  group(rows) {
+    const stores = new Map();
+    for (const r of rows) {
+      const name = this.storeName(r.merchant);
+      const sk = name.toLowerCase();
+      if (!stores.has(sk)) stores.set(sk, { name, offers: new Map() });
+      const offers = stores.get(sk).offers;
+      const ok = `${r.deal}|${r.expires || ''}`;
+      if (!offers.has(ok)) offers.set(ok, { deal: r.deal, expires: r.expires || '', soon: !!r.soon, cards: [] });
+      const o = offers.get(ok);
+      if (!o.cards.some((c) => c.name === r.card)) o.cards.push({ name: r.card, colors: r.colors, added: !!r.added, bank: r.bank });
+    }
+    return [...stores.values()].map((s) => ({
+      name: s.name,
+      offers: [...s.offers.values()].map((o) => ({ ...o, cards: o.cards.sort((a, b) => b.added - a.added) })),
+    }));
+  },
+
   // Offers worth showing on a website: still running, and not in-store only.
   usable(o, today) {
     if (o.status !== 'added' && o.status !== 'available') return false;
