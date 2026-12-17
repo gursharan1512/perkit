@@ -22,6 +22,8 @@
 
   const TEXT = {
     noise: /^(new|terms apply|view details|learn more|scroll (left|right)|view all( offers)?)$/i,
+    // Section headings a row can include when it's the only offer under one ("Recommended Offers")
+    heading: /^(recommended offers|all offers|featured offers|offers for you|added to card( \(\d+\))?)$/i,
     expires: /^expires\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i,
     addedCount: /Added to Card \((\d+)\)/,
     addError: /error|try again|unable to|went wrong|couldn.t/i, // an add that failed
@@ -67,7 +69,7 @@
     el.innerText
       .split('\n')
       .map((s) => s.trim())
-      .filter((s) => s && !TEXT.noise.test(s));
+      .filter((s) => s && !TEXT.noise.test(s) && !TEXT.heading.test(s));
 
   function parseExpiry(line) {
     const m = line && line.match(TEXT.expires);
@@ -293,7 +295,8 @@
   }
 
   // Added offers with their full wording (the strip on the main page only has store + date).
-  async function step_enrolled(ctx, card, api) {
+  async function step_enrolled(ctx, card, api, run) {
+    if (run?.listedFromData === card.label && !run.clickedHere) return; // terms came with Amex's list: no page to read
     await api.report('running', `${ctx.prefix}Opening added offers to read their terms…`);
     location.href = urlFor('/offers/enrolled', card);
     return 'navigating';
@@ -361,6 +364,7 @@
       ...toAdd.offers.map((o) => ({ ...fastRecord(o), status: 'available' })),
     ];
     if (records.some((r) => !r.merchant)) return null;
+    run.listedFromData = card.label; // full terms included: "Read full terms" needn't open the added page
     return records;
   }
 

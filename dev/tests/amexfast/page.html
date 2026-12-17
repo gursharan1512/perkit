@@ -80,8 +80,9 @@ function draw() {
   const on = IDS.filter((x) => srv.enrolled.includes(x));
   document.getElementById('strip').innerHTML = `<h3>Added to Card (${on.length})</h3><div data-testid="scroll-container">` +
     on.map((x, i) => `<div data-testid="added-offer-tile-${i}"><div>${titleHtml(x)}</div><div>Expires 1/31/27</div></div>`).join('') + '</div>';
-  document.getElementById('rows').innerHTML = IDS.filter((x) => !srv.enrolled.includes(x)).map((x) =>
-    `<div class="row"><div>${titleHtml(x)}</div><div>Spend $40 or more, get $5 back</div><div>Expires 1/31/27</div><a href="#" data-testid="merchantOfferDetailsLink">View Details</a><button data-testid="merchantOfferListAddButton" data-x="${x}" title="add to card"></button></div>`).join('');
+  // Like Amex, a row can include its section's heading (the first row under "Recommended Offers").
+  document.getElementById('rows').innerHTML = IDS.filter((x) => !srv.enrolled.includes(x)).map((x, i) =>
+    `<div class="row">${i === 0 ? '<h3>Recommended Offers</h3>' : ''}<div>${titleHtml(x)}</div><div>Spend $40 or more, get $5 back</div><div>Expires 1/31/27</div><a href="#" data-testid="merchantOfferDetailsLink">View Details</a><button data-testid="merchantOfferListAddButton" data-x="${x}" title="add to card"></button></div>`).join('');
   document.querySelectorAll('[data-testid="merchantOfferListAddButton"]').forEach((btn) => (btn.onclick = () => {
     window.__clicks = (window.__clicks || 0) + 1; srv.enrolled.push(btn.dataset.x); saveSrv(); setTimeout(draw, 100);
   }));
@@ -90,7 +91,7 @@ setTimeout(draw, 200);
 </script>
 <script src="/src/banks/amex.js"></script>
 <script>
-if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Gold Card …11001', index: -1, token: 'TOK1TOK1TOK1ABC' }], details: false, fast: true }, {}, () => {}), 1500);
+if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Gold Card …11001', index: -1, token: 'TOK1TOK1TOK1ABC' }], details: mode === 'ok', fast: true }, {}, () => {}), 1500);
 setTimeout(() => {
   const offers = Object.values(S['offers:amex'] || {});
   const added = offers.filter((o) => o.status === 'added');
