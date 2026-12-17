@@ -368,6 +368,26 @@
     return records;
   }
 
+  // For the "new offers" reminder: offers not added yet on your other cards, from the same
+  // read-only request Fast mode uses (one per card, a moment apart). Asked only while no run is
+  // going and Fast mode is on. Each card's list is [{label, ids}]; a card that can't be read is left out.
+  async function newOnCards(cards, api) {
+    let ready = false;
+    for (let i = 0; i < 10 && !ready; i++) {
+      ready = (await api.pageCall(FAST, 'ready', {}, 3000)).ok;
+      if (!ready) await sleep(1000);
+    }
+    if (!ready) return null;
+    const out = [];
+    for (const c of cards) {
+      if (typeof c.token !== 'string') continue;
+      const r = await api.pageCall(FAST, 'list', { token: c.token }, 10000);
+      if (r?.ok && Array.isArray(r.offers)) out.push({ label: c.label, ids: r.offers.map((o) => fastRecord(o).bankOfferId) });
+      await sleep(400 + Math.random() * 400);
+    }
+    return out;
+  }
+
   async function step_fastAdd(ctx, card, api, run) {
     if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
     const token = card.token || tokenFromUrl();
@@ -438,6 +458,7 @@
     step_readEnrolled,
     loadAll,
     listFromData,
+    newOnCards,
     offerElements: () => (onEligible() ? rows() : []),
     offerId,
     readOffer,

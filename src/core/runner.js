@@ -17,6 +17,8 @@
 //                                  'reloadNext' / 'reloadAgain': PerkIt reloads the page, then runs the
 //                                  next step / this same step again
 //   loadAll(ctx, card, api)         make every offer visible; returns {complete, loaded?} (loaded: list stopped growing)
+//   newOnCards(cards, api)          optional: [{label, ids}] offers not added yet on other cards, asked
+//                                   from the bank (Amex; only with Fast mode on), for the reminder
 //   listFromData(ctx, card, api, run) optional: the card's whole list from the bank's own data (no scrolling), or null
 //   offerElements()                 one element per offer
 //   offerId(el), readOffer(el)      facts from one offer (no card/bank fields)
@@ -688,8 +690,9 @@ const PerkRunner = (() => {
   // ---------- "new offers" reminder ----------
   // On a bank's offers page, when nothing is running: a small box says how many offers on the card
   // shown aren't added yet, with "Add for all cards" (the ones ticked in PerkIt) or "Just this card".
-  // Only reads the page. Nothing is added until you press a button. At most once a day per card;
-  // can be turned off (here or in the popup).
+  // Only reads the page (and, with Fast mode on, may ask the bank which offers your other cards
+  // have: Amex). Nothing is added until you press a button. At most once a day per card; can be
+  // turned off (here or in the popup).
 
   const reminder = {
     el: null,
@@ -734,6 +737,17 @@ const PerkRunner = (() => {
   // reminderDismissed = { "<bank>|<card>": "YYYY-MM-DD" }: "Not now" pressed that day. (Renamed from
   // reminderSeen in 0.14.3, which was also set when a run started, so those old marks are ignored.)
   let lastLabel = null;
+  // Offers not added yet on your other ticked cards, asked once per card per page (adapter.newOnCards).
+  const otherNew = new Map(); // card label -> Promise<ids[] | null>
+  async function newOnOtherCards(cards) {
+    const todo = cards.filter((c) => !otherNew.has(c.label));
+    if (todo.length) {
+      const all = adapter.newOnCards(todo, api).catch(() => null);
+      for (const c of todo) otherNew.set(c.label, all.then((r) => r?.find((x) => x.label === c.label)?.ids || null));
+    }
+    return Promise.all(cards.map(async (c) => ({ card: c, ids: (await otherNew.get(c.label)) || [] })));
+  }
+
   async function maybeRemind() {
     if (running || starting || reminder.el) return false;
     if (adapter.signedOut() || !adapter.isOffersPage() || pageProblem()) return false;
@@ -748,7 +762,7 @@ const PerkRunner = (() => {
     const settled = label && label === lastLabel; // same card name on two checks in a row
     lastLabel = label;
     const n = countNew();
-    if (!settled || n === 0) return false;
+    if (!settled) return false;
     const key = `${adapter.bank}|${label}`;
     const today = PerkStore.ymd();
     if (reminderDismissed[key] === today) return false;
@@ -759,14 +773,39 @@ const PerkRunner = (() => {
     const thisCard = strip(mine.find((c) => c.label === label) || { label, index: -1 });
     const ticked = others.filter((c) => c.on).map(strip);
     // Card name without the digits ("Freedom Unlimited"), unless you have two cards with that name.
-    const product = PerkStore.parseCardLabel(label).product || label;
-    const twin = mine.some((c) => c.label !== label && PerkStore.parseCardLabel(c.label).product === product);
-    showReminder({ key, today, label: PerkOffers.cardName(twin ? label : product), n, all: ticked.length ? [thisCard, ...ticked] : null, thisCard });
+    const nameOf = (l) => {
+      const product = PerkStore.parseCardLabel(l).product || l;
+      const twin = mine.some((c) => c.label !== l && PerkStore.parseCardLabel(c.label).product === product);
+      return PerkOffers.cardName(twin ? l : product);
+    };
+    // Your other ticked cards' offers not added yet (Amex, with Fast mode on). The same offer on
+    // two cards counts once: adding it to one usually takes it off the other.
+    let withNew = [];
+    let more = 0;
+    if (adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.some((c) => c.token)) {
+      const found = (await newOnOtherCards(ticked)).filter((x) => x.ids.length);
+      if (running || starting || reminder.el || adapter.currentCard() !== label) return false;
+      withNew = found.map((x) => x.card);
+      more = new Set(found.flatMap((x) => x.ids)).size;
+    }
+    if (n === 0 && more === 0) return false;
+    showReminder({
+      key,
+      today,
+      label: nameOf(label),
+      n,
+      more,
+      moreNames: withNew.map((c) => nameOf(c.label)),
+      all: n === 0 ? withNew : ticked.length ? [thisCard, ...ticked] : null,
+      thisCard,
+    });
     reminder.card = label;
+    reminder.more = more;
+    reminder.othersOnly = n === 0;
     return true;
   }
 
-  function showReminder({ key, today, label, n, all, thisCard }) {
+  function showReminder({ key, today, label, n, more = 0, moreNames = [], all, thisCard }) {
     const el = document.createElement('div');
     el.setAttribute('data-perkit', '');
     el.setAttribute('role', 'region');
@@ -778,13 +817,20 @@ const PerkRunner = (() => {
       `<button data-a="later" aria-label="Close (hide until tomorrow)" title="Hide until tomorrow" style="${xCss(t)}">×</button>` +
       titleHtml(t) +
       `<div data-t style="color:${t.fg}"></div>` +
-      '<div>' + (all ? btn('all', true) + btn('one') : btn('one', true)) + '</div>' +
+      '<div>' + (n === 0 ? btn('all', true) : all ? btn('all', true) + btn('one') : btn('one', true)) + '</div>' +
       `<button data-a="off" style="display:block;margin-top:10px;padding:0;border:0;background:none;color:${t.muted};text-decoration:underline;cursor:pointer;font:12px/1.3 ${FONT}">Turn off these reminders</button>`;
+    const offers = (k) => `${k} offer${k === 1 ? '' : 's'}`;
+    const names = moreNames.length <= 2 ? moreNames.join(' and ') : `${moreNames.slice(0, -1).join(', ')} and ${moreNames.at(-1)}`;
     reminder.setCount = (count) =>
-      (el.querySelector('[data-t]').textContent = `${count} offer${count === 1 ? '' : 's'} not added yet on ${label}.`);
+      (el.querySelector('[data-t]').textContent =
+        count && more
+          ? `${offers(count)} not added yet on ${label}, and ${more} on ${names}.`
+          : count
+            ? `${offers(count)} not added yet on ${label}.`
+            : `${offers(more)} not added yet on ${names}.`);
     reminder.setCount(n);
     const set = (a, text) => el.querySelector(`[data-a="${a}"]`) && (el.querySelector(`[data-a="${a}"]`).textContent = text);
-    set('all', 'Add for all cards'); // every card ticked in PerkIt for this bank
+    set('all', n === 0 ? 'Add them' : 'Add for all cards'); // n = 0: the other cards with offers; else every ticked card
     set('one', all ? 'Just this card' : 'Add them');
 
     const remember = async () => {
@@ -853,8 +899,12 @@ const PerkRunner = (() => {
       await sleep(1000);
       if (!reminder.el || running) return;
       if (adapter.currentCard() !== reminder.card) return reminder.hide(); // you switched cards
+      if (reminder.othersOnly) continue; // about your other cards: this page's count doesn't change it
       const n = countNew();
-      if (n === 0) return reminder.hide(); // nothing left to add
+      if (n === 0) {
+        if (!reminder.more) return reminder.hide(); // nothing left to add
+        continue;
+      }
       reminder.setCount(n);
     }
   }

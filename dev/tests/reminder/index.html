@@ -10,12 +10,15 @@ window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: {
     remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
 const mode = new URLSearchParams(location.search).get('m') || 'on';
 S.meta = { schemaVersion: 4, banks: ['fake'] };
-S.cardsCache = { fake: { cards: [{ label: 'Gold …1111', index: 0 }, { label: 'Silver …2222', index: 1 }, { label: 'Bronze …3333', index: 2 }], at: 1 } };
+S.cardsCache = { fake: { cards: [{ label: 'Gold …1111', index: 0, token: 'T1' }, { label: 'Silver …2222', index: 1, token: 'T2' }, { label: 'Bronze …3333', index: 2, token: 'T3' }], at: 1 } };
 S.cardChoice = { 'fake|Bronze …3333': false }; // unticked in the popup: not part of "all"
 S['cards:fake'] = { 'fake-2222': { id: 'fake-2222', bank: 'fake', label: 'Silver …2222', last4: '2222' } };
 S['offers:fake'] = { a: { key: 'a', bank: 'fake', cardId: 'fake-2222', status: 'available', lastSeenAt: '2026-12-01' },
              b: { key: 'b', bank: 'fake', cardId: 'fake-2222', status: 'available', lastSeenAt: '2026-12-01' } };
 if (mode === 'off') S.prefs = { reminders: false };
+// others / both / nofast: the bank can say which offers your OTHER cards have (Amex, Fast mode on).
+// others = none on this card, 2 on Silver; both = 3 here + 1 on Silver; nofast = Fast mode off: not asked, no box.
+if (mode === 'others' || mode === 'both') S.prefs = { fast: { fake: true } };
 // stale = this bank's run left behind by a closed tab yesterday (old lock): must not block the box, and gets cleared
 if (mode === 'stale') { S['run:fake'] = { token: 'old', bank: 'fake', tabId: 'gone', cards: [], i: 0, step: 2, totalAdded: 0, lines: [] }; S['lock:fake'] = { token: 'other', beat: Date.now() - 27 * 3600e3 }; }
 // live = this bank's run is really going in another tab: no box
@@ -25,7 +28,8 @@ if (mode === 'other') { S['run:amex'] = { token: 'r', bank: 'amex', tabId: 'gone
 </script>
 <script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
-const res = { mode }; const added = new Set(); window.__n = 3; const t0 = performance.now();
+const res = { mode }; const added = new Set();
+L.push((ch) => { const v = ch['run:fake']?.newValue; if (v && !res.startedOn) res.startedOn = (v.cards || []).map((c) => c.label).join(','); }); /* which cards a run started on */ window.__n = mode === 'others' || mode === 'nofast' ? 0 : 3; const t0 = performance.now();
 if (mode === 'grow') setTimeout(() => (window.__n = 5), 2500);
 new MutationObserver(() => { if (!res.shownAfterMs && box()) res.shownAfterMs = Math.round(performance.now() - t0); }).observe(document.body, { childList: true });
 const offers = [1,2,3].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
@@ -35,7 +39,8 @@ PerkRunner.register({
   cardIdentity: () => ({ accountId: '1' }), steps: () => ['identify', 'add', 'scan'],
   loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
   readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
-  canAdd: (e) => !added.has(e.id), newOfferCount: () => window.__n,
+  canAdd: (e) => window.__n > 0 && !added.has(e.id), newOfferCount: () => window.__n,
+  newOnCards: async (cards) => { res.asked = cards.map((c) => c.label).join(','); return cards.map((c) => ({ label: c.label, ids: /Silver/.test(c.label) ? (mode === 'both' ? ['x'] : ['x', 'y']) : [] })); },
   addOne: async (e) => { added.add(e.id); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
 });
 const box = () => [...document.querySelectorAll('[data-perkit]')].find((x) => /not added yet/.test(x.innerText));
@@ -45,9 +50,13 @@ setTimeout(async () => {
   if (b) {
     res.text = b.innerText.replace(/\s+/g, ' ').trim();
     if (mode === 'later') { b.querySelector('[data-a="later"]').click(); await new Promise((r) => setTimeout(r, 500)); res.hidden = !box(); res.seen = Object.keys(S.reminderDismissed || {}); }
-    if (mode === 'on') { b.querySelector('[data-a="all"]').click(); await new Promise((r) => setTimeout(r, 1500)); res.runCards = (S['run:fake']?.cards || []).map((c) => c.label); }
+    if (mode === 'others') res.buttons = [...b.querySelectorAll('button[data-a]')].map((x) => x.textContent).filter((x) => x && x !== '×').join('|');
+    if (mode === 'on' || mode === 'others') { b.querySelector('[data-a="all"]').click(); await new Promise((r) => setTimeout(r, 1500)); res.runCards = (S['run:fake']?.cards || []).map((c) => c.label); res.status = S['status:fake']?.text; }
   }
   if (mode === 'stale' || mode === 'live' || mode === 'other') res.runLeft = !!(S['run:fake'] || S['run:amex']);
+  if (mode === 'others') res.ok = res.asked === 'Silver …2222' && /^× PerkIt 2 offers not added yet on Silver\. Add them/.test(res.text) && res.startedOn === 'Silver …2222';
+  if (mode === 'both') res.ok = /3 offers not added yet on Gold, and 1 on Silver\. Add for all cards/.test(res.text || '');
+  if (mode === 'nofast') res.ok = !res.shown && !res.asked;
   document.title = JSON.stringify(res);
 }, 5000);
 </script></body>
