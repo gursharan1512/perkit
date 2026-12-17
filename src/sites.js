@@ -170,12 +170,17 @@ var PerkSites = {
     return null;
   },
 
-  // Store websites a bank sent apart from its offers (saved as bankSites = { amex: { <merchantKey>: "nike.com" } }):
-  // fills in bankSite on offers that don't have one.
+  // Fills in bankSite on offers that don't have one, from
+  //   - store websites a bank sent apart from its offers (bankSites = { amex: { <merchantKey>: "nike.com" } })
+  //   - the same store's offer on another card of the same bank (the bank link was read on that card)
   withBankSites(offers, bankSites) {
-    if (!bankSites || typeof bankSites !== 'object') return offers;
+    const lists = bankSites && typeof bankSites === 'object' ? bankSites : {};
+    const fromCards = new Map();
+    for (const o of offers) if (o.bankSite && o.merchantKey) fromCards.set(`${o.bank}|${o.merchantKey}`, o.bankSite);
+    if (!fromCards.size && !Object.keys(lists).length) return offers;
     return offers.map((o) => {
-      const s = !o.bankSite && o.merchantKey && bankSites[o.bank]?.[o.merchantKey];
+      if (o.bankSite || !o.merchantKey) return o;
+      const s = fromCards.get(`${o.bank}|${o.merchantKey}`) || lists[o.bank]?.[o.merchantKey];
       return typeof s === 'string' ? { ...o, bankSite: s } : o;
     });
   },

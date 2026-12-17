@@ -85,6 +85,13 @@ assert.equal(filled[1].bankSite, undefined); // another bank's list doesn't coun
 assert.equal(saved[0].bankSite, undefined); // the saved offers aren't changed
 assert.equal(S.withBankSites([offer('A', { bank: 'amex', merchantKey: 'a', bankSite: 'own.com' })], { amex: { a: 'other.com' } })[0].bankSite, 'own.com');
 assert.equal(S.withBankSites(saved, undefined), saved);
+// a link read on one card counts for the same store on the bank's other cards (not another bank's)
+const twoCards = S.withBankSites([
+  offer('Nike', { bank: 'chase', merchantKey: 'nike', cardId: 'c1', bankSite: 'nike.com' }),
+  offer('Nike', { bank: 'chase', merchantKey: 'nike', cardId: 'c2' }),
+  offer('Nike', { bank: 'citi', merchantKey: 'nike', cardId: 'c3' }),
+]);
+assert.deepEqual(twoCards.map((o) => o.bankSite), ['nike.com', 'nike.com', undefined]);
 assert.equal(S.match('https://meowtel.com/book', filled, { today }).sure.length, 1);
 
 console.log('sites ok');
