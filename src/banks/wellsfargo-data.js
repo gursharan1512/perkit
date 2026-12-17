@@ -88,7 +88,12 @@ var PerkWFData = {
   // Where it can be used comes only from the "Offer valid …" sentences (the store's own blurb often
   // says "shop online or in stores", which isn't a rule).
   terms(text) {
-    const t = String(text || '').replace(/\s+/g, ' ');
+    // Only the deal's own sentences: the first paragraph ("Earn 10% … with a $9.00 cash back
+    // maximum.") and "Offer valid …" ones. The store's blurb in between can name other amounts
+    // ("free pickup when you spend $35 or more"), which aren't the deal's rules.
+    const paras = String(text || '').split(/\n+/);
+    const own = [paras[0] || '', ...paras.slice(1).filter((p) => /^\s*(earn|offer|valid|must|minimum|maximum)\b/i.test(p))];
+    const t = own.join(' ').replace(/\s+/g, ' ');
     const money = '\\$\\s?(\\d[\\d,]*(?:\\.\\d+)?)';
     const pick = (re) => {
       const m = t.match(re);

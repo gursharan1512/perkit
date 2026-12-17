@@ -46,7 +46,8 @@ function draw() {
   const c = state.domain.content;
   const tab = c.currentTab.name;
   const list = tab === 'available' ? c.sortedAvailableDeals : c.activatedDeals;
-  document.getElementById('showing').textContent = `Showing ${list.length} deals`;
+  // Like Wells Fargo: activated deals stay drawn (marked) but aren't counted in "Showing N deals".
+  document.getElementById('showing').textContent = `Showing ${list.filter((d) => tab !== 'available' || !d.isActivated).length} deals`;
   document.getElementById('tiles').innerHTML = list.map((d) => {
     const amt = d.amountType === '$' ? `$${d.dealAmount}` : `${d.dealAmount}%`;
     return `<div data-testid="deal-tile" role="button" tabindex="0" id="${tab}-deal-tile-${d.merchantOfferId}" data-id="${d.merchantOfferId}" style="display:inline-block;width:120px;height:60px" aria-label=" ${d.merchantName} , ${amt} cash back on ${d.merchantName} , Expires 01/31/27 , ${d.isActivated ? 'Activated' : 'Activate'} ${d.merchantName} deal. Opens a dialog."><p>${amt} cash back</p><p>Expires 01/31/27</p><p>${d.isActivated ? 'Activated' : 'Activate'}</p></div>`;
@@ -80,6 +81,10 @@ if (mode === 'timeout') setTimeout(() => {
 </script>
 <script src="../../../../../src/banks/wellsfargo.js"></script>
 <script>
+// Was the list saved from Wells Fargo's data (complete) by the run's save step?
+window.__scans = []; { const real = PerkStore.applyScan.bind(PerkStore); PerkStore.applyScan = (x) => (window.__scans.push(!!x.complete), real(x)); }
+</script>
+<script>
 if (mode !== 'remind') setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Wells Fargo card', index: -1 }], details: true, fast: false }, {}, (r) => (window.__start = r)), 2500);
 setTimeout(() => {
   const offers = Object.values(S['offers:wellsfargo'] || {});
@@ -89,14 +94,14 @@ setTimeout(() => {
     saved: offers.length, added: offers.filter((o) => o.status === 'added').map((o) => o.bankOfferId).sort().join(','),
     picker: by('P4').status, alphaTerms: by('A1').terms && [by('A1').terms.minSpend, by('A1').terms.maxReward, by('A1').terms.channel].join('/'),
     alphaExpiry: by('A1').expiry?.date, deal: by('C3').deal, cat: by('B2').bankCategory, stay: window.__stay, popup: !!document.getElementById('app-modal-root').innerHTML,
-    reminder: box?.innerText.replace(/\s+/g, ' ').slice(0, 120) || null, leak: JSON.stringify(S).includes('Jane') };
+    scans: window.__scans.join(","), reminder: box?.innerText.replace(/\s+/g, ' ').slice(0, 120) || null, leak: JSON.stringify(S).includes('Jane') };
   const addedAll = res.added === 'A1,B2,C3,D1' && res.picker === 'available' && !res.clicks.P4 && !res.clicks.D1 && res.saved === 5;
   const facts = res.alphaTerms === '40/7/online' && res.alphaExpiry === '2027-01-31' && res.deal === '$20 cash back' && res.cat === 'FOOD_DRINK';
   res.ok = !res.leak && !res.wrongButton && (
     mode === 'remind' ? /3 offers not added yet on Wells Fargo card/.test(res.reminder || '') && res.saved >= 4 && !Object.keys(res.clicks).length
     : mode === 'nodata' ? !Object.keys(res.clicks).length && /Couldn't read Wells Fargo's deal list/.test(res.final || '') && !res.runLeft
     : mode === 'fail' ? Object.keys(res.clicks).length === 3 && /Added 0/.test(res.final || '') && /in a row/.test(res.final || '') && !res.runLeft
-    : addedAll && facts && /^Added 3 offers/.test(res.final || '') && !res.runLeft && !res.popup && res.closed === 3 && (mode !== 'timeout' || res.stay === 1));
+    : addedAll && facts && res.scans.split(",").includes("true") && /^Added 3 offers/.test(res.final || '') && !res.runLeft && !res.popup && res.closed === 3 && (mode !== 'timeout' || res.stay === 1));
   document.title = JSON.stringify(res);
 }, 60000);
 </script></body></html>

@@ -53,7 +53,9 @@
       add(c.activatedDeals, true);
       add(c.sortedAvailableDeals, false);
       const tab = typeof c.currentTab?.name === 'string' ? c.currentTab.name.slice(0, 20) : null;
-      return { deals: out, available: c.sortedAvailableDeals.length, tab };
+      // "Showing N deals" counts the ones not activated yet (activated ones stay in the list, marked).
+      const open = c.sortedAvailableDeals.filter((d) => d && d.isActivated !== true).length;
+      return { deals: out, available: c.sortedAvailableDeals.length, open, tab };
     } catch {
       return null; // not the format we know: PerkIt reads the screen instead
     }

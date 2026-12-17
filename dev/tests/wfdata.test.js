@@ -95,6 +95,12 @@ t('terms: max, min spend, where', () => {
   assert.strictEqual(T('with an $88.00 cash back maximum').maxReward, 88);
 });
 
+t('terms: the store blurb is not a rule', () => {
+  const text = D.plain('Earn 10% cash back on your X purchase, with a $9.00 cash back maximum.<br/><br/>Free pickup when you spend $35 or more, online or in-store.<br><br>Offer valid in-store in the US only.');
+  assert.deepStrictEqual(D.terms(text), { minSpend: null, maxReward: 9, channel: 'in-store' });
+  assert.strictEqual(D.terms(D.plain('Earn $15 cash back on your X purchase, when you spend $49 or more.<br><br>Blurb.')).minSpend, 49);
+});
+
 t('fields: what PerkIt saves', () => {
   const f = D.fields(D.slim(raw()), '2026-12-17');
   assert.strictEqual(f.deal, '10% cash back');

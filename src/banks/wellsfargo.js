@@ -45,7 +45,8 @@
       if (!Array.isArray(d?.deals)) return;
       data.clear();
       for (const o of d.deals.slice(0, PerkWFData.MAX_DEALS)) if (PerkWFData.valid(o)) data.set(o.id, o);
-      dataInfo = { available: Number.isInteger(d.available) ? d.available : null, tab: typeof d.tab === 'string' ? d.tab : null, at: Date.now() };
+      const int = (v) => (Number.isInteger(v) ? v : null);
+      dataInfo = { available: int(d.available), open: int(d.open), tab: typeof d.tab === 'string' ? d.tab : null, at: Date.now() };
     } catch {}
   });
   const askForData = () => document.dispatchEvent(new CustomEvent('perkit:wf-data-request'));
@@ -147,7 +148,8 @@
     if (!allTiles().every((t) => data.has(offerId(t)))) return null; // the page shows deals the data doesn't have
     const avail = deals.filter((o) => !o.activated).length;
     const showing = dataInfo?.tab === 'available' ? showingCount() : null;
-    if (showing != null && dataInfo?.available != null && showing !== dataInfo.available) return null; // filtered, or out of step
+    // "Showing N deals" counts deals not activated yet (on some pages, all of them): anything else = filtered, or out of step.
+    if (showing != null && showing !== dataInfo?.open && showing !== dataInfo?.available) return null;
     if (dataInfo?.available != null && avail > dataInfo.available) return null;
     return deals.map(record);
   }
