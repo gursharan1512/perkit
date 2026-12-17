@@ -1,7 +1,222 @@
-// PerkIt background: tells a bank page which browser tab it is in.
-// A run belongs to one tab. The page's own storage can't be trusted for that: banks often clear
-// it when they sign you out, and a sign-in page may be a different site. Chrome's tab id stays
-// the same through reloads and sign-ins. Nothing else happens here (no network, no data).
+// PerkIt background. No network, no data leaves your computer. It does two things:
+//
+// 1. Tells a bank page which browser tab it is in.
+//    A run belongs to one tab. The page's own storage can't be trusted for that: banks often clear
+//    it when they sign you out, and a sign-in page may be a different site. Chrome's tab id stays
+//    the same through reloads and sign-ins.
+//
+// 2. Lights up PerkIt's icon on store websites you have an offer for (with how many).
+//    PerkIt gives Chrome a list of those websites (declarativeContent). Chrome itself checks each
+//    page you open and changes the icon; PerkIt is never told which sites you visit, and needs no
+//    permission to see them. Click the icon to see the offers (popup, "Offers for this site").
+//
+// 3. Only if you turn on "Show offers on store sites" (and allow it in Chrome's prompt): when a
+//    page finishes loading, PerkIt checks its site name against your offers, on this computer.
+//    If you have an offer there, it shows a small box on that page (src/sitebox.js). Otherwise it
+//    does nothing. Site names are never saved (only, until Chrome closes, which stores showed the box).
+importScripts('sites.js', 'offers.js', 'sitebox.js');
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });
+  if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string') siteBoxChoice(msg.action, msg.site);
+});
+
+// ---------- icon light-up ----------
+
+const ymd = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// Sites you have offers for -> how many (offers you marked "Not this store" don't count).
+async function offerCounts() {
+  const all = await chrome.storage.local.get(null);
+  const offers = Object.keys(all)
+    .filter((k) => k.startsWith('offers:'))
+    .flatMap((k) => Object.values(all[k] || {}));
+  const { taught = {}, hidden = {} } = all.siteTeach || {};
+  const today = ymd();
+  const bySite = new Map(); // site -> offers there
+  const add = (site, o) => (bySite.get(site) || bySite.set(site, new Set()).get(site)).add(o);
+  const byKey = new Map(); // store key -> its offers
+  for (const o of offers) {
+    if (!PerkSites.usable(o, today)) continue;
+    const k = PerkSites.key(o.merchant);
+    (byKey.get(k) || byKey.set(k, []).get(k)).push(o);
+    const s = PerkSites.siteOf(o);
+    if (s) add(s.site, o);
+  }
+  for (const [site, ks] of Object.entries(taught)) {
+    if (PerkSites.base(site) === site) for (const k of ks) for (const o of byKey.get(k) || []) add(site, o);
+  }
+  const counts = new Map();
+  for (const [site, set] of bySite) {
+    const n = [...set].filter((o) => !(hidden[site] || []).includes(PerkSites.key(o.merchant))).length;
+    if (n) counts.set(site, n);
+  }
+  return counts;
+}
+
+// PerkIt's icon with a small green badge (bottom right) showing how many offers: 1-9, or "+" for 10 or more.
+const iconCache = new Map();
+async function countIcon(n) {
+  const label = n > 9 ? '+' : String(n);
+  if (iconCache.has(label)) return iconCache.get(label);
+  const out = {};
+  for (const size of [16, 32]) {
+    const blob = await (await fetch(chrome.runtime.getURL(`icons/icon${size}.png`))).blob();
+    const img = await createImageBitmap(blob);
+    const c = new OffscreenCanvas(size, size);
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, size, size);
+    const r = size * 0.3;
+    const x = size - r;
+    const y = size - r;
+    g.beginPath();
+    g.arc(x, y, r + size * 0.05, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = '#16a34a';
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = `bold ${Math.round(size * 0.46)}px -apple-system, "Segoe UI", Arial, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, x, y + size * 0.03);
+    out[size] = g.getImageData(0, 0, size, size);
+  }
+  iconCache.set(label, out);
+  return out;
+}
+
+const call = (fn) => new Promise((resolve) => fn(() => resolve(chrome.runtime.lastError?.message || null)));
+
+let lastSig = null;
+let siteSet = null; // sites with offers, for a quick check on each page load (rebuilt when offers change)
+async function updateIconRules() {
+  const counts = await offerCounts();
+  siteSet = new Set(counts.keys());
+  const sig = [...counts].map(([s, n]) => `${s}:${Math.min(n, 10)}`).sort().join(',');
+  if (sig === lastSig) return; // nothing changed
+  const dc = chrome.declarativeContent;
+  const err0 = await call((done) => dc.onPageChanged.removeRules(undefined, done));
+  // One group of rules per number shown on the icon.
+  const groups = new Map(); // shown number -> sites
+  for (const [site, n] of counts) {
+    const k = Math.min(n, 10);
+    (groups.get(k) || groups.set(k, []).get(k)).push(site);
+  }
+  const rules = [];
+  for (const [n, sites] of [...groups].sort((a, b) => a[0] - b[0])) {
+    const icon = await countIcon(n);
+    const conditions = sites.sort().flatMap((s) => [
+      new dc.PageStateMatcher({ pageUrl: { hostEquals: s, schemes: ['https', 'http'] } }),
+      new dc.PageStateMatcher({ pageUrl: { hostSuffix: `.${s}`, schemes: ['https', 'http'] } }),
+    ]);
+    for (let i = 0; i < conditions.length; i += 200) {
+      rules.push({ id: `perkit-sites-${n}-${i / 200}`, conditions: conditions.slice(i, i + 200), actions: [new dc.SetIcon({ imageData: icon })] });
+    }
+  }
+  const err1 = rules.length ? await call((done) => dc.onPageChanged.addRules(rules, done)) : null;
+  if (!err0 && !err1) lastSig = sig;
+  else console.warn('PerkIt: icon rules', err0 || err1);
+}
+
+// Offers change in bursts while a bank run adds them: wait for a quiet moment.
+let timer = null;
+function soon(ms = 4000) {
+  clearTimeout(timer);
+  timer = setTimeout(() => updateIconRules().catch((e) => console.warn('PerkIt: icon rules', e)), ms);
+}
+chrome.runtime.onInstalled.addListener((details) => {
+  soon(500);
+  // First install: a short welcome page (turn on offers on store sites, open your bank).
+  if (details.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome/welcome.html') });
+});
+chrome.runtime.onStartup.addListener(() => soon(500));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('offers:') || k === 'siteTeach')) {
+    siteSet = null; // rebuilt on the next page load or icon update
+    soon();
+  }
+});
+
+// ---------- the box on store sites (opt-in) ----------
+
+const ALL_SITES = { origins: ['https://*/*', 'http://*/*'] };
+let logoUrl = null;
+async function logo() {
+  if (logoUrl) return logoUrl;
+  const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL('icons/icon48.png'))).arrayBuffer());
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return (logoUrl = `data:image/png;base64,${btoa(bin)}`);
+}
+
+const cardName = (c, id) => c?.product || String(c?.label || id || 'your card').replace(/\s*…\s*\d{3,6}\s*$/, '');
+function expiryText(o, today) {
+  const date = o.expiry?.date;
+  if (!date) return { expires: '', soon: false };
+  const days = Math.round((new Date(date + 'T00:00') - new Date(today + 'T00:00')) / 86400000);
+  const shown = new Date(date + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return { expires: days <= 0 ? 'Today' : days <= 7 ? `${shown} · ${days}d` : shown, soon: days <= 7 };
+}
+
+async function maybeShowBox(tabId, url) {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  if (!prefs.siteBox || !url) return;
+  const h = PerkSites.host(url);
+  const site = h && PerkSites.base(h);
+  if (!site || PerkSites.NOT_STORE.has(site)) return;
+  if (!siteSet) siteSet = new Set((await offerCounts()).keys());
+  if (!siteSet.has(site)) return; // most pages stop here: no offer for this store
+  if (!(await chrome.permissions.contains(ALL_SITES))) return;
+
+  const all = await chrome.storage.local.get(null);
+  const offers = Object.keys(all).filter((k) => k.startsWith('offers:')).flatMap((k) => Object.values(all[k] || {}));
+  const cards = Object.assign({}, ...Object.keys(all).filter((k) => k.startsWith('cards:')).map((k) => all[k] || {}));
+  const today = ymd();
+  const m = PerkSites.match(url, offers, { today, ...(all.siteTeach || {}) });
+  if (!m?.sure.length) return; // only sure matches; "Maybe" stays in the popup
+
+  // First page on this site since Chrome started: the full box. Later pages: the small tab.
+  // Closed with ×: nothing until Chrome restarts. (Kept in session storage: gone when Chrome closes.)
+  const { boxSeen = {} } = await chrome.storage.session.get('boxSeen');
+  if (boxSeen[site] === 'closed') return;
+  const open = !boxSeen[site];
+  boxSeen[site] = 'seen';
+  await chrome.storage.session.set({ boxSeen });
+
+  const best = (a, b) =>
+    (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
+    (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
+  const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi' };
+  const rows = m.sure.sort(best).slice(0, 8).map((o) => ({
+    merchant: o.merchant,
+    deal: PerkOffers.describe(o),
+    card: cardName(cards[o.cardId], o.cardId),
+    added: o.status === 'added',
+    bank: BANK[o.bank || cards[o.cardId]?.bank] || 'your bank',
+    ...expiryText(o, today),
+  }));
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      func: perkitShowBox,
+      args: [{ site: m.site, open, logo: await logo(), offers: rows }],
+    });
+  } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
+}
+
+async function siteBoxChoice(action, site) {
+  if (PerkSites.base(site) !== site) return;
+  if (action === 'closed') {
+    const { boxSeen = {} } = await chrome.storage.session.get('boxSeen');
+    await chrome.storage.session.set({ boxSeen: { ...boxSeen, [site]: 'closed' } });
+  }
+}
+
+// Each finished page load in a normal tab (Chrome only tells PerkIt the address once you've allowed it).
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === 'complete' && /^https?:/.test(tab.url || '')) maybeShowBox(tabId, tab.url).catch(() => {});
 });

@@ -20,7 +20,7 @@ var PerkChaseData = {
     return Number.isFinite(n) && n >= 0 && n < 1e6 ? n : null;
   },
 
-  // Chase response -> [{ account, total, offers: [{ id, status, merchant, end, type, amount, max, min, terms, places }] }]
+  // Chase response -> [{ account, total, offers: [{ id, status, merchant, end, type, amount, max, min, terms, places, site }] }]
   // Only these fields leave this function. Everything else in the response is ignored.
   extract(body) {
     const out = [];
@@ -47,6 +47,7 @@ var PerkChaseData = {
           min: this.num(opt?.minimumSpendingAmount),
           terms: this.str(o.offerDisplayDetails?.termsAndConditionsText, 1500),
           places,
+          site: this.site(o.offerDisplayDetails?.links),
         });
       }
       out.push({ account: String(account), total: this.num(g.totalAvailableOfferCount), offers });
@@ -54,11 +55,25 @@ var PerkChaseData = {
     return out;
   },
 
+  // The store's own website from the offer's links ("fredmeyer.com"), or null.
+  // Many "Shop now" links go through a tracking site (l.cardlytics.com): never used, never opened.
+  site(links) {
+    const SKIP = /(^|\.)(cardlytics|chase|jpmorgan|jpmorganchase)\.com$/;
+    for (const v of [links?.displayLink?.linkText, links?.displayLink?.linkUrlText, links?.callToActionLink?.linkUrlText]) {
+      if (typeof v !== 'string') continue;
+      const m = v.slice(0, 300).match(/(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?![a-z0-9-])/i);
+      const h = m && m[1].toLowerCase().replace(/^www\./, '');
+      if (h && h.length <= 100 && !SKIP.test(h)) return h;
+    }
+    return null;
+  },
+
   // Is this a well-formed offer from extract()? (Checked again on PerkIt's side.)
   valid(o) {
     return (
       o && typeof o.id === 'string' && o.id.length <= 120 &&
       (o.end == null || typeof o.end === 'string') &&
+      (o.site == null || (typeof o.site === 'string' && /^[a-z0-9.-]{3,100}$/.test(o.site))) &&
       ['amount', 'max', 'min'].every((k) => o[k] == null || (typeof o[k] === 'number' && o[k] >= 0 && o[k] < 1e6))
     );
   },
@@ -89,6 +104,7 @@ var PerkChaseData = {
         : null;
     return {
       reward,
+      site: o.site || null,
       expiry: date ? { date, source: 'exact', raw: o.end, seenAt: today } : null,
       terms: {
         minSpend: o.min > 0 ? o.min : null,

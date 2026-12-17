@@ -1,0 +1,80 @@
+// node dev/tests/sites.test.js src/sites.js   (made-up offers only)
+const fs = require('fs'), assert = require('assert');
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn PerkSites;')();
+const today = '2026-12-16';
+const offer = (merchant, more = {}) => ({ merchant, status: 'added', expiry: { date: '2027-01-31' }, ...more });
+
+// --- addresses ---
+assert.equal(S.host('https://www.nike.com/t/shoe?x=1'), 'www.nike.com');
+assert.equal(S.host('chrome://extensions'), null);
+assert.equal(S.host('http://192.168.1.1/'), null);
+assert.equal(S.host('http://localhost:3000/'), null);
+assert.equal(S.base('shop.nike.com'), 'nike.com');
+assert.equal(S.base('www.argos.co.uk'), 'argos.co.uk');
+assert.equal(S.base('co.uk'), null);
+assert.equal(S.base('nike.com.scam.io'), 'scam.io'); // a look-alike is its own site
+assert.equal(S.label('t-mobile.com'), 'tmobile');
+
+// --- websites written in text ---
+assert.deepEqual(S.domainsIn('Shop at www.Nike.com/sale or Nike.com today.'), ['nike.com']);
+assert.deepEqual(S.domainsIn('Questions? help@cardlytics.com or visit https://l.cardlytics.com/r?x'), []);
+assert.deepEqual(S.domainsIn('e.g. the U.S. only'), []);
+assert.equal(S.fromLink('https://l.cardlytics.com/r/abc'), null); // tracking link: never a store
+assert.equal(S.fromLink('www.fredmeyer.com'), 'fredmeyer.com');
+assert.equal(S.fromLink('https://shop.lululemon.com/c/x'), 'lululemon.com');
+assert.equal(S.fromLink('javascript:alert(1)'), null);
+
+// --- store name is a website ---
+assert.equal(S.nameSite('HEYDUDE.com - Shoes, slip-ons'), 'heydude.com');
+assert.equal(S.nameSite('Total Wireless.com - Smartphones'), 'totalwireless.com');
+assert.equal(S.nameSite('drunkelephant.com'), 'drunkelephant.com');
+assert.equal(S.nameSite('Hotels.com/amex (Prepaid Hotel Purchases)'), 'hotels.com');
+assert.equal(S.nameSite('Nike'), null);
+assert.equal(S.nameSite('Jos. A. Bank'), null);
+
+// --- terms websites must look like the store ---
+assert.ok(S.related('outback.com', 'Outback Steakhouse'));
+assert.ok(S.related('drinkhint.com', 'Hint Water'));
+assert.ok(S.related('mypiada.com', 'Piada'));
+assert.ok(!S.related('billabong.com', 'Zenni Optical'));
+assert.ok(!S.related('wireless.com', 'Total Wireless')); // only the first word counts
+assert.ok(!S.related('grill.com', 'Santa Fe Mexican Grill'));
+
+// --- where each offer's website comes from (trust order) ---
+assert.deepEqual(S.siteOf(offer('Fred Meyer', { bankSite: 'www.fredmeyer.com' })), { site: 'fredmeyer.com', how: 'bank' });
+assert.deepEqual(S.siteOf(offer('HEYDUDE.com - Shoes')), { site: 'heydude.com', how: 'name' });
+assert.deepEqual(S.siteOf(offer('Outback Steakhouse')), { site: 'outback.com', how: 'list' });
+assert.deepEqual(S.siteOf(offer('Massage Envy', { terms: { text: 'Valid at massageenvy.com and cardlytics.com' } })), { site: 'massageenvy.com', how: 'terms' });
+assert.equal(S.siteOf(offer('Zenni Optical', { terms: { text: 'Also see billabong.com and dickies.com' } })), null);
+assert.equal(S.siteOf(offer('Zenni Optical', { bankSite: 'https://l.cardlytics.com/x' })), null); // tracking link ignored
+assert.equal(S.siteOf(offer('Nike')), null);
+
+// --- matching a page ---
+const offers = [
+  offer('Nike', { bankSite: 'nike.com', deal: '10% back' }),
+  offer('Nike', { status: 'available' }),
+  offer('Nike Old', { bankSite: 'nike.com', expiry: { date: '2026-12-01' } }), // ended
+  offer('Nike Store', { bankSite: 'nike.com', terms: { channel: 'in-store' } }), // in-store only
+  offer('Adidas', { bankSite: 'adidas.com' }),
+  offer('Gone', { bankSite: 'nike.com', status: 'ended' }),
+];
+let m = S.match('https://www.nike.com/t/shoe', offers, { today });
+assert.equal(m.site, 'nike.com');
+assert.equal(m.sure.length, 1); // the bank-linked Nike offer
+assert.equal(m.possible.length, 1); // "Nike" with no website: possible only
+m = S.match('https://nike.com.scam.io/', offers, { today });
+assert.equal(m.sure.length + m.possible.length, 0);
+assert.equal(S.match('https://www.chase.com/', offers, { today }), null);
+assert.equal(S.match('chrome://newtab', offers, { today }), null);
+// taught: you said "Adidas" is this site; hidden: you said a match is wrong
+m = S.match('https://www.adidas-group.com/', offers, { today, taught: { 'adidas-group.com': ['adidas'] } });
+assert.equal(m.sure.length, 1);
+m = S.match('https://www.nike.com/', offers, { today, hidden: { 'nike.com': ['nike'] } });
+assert.equal(m.sure.length + m.possible.length, 0);
+
+// --- sites that light up the icon: sure matches only ---
+assert.deepEqual(S.allSites(offers, { today }), ['adidas.com', 'nike.com']);
+assert.deepEqual(S.allSites([offer('Nike')], { today }), []); // a guess never lights the icon
+assert.deepEqual(S.allSites([offer('Adidas')], { today, taught: { 'adidas.com': ['adidas'] } }), ['adidas.com']);
+
+console.log('sites ok');

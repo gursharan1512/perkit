@@ -125,6 +125,7 @@
     }
     if (f.reward) rec.reward = f.reward;
     if (f.expiry) rec.expiry = f.expiry;
+    if (f.site) rec.bankSite = f.site; // the store's website, for "Offers for this site"
     rec.terms = f.terms;
     return rec;
   }
@@ -513,7 +514,7 @@
       const f = PerkChaseData.fields(o, PerkStore.ymd());
       const t = findTile(id);
       const base = t ? readOffer(t) : { bankOfferId: id, merchant: o.merchant || '', deal: '' };
-      await api.recordAdded(card, { ...base, bankOfferId: id, merchant: o.merchant || base.merchant, status: 'added', ...(f.reward && { reward: f.reward }), ...(f.expiry && { expiry: f.expiry }), terms: f.terms }, run);
+      await api.recordAdded(card, { ...base, bankOfferId: id, merchant: o.merchant || base.merchant, status: 'added', ...(f.reward && { reward: f.reward }), ...(f.expiry && { expiry: f.expiry }), ...(f.site && { bankSite: f.site }), terms: f.terms }, run);
       ok++;
     }
     if (ok < sent.ids.length) run.fastOff = card.label; // Chase didn't take some: the add step clicks them

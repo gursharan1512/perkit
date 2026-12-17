@@ -5,6 +5,7 @@ let ready = false;
 let running = false;
 let listView = false; // "All banks" opened from a bank's screen (Back button)
 let viewing = null; // bank whose screen is shown: this tab's bank, or another bank's progress picked from "All banks"
+let tabUrl = null; // the address of the tab PerkIt was opened on (only to find offers for that site)
 
 // ---------- talking to the bank tab ----------
 
@@ -22,6 +23,7 @@ const runInProgress = (bankId) => (bankId ? PerkStore.runIsLive(bankId) : Promis
 async function checkTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id;
+  tabUrl = tab?.url || null; // readable for the tab you opened PerkIt on (activeTab), never saved
   bank = PerkBanks.forUrl(tab?.url);
   viewing = bank?.id || null;
   let ping = bank ? await send('ping') : null;
@@ -526,14 +528,45 @@ const byExpiry = (a, b) =>
 // A steady colour per store (used for bank letter logos in My cards).
 const hue = (s) => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 
+// One offer: store, deal, which card, when it ends. Used by My offers and the site box.
+function offerItem(o, cards) {
+  // Card name without digits ("Freedom Unlimited"); search still matches the full name.
+  const full = cards[o.cardId]?.label || o.cardId;
+  const card = cards[o.cardId];
+  const li = document.createElement('li');
+  li.className = 'offer';
+  li.innerHTML =
+    '<span class="grow"><span class="offer-top"><span class="merchant"></span></span>' +
+    '<span class="deal"></span><span class="card-chip"><span class="mini-art"></span><span class="cn"></span></span></span>' +
+    '<span class="exp"></span>';
+  li.querySelector('.merchant').textContent = o.merchant;
+  li.querySelector('.deal').textContent = PerkOffers.describe(o);
+  paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
+  li.querySelector('.cn').textContent = card?.product || PerkStore.parseCardLabel(full).product || full;
+
+  // "Jan 3", or "Dec 16 · 3 days" when it ends within a week.
+  const exp = expiryText(o);
+  const expEl = li.querySelector('.exp');
+  expEl.textContent = exp.soon && exp.left ? `${exp.day} · ${exp.left}` : exp.day;
+  if (exp.soon) expEl.classList.add('soon');
+  return li;
+}
+
+const rowButton = (text, onclick) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'link row-link';
+  b.textContent = text;
+  b.onclick = onclick;
+  return b;
+};
+
 async function renderList() {
   const { cards, offers } = await PerkStore.getAll();
   const today = PerkStore.ymd();
   const q = $('search').value.trim().toLowerCase();
 
-  // Card name without digits ("Freedom Unlimited"); search still matches the full name.
   const fullName = (o) => cards[o.cardId]?.label || o.cardId;
-  const cardName = (o) => cards[o.cardId]?.product || PerkStore.parseCardLabel(fullName(o)).product || fullName(o);
   const live = Object.values(offers).filter((o) => PerkStore.isLive(o, today));
   const list = live
     .filter((o) => o.status === 'added') // My offers lists added offers only
@@ -541,26 +574,7 @@ async function renderList() {
     .sort(byExpiry);
 
   $('list').replaceChildren(
-    ...list.map((o) => {
-      const li = document.createElement('li');
-      li.className = 'offer';
-      li.innerHTML =
-        '<span class="grow"><span class="offer-top"><span class="merchant"></span></span>' +
-        '<span class="deal"></span><span class="card-chip"><span class="mini-art"></span><span class="cn"></span></span></span>' +
-        '<span class="exp"></span>';
-      li.querySelector('.merchant').textContent = o.merchant;
-      li.querySelector('.deal').textContent = PerkOffers.describe(o);
-      const card = cards[o.cardId];
-      paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
-      li.querySelector('.cn').textContent = cardName(o);
-
-      // "Jan 3", or "Dec 16 · 3 days" when it ends within a week.
-      const exp = expiryText(o);
-      const expEl = li.querySelector('.exp');
-      expEl.textContent = exp.soon && exp.left ? `${exp.day} · ${exp.left}` : exp.day;
-      if (exp.soon) expEl.classList.add('soon');
-      return li;
-    })
+    ...list.map((o) => offerItem(o, cards))
   );
   const added = live.filter((o) => o.status === 'added');
   $('count').textContent = added.length || '';
@@ -569,6 +583,100 @@ async function renderList() {
   $('empty').querySelector('p').textContent = q ? 'Nothing matches your search.' : 'No offers here yet.';
   return live.length;
 }
+
+// ---------- offers for the site you're on ----------
+// Only for the tab you opened PerkIt on. The address is used right here and never saved.
+// Your corrections ("this store is this site", "not this store") are saved on this computer.
+
+async function siteTeach() {
+  const { siteTeach: t = {} } = await chrome.storage.local.get('siteTeach');
+  return { taught: t.taught || {}, hidden: t.hidden || {} };
+}
+async function saveSiteTeach(change) {
+  const t = await siteTeach();
+  change(t);
+  for (const map of [t.taught, t.hidden]) for (const k of Object.keys(map)) if (!map[k]?.length) delete map[k];
+  await chrome.storage.local.set({ siteTeach: t });
+}
+// "This store is this site" (and no longer hidden there)
+const teach = (site, key) =>
+  saveSiteTeach((t) => {
+    t.taught[site] = [...new Set([...(t.taught[site] || []), key])];
+    t.hidden[site] = (t.hidden[site] || []).filter((x) => x !== key);
+  });
+
+async function renderSite() {
+  $('siteBox').hidden = true;
+  if (!tabUrl || bank) return; // bank pages have their own screen
+  const { cards, offers } = await PerkStore.getAll();
+  const m = PerkSites.match(tabUrl, Object.values(offers), { today: PerkStore.ymd(), ...(await siteTeach()) });
+  // With the box on store sites turned on, the page already shows its offers: the popup stays normal.
+  if (!m || (autoOn && m.sure.length) || (!m.sure.length && !m.possible.length)) return;
+
+  // Added offers first (ready to use), then the best deal on a $100 order.
+  const best = (a, b) =>
+    (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
+    (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
+  const row = (o, sure) => {
+    const li = offerItem(o, cards);
+    if (o.status !== 'added') {
+      li.classList.add('not-added');
+      li.querySelector('.deal').textContent += ` · not added yet: add it on ${PerkBanks[o.bank || cards[o.cardId]?.bank]?.name || 'your bank'} first`;
+    }
+    const k = PerkSites.key(o.merchant);
+    li.querySelector('.grow').append(
+      sure
+        ? rowButton('Not this store', async () => {
+            await saveSiteTeach((t) => {
+              t.hidden[m.site] = [...new Set([...(t.hidden[m.site] || []), k])];
+              if (t.taught[m.site]) t.taught[m.site] = t.taught[m.site].filter((x) => x !== k);
+            });
+            renderSite();
+          })
+        : rowButton(`Yes, it's this store`, async () => {
+            await teach(m.site, k);
+            renderSite();
+          })
+    );
+    return li;
+  };
+
+  if (m.sure.length) {
+    $('siteTitle').textContent = `Offers for ${m.site}`;
+    $('siteList').replaceChildren(...m.sure.sort(best).map((o) => row(o, true)));
+    $('siteNote').hidden = true;
+  } else if (m.possible.length) {
+    $('siteTitle').textContent = `Maybe for ${m.site}`;
+    $('siteList').replaceChildren(...m.possible.sort(best).map((o) => row(o, false)));
+    $('siteNote').textContent = "Same name as this site, but PerkIt isn't sure it's the same store.";
+    $('siteNote').hidden = false;
+  }
+  $('siteIcon').src = faviconFor(`https://${m.site}/`);
+  $('siteBox').hidden = false;
+  $('autoAsk').hidden = autoOn || !m.sure.length;
+}
+
+// ---------- the box on store sites (opt-in) ----------
+// Needs Chrome's "all sites" permission, asked only when you turn this on (removed when you turn it off).
+const ALL_SITES = { origins: ['https://*/*', 'http://*/*'] };
+let autoOn = false;
+function showAutoPref(on) {
+  autoOn = on;
+  $('autoBox').textContent = `Offers on store sites: ${on ? 'on' : 'off'}`;
+  $('autoBox').setAttribute('aria-pressed', on);
+  if (on) $('autoAsk').hidden = true;
+}
+async function setAuto(on) {
+  // Chrome's prompt must open straight from your click, so this is the first thing that runs.
+  if (on && !(await chrome.permissions.request(ALL_SITES))) return;
+  if (!on) await chrome.permissions.remove(ALL_SITES).catch(() => {});
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  await chrome.storage.local.set({ prefs: { ...prefs, siteBox: on } });
+  showAutoPref(on);
+  renderSite();
+}
+$('autoBox').onclick = () => setAuto(!autoOn);
+$('autoOn').onclick = () => setAuto(true);
 
 // "7 added · 2 expire this week" (counts only; dollar values stay hidden for now)
 function renderSummary(added) {
@@ -605,6 +713,7 @@ async function loadPrefs() {
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   fastPrefs = prefs.fast || {};
   showReminderPref(prefs.reminders !== false);
+  showAutoPref(prefs.siteBox === true && !!(await chrome.permissions?.contains(ALL_SITES).catch(() => false)));
 }
 
 // ---------- my cards ----------
@@ -777,6 +886,7 @@ chrome.storage.onChanged.addListener((changes) => {
   else if (!$('connect').hidden && Object.keys(changes).some((k) => /^(status|lock|run):/.test(k))) renderBankTiles();
   const offersOrCards = PerkStore.changedOffers(changes) || PerkStore.changedCards(changes);
   if (offersOrCards) renderList();
+  if (offersOrCards || changes.siteTeach) renderSite();
   if (offersOrCards || changes.cardsCache || changes.manualCards || changes.cardSettings) {
     if (!$('panelCards').hidden) renderMyCards();
     if (!$('connect').hidden) renderBankTiles();
@@ -801,6 +911,7 @@ chrome.storage.onChanged.addListener((changes) => {
   // This bank's last message (each bank keeps its own), on its own page.
   if (running || status?.state === 'waiting' || ready) showStatus(status);
   await renderList();
+  await renderSite();
   setTab('add');
   renderBankTiles();
   if (ready && !running) loadCards();

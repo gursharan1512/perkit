@@ -30,6 +30,8 @@
 
   const { sleep, waitFor } = PerkRunner.api;
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  // Amex sends store names as HTML (e.g. "Barnes &amp; Noble"): its text, as the page shows it.
+  const plain = (html) => norm(new DOMParser().parseFromString(String(html || ''), 'text/html').body.textContent);
   const page = () => location.pathname.replace(/\/+$/, '');
   const onEligible = () => page() === '/offers' || page() === '/offers/eligible';
   const onEnrolled = () => page() === '/offers/enrolled';
@@ -79,13 +81,31 @@
   // (Rare: two offers from one store with the same date would be saved as one.)
   const makeId = (merchant, expiry) => `${PerkOffers.merchantKey(merchant)}|${expiry?.date || 'no-date'}`;
 
+  // Store websites from Amex's own offer list (src/page/amex-listen.js), by store key.
+  // Used for "Offers for this site"; an offer without one simply has no bankSite.
+  const siteByStore = new Map();
+  document.addEventListener('perkit:amex-sites', (e) => {
+    try {
+      if (typeof e.detail !== 'string' || e.detail.length > 1_000_000) return;
+      for (const x of JSON.parse(e.detail).slice(0, 3000)) {
+        if (typeof x?.title !== 'string' || typeof x?.site !== 'string' || !/^[a-z0-9.-]{3,100}$/.test(x.site)) continue;
+        siteByStore.set(PerkOffers.merchantKey(plain(x.title)), x.site);
+      }
+    } catch {}
+  });
+  document.dispatchEvent(new CustomEvent('perkit:amex-sites-request')); // anything seen before PerkIt started
+  const withSite = (rec) => {
+    const site = siteByStore.get(PerkOffers.merchantKey(rec.merchant));
+    return site ? { ...rec, bankSite: site } : rec;
+  };
+
   function readOffer(row) {
     const ls = lines(row);
     const merchant = ls[0] || '';
     const expLine = ls.find((l) => TEXT.expires.test(l));
     const deal = ls.find((l, i) => i > 0 && l !== expLine) || '';
     const expiry = parseExpiry(expLine);
-    return {
+    return withSite({
       bankOfferId: makeId(merchant, expiry),
       merchant,
       deal,
@@ -93,7 +113,7 @@
       expiry,
       terms: { ...PerkOffers.parseTerms({ description: deal }), text: deal, at: new Date().toISOString() },
       rawText: ls.join(' | ').slice(0, 300),
-    };
+    });
   }
 
   const offerId = (row) => readOffer(row).bankOfferId;
@@ -105,7 +125,7 @@
     return [...document.querySelectorAll(SELECTORS.addedTile)].map((tile) => {
       const ls = lines(tile);
       const expiry = parseExpiry(ls.find((l) => TEXT.expires.test(l)));
-      return { bankOfferId: makeId(ls[0], expiry), merchant: ls[0] || '', status: 'added', expiry };
+      return withSite({ bankOfferId: makeId(ls[0], expiry), merchant: ls[0] || '', status: 'added', expiry });
     });
   }
 
@@ -263,8 +283,6 @@
 
   const FAST = 'perkit:amex-fast';
 
-  // Amex sends store names as HTML (e.g. "Barnes &amp; Noble"): its text, as the page shows it.
-  const plain = (html) => norm(new DOMParser().parseFromString(String(html || ''), 'text/html').body.textContent);
 
   // Same id and fields as readOffer() gives for the same offer on the page.
   function fastRecord(o) {
@@ -279,6 +297,7 @@
       status: 'added',
       expiry,
       terms: { ...PerkOffers.parseTerms({ description: text }), text, at: new Date().toISOString() },
+      ...(typeof o.site === 'string' && /^[a-z0-9.-]{3,100}$/.test(o.site) && { bankSite: o.site }),
     };
   }
 

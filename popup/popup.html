@@ -17,6 +17,17 @@
       </span>
     </header>
 
+    <!-- Offers for the website you're on (only when PerkIt is opened on a store's site) -->
+    <section id="siteBox" class="site-box" aria-labelledby="siteTitle" hidden>
+      <div class="site-head"><img id="siteIcon" class="site-icon" alt="" /><h2 id="siteTitle"></h2></div>
+      <ul id="siteList" class="offer-list site-list"></ul>
+      <p id="siteNote" class="note" hidden></p>
+      <div id="autoAsk" class="auto-ask" hidden>
+        <span>Show your offers automatically when you visit a store?</span>
+        <button id="autoOn" class="primary small" type="button">Turn on</button>
+      </div>
+    </section>
+
     <nav class="tabs" role="tablist">
       <button role="tab" id="tabAdd" aria-controls="panelAdd" aria-selected="true">Add offers</button>
       <button role="tab" id="tabList" aria-controls="panelList" aria-selected="false" tabindex="-1">My offers <span id="count" class="badge"></span></button>
@@ -116,10 +127,14 @@
       Saved only on this computer ·
       <button id="reminders" class="foot-link" type="button" aria-pressed="true"
         title="A small box on your bank's offers page when offers aren't added yet">New-offer reminders: on</button>
+      ·
+      <button id="autoBox" class="foot-link" type="button" aria-pressed="false"
+        title="A small box on a store's website when you have an offer there">Offers on store sites: off</button>
     </footer>
 
     <script src="../src/storage.js"></script>
     <script src="../src/offers.js"></script>
+    <script src="../src/sites.js"></script>
     <script src="../src/cards.js"></script>
     <script src="../src/banks/index.js"></script>
     <script src="popup.js"></script>

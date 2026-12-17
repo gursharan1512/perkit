@@ -18,7 +18,11 @@ const offers = {};
   off('Grubhub', 'amex-22004', 'added', 'Earn $6 back', 20, 12, 2),
   off('Panera Bread', 'amex-22004', 'available', 'Earn 10% back', null, 3, 12),
   off('Levi\'s', 'amex-11001', 'added', 'Earn $35 back', 175, null, 80),
+  // "Offers for this site" scenes (?s=site|maybe|nosite)
+  { ...off('Massage Envy', 'chase-3333', 'available', '$20 cash back', 100, null, 30), bankSite: 'www.massageenvy.com' },
+  off('Nike', 'chase-3333', 'added', '10% cash back', null, 20, 25), // no website known: "maybe" on nike.com
 ].forEach((o, i) => (offers['k' + i] = o));
+offers.k3.bankSite = 'massageenvy.com';
 // schema 4: one cards/offers list per bank
 function split(cards, offers) {
   const out = {};
@@ -50,7 +54,7 @@ window.chrome = {
     set: async (o) => Object.assign(store, clone(o)), remove: async () => {},
   }, onChanged: { addListener() {} } },
   tabs: {
-    query: async () => [{ id: 1, url: sc === 'empty' ? 'https://example.com' : 'https://global.americanexpress.com/offers/eligible' }],
+    query: async () => [{ id: 1, url: { empty: 'https://example.com', site: 'https://www.massageenvy.com/spa', maybe: 'https://www.nike.com/t/x', maybetest: 'https://www.nike.com/t/x' }[sc] || 'https://global.americanexpress.com/offers/eligible' }],
     sendMessage: async (_, m) => m.cmd === 'ping' ? { ok: true, bank: 'amex', onOffersPage: true, running: sc === 'run', version: '0.6.0' } : m.cmd === 'listCards' ? { ok: true, cards: amexCards } : { ok: true },
     create: async () => {},
   },
@@ -80,5 +84,16 @@ window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='flow') return;
   $('undoBtn').click(); await wait(200); await renderMyCards(); res.push('afterUndo:'+document.querySelectorAll('.my-card').length);
   $('toggleHidden').click(); await wait(200); res.push('hiddenShown:'+[...document.querySelectorAll('.is-hidden .card-sub')].map(e=>e.textContent).join('|'));
   res.push('tiles:'+[...document.querySelectorAll('#openBanks .t')].map(e=>e.textContent).join('|'));
+  document.title=res.join(' ;; ');
+},800));
+
+// ?s=maybetest: "Yes, it's this store" on a Maybe match -> PerkIt remembers it; then "Not this store" hides it
+window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='maybetest') return;
+  const $=(i)=>document.getElementById(i); const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const res=[];
+  res.push('title:'+$('siteTitle').textContent+' tabs:'+!document.querySelector('.tabs').hidden);
+  document.querySelector('#siteList .row-link').click(); await wait(400);
+  res.push('after yes:'+$('siteTitle').textContent+' auto ask:'+!$('autoAsk').hidden+' saved:'+JSON.stringify(store.siteTeach));
+  document.querySelector('#siteList .row-link').click(); await wait(400);
+  res.push('after not:'+(!$('siteBox').hidden)+' saved:'+JSON.stringify(store.siteTeach));
   document.title=res.join(' ;; ');
 },800));

@@ -20,4 +20,11 @@ const fb = D.fields(b, '2026-11-25');
 ok(fb.reward.kind === 'fixed' && fb.terms.minSpend === 50 && fb.terms.maxReward === null && !('text' in fb.terms), 'fields b');
 ok(D.fields(c).reward === null && D.fields(c).expiry === null, 'fields c');
 ok(D.extract(null).length === 0 && D.extract({ customerOffers: [{ digitalAccountIdentifier: 'abc' }] }).length === 0, 'junk');
+// store website from the offer's links: the store's own address, never a tracking link
+ok(D.site({ displayLink: { linkText: 'fredmeyer.com' }, callToActionLink: { linkUrlText: 'https://l.cardlytics.com/r?x=1' } }) === 'fredmeyer.com', 'site display link');
+ok(D.site({ callToActionLink: { linkUrlText: 'https://www.SkinCeuticals.com/shop' } }) === 'skinceuticals.com', 'site cta link');
+ok(D.site({ callToActionLink: { linkUrlText: 'https://l.cardlytics.com/r?x=1' } }) === null, 'site tracking only');
+ok(D.site(null) === null && D.site({ displayLink: { linkText: 42 } }) === null, 'site junk');
+ok(D.valid({ id: 'x', site: 'nike.com' }) && !D.valid({ id: 'x', site: 'javascript:alert(1)' }), 'site valid');
+ok(D.fields({ site: 'nike.com' }).site === 'nike.com' && D.fields({}).site === null, 'fields site');
 console.log(`ALL CHASE DATA TESTS PASSED (${n})`);

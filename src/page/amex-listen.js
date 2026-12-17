@@ -8,6 +8,9 @@
 //   - enroll: adds one offer (the same request Amex's "+" button sends)
 // Both go only to Amex, with your existing sign-in. Only offer fields are passed back to
 // PerkIt; nothing is logged or stored by this script.
+//
+// Also (Fast mode or not): when the page loads its own offer list, PerkIt reads a copy of it
+// for each store's website ("Offers for this site"). Only store name + website leave here.
 
 (() => {
   if (window.__perkitAmexListen) return;
@@ -29,10 +32,44 @@
       try {
         const url = String(typeof input === 'string' || input instanceof URL ? input : input?.url || '');
         if (url.startsWith(HOST)) note(init);
+        if (url === LIST || url === ENROLL) {
+          const p = realFetch.apply(this, arguments);
+          // A copy of the reply (the page gets its own, untouched).
+          p.then((r) => r.clone().json()).then(noteSites).catch(() => {});
+          return p;
+        }
       } catch {}
       return realFetch.apply(this, arguments);
     };
   }
+
+  // Store websites from an offer list: Amex's "Shop now" link (merchantCtaDetails.link).
+  const sites = new Map(); // store name (as Amex sends it) -> "nike.com"
+  const SKIP = /(^|\.)(americanexpress|aexp|aexp-static|amex|cardlytics)\.com$/;
+  function siteOf(o) {
+    const l = o?.merchantCtaDetails?.link;
+    const m = typeof l === 'string' && l.slice(0, 500).match(/^https?:\/\/([a-z0-9.-]{3,100})(?:[/?#:]|$)/i);
+    const h = m && m[1].toLowerCase().replace(/^www\./, '');
+    return h && h.includes('.') && !SKIP.test(h) ? h : null;
+  }
+  function noteSites(j) {
+    let added = 0;
+    for (const list of [j?.recommendedOffers?.offersList, j?.addedToCard?.offersList]) {
+      for (const o of allPages(list)) {
+        const site = o?.offerType === 'MERCHANT' ? siteOf(o) : null;
+        const title = s(o?.title, 200);
+        if (site && title && sites.get(title) !== site) {
+          sites.set(title, site);
+          added++;
+        }
+      }
+    }
+    while (sites.size > 3000) sites.delete(sites.keys().next().value);
+    if (added) sendSites();
+  }
+  const sendSites = () =>
+    document.dispatchEvent(new CustomEvent('perkit:amex-sites', { detail: JSON.stringify([...sites].map(([title, site]) => ({ title, site }))) }));
+  document.addEventListener('perkit:amex-sites-request', () => sites.size && sendSites());
 
   function note(init) {
     seen = true;
@@ -79,6 +116,7 @@
     long: s(o?.longDescription, 2000),
     terms: s(o?.terms?.details, 3000),
     expires: s(o?.expiration?.text, 60),
+    site: siteOf(o),
   });
 
   const reply = (id, result) => document.dispatchEvent(new CustomEvent(`${FAST}-result`, { detail: JSON.stringify({ id, ...result }) }));

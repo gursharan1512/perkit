@@ -9,6 +9,7 @@ node dev/tests/offers.test.js src/offers.js
 node dev/tests/cards.test.js src/cards.js
 node dev/tests/chasedata.test.js src/banks/chase-data.js dev/tests/chasefix/svc/digital-customer-targeted-offers/v3/customer-offers
 node dev/tests/citidata.test.js src/banks/citi-data.js
+node dev/tests/sites.test.js src/sites.js
 ```
 
 ## Browser tests (headless Chrome)
@@ -25,6 +26,8 @@ node dev/tests/citidata.test.js src/banks/citi-data.js
 - `dev/tests/amexfast/page.html?m=ok|broken`: Amex Fast mode on a fake Amex page + offers service, served at the real Amex address by `dev/tests/amexfast/serve.py` (instructions inside; needs `--host-resolver-rules` and `--ignore-certificate-errors`).
 - `dev/tests/citifast/products-offers/merchantoffers/index.html?m=ok|broken|details`: Citi Fast mode on a fake Citi page + server: enroll requests carry Citi's headers, terms read, page reloads, all saved; `broken` = server errors, falls back to clicking. `details` = "Read full terms" on: offers added before get their terms by Fast mode, no pop-ups.
 - `dev/tests/session/finders.html`, `run.html`, `amex.html`: staying signed in during runs: the real Chase/Citi adapters find "Stay signed in"/"Continue Session"; it's pressed only during a run; Amex-style periodic reload continues the same run.
+- Welcome page (`welcome/`): opened once by src/background.js on first install. Load PerkIt in a fresh test Chrome (see sitebox/run.mjs for how) to see it.
+- `dev/tests/sitebox/run.mjs`: the box on store sites, end to end in a throwaway Chrome (instructions inside): full box on the first page of a store you have an offer for, small tab on the next page, nothing on other sites. "Hide for now" folds the box into the tab; × on the tab closes it until Chrome restarts.
 - `dev/tests/signin/index.html`: runs the real runner with a fake bank that signs out after 3 adds;
   checks the run waits and continues after "signing in". Open with
   `--allow-file-access-from-files --virtual-time-budget=60000 --dump-dom`; result is in <title>.
@@ -39,7 +42,7 @@ functions without the extension (stubs PerkRunner/PerkStore). Never call addOne 
 
 ## Popup preview
 `dev/preview/stub.js`: fake chrome.* API + sample data. Build an index.html from popup/popup.html with
-stub.js loaded first and screenshot with headless Chrome (`?s=add|list|empty|run|back|order|cards|tapcard|form`).
+stub.js loaded first and screenshot with headless Chrome (`?s=add|list|empty|run|back|order|cards|tapcard|form|site|maybe|maybetest`; site/maybe = PerkIt opened on a store's website with the box on store sites turned off).
 
 ## Quick check on a real bank
 Option/Alt-click **Add offers** in the popup to add just 2 offers (the old "Test: add 2").
