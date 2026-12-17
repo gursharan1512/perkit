@@ -40,7 +40,7 @@ function perkitShowBox(data) {
       --accent: #2fbfae; --accent-fg: #04231f; --accent-soft: #11302c; --warn: #fbbf24; --shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
   }
   .box {
-    width: 312px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg);
+    width: min(344px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg);
     border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden;
   }
   @media (prefers-reduced-motion: no-preference) { .box { animation: in .18s ease-out; } }
@@ -63,6 +63,10 @@ function perkitShowBox(data) {
   .cards { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px 3px 4px; border-radius: 7px; background: var(--soft); font-size: 12px; font-weight: 600; line-height: 1.3; }
   .chip span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cards.one-line { flex-wrap: nowrap; }
+  .cards.one-line .chip { min-width: 0; flex: 0 1 auto; }
+  .chip.more { flex: none !important; padding: 3px 8px; color: var(--muted); }
+  .chip.more:hover { color: var(--fg); }
   .chip.not { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
   .art {
     flex: none; width: 20px; height: 13px; border-radius: 2.5px; position: relative; overflow: hidden;
@@ -142,19 +146,39 @@ function perkitShowBox(data) {
       top.append(e);
       li.append(top);
       const cards = el('div', 'cards');
-      for (const c of o.cards) {
-        const chip = el('span', c.added ? 'chip' : 'chip not');
+      const chip = (c) => {
+        const ch = el('span', c.added ? 'chip' : 'chip not');
         const art = el('span', 'art');
         art.style.setProperty('--c1', c.colors?.[0] || '#8a94a3');
         art.style.setProperty('--c2', c.colors?.[1] || '#4b5563');
-        chip.append(art, el('span', '', c.name));
-        cards.append(chip);
-      }
-      li.append(cards);
+        ch.append(art, el('span', '', c.name));
+        return ch;
+      };
       // Cards the offer isn't added to yet, by bank: "Not added yet on Gold Card: add it on Amex first"
+      const notes = [];
       const byBank = new Map();
       for (const c of o.cards.filter((c) => !c.added)) byBank.set(c.bank, [...(byBank.get(c.bank) || []), c.name]);
-      for (const [bank, cs] of byBank) li.append(el('div', 'warn', `Not added yet on ${cs.join(' and ')}: add it on ${bank} first`));
+      for (const [bank, cs] of byBank) notes.push(el('div', 'warn', `Not added yet on ${cs.join(' and ')}: add it on ${bank} first`));
+      // Many cards with the same offer: the first 2 (added ones first) and "+N", so each offer
+      // stays two lines. Any of them works; the rest (and what isn't added yet) one click away.
+      const anyAdded = o.cards.some((c) => c.added);
+      const few = o.cards.length <= 3;
+      cards.append(...(few ? o.cards : o.cards.slice(0, 2)).map(chip));
+      li.append(cards);
+      if (few || !anyAdded) li.append(...notes);
+      if (!few) {
+        cards.classList.add('one-line'); // the 2 names shorten with "…" if needed: "+N" always fits
+        const more = el('button', 'chip more', `+${o.cards.length - 2}`);
+        more.type = 'button';
+        more.title = `Also on ${o.cards.slice(2).map((c) => c.name).join(', ')}`;
+        more.setAttribute('aria-label', `Show ${o.cards.length - 2} more cards`);
+        more.onclick = () => {
+          cards.classList.remove('one-line');
+          more.replaceWith(...o.cards.slice(2).map(chip));
+          if (anyAdded) li.append(...notes);
+        };
+        cards.append(more);
+      }
       $('ul').append(li);
     });
   }
