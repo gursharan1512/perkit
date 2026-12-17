@@ -52,4 +52,9 @@ assert.equal(P.valueAt(ax('Earn 25% back on purchases, up to a total of $25'), 5
 const c = { deal: '$10 cash back', terms: { minSpend: 50 } }, a = ax('Spend $50 or more, earn $8 back');
 assert.ok(P.valueAt(c, 50) > P.valueAt(a, 50));
 assert.equal(P.merchantKey('Walmart.com'), P.merchantKey('Walmart'));
+// card names for people: all-capitals names get normal case, initials stay
+assert.equal(P.cardName('TOTAL CHECKING'), 'Total Checking');
+assert.equal(P.cardName('IHG ONE REWARDS PREMIER'), 'IHG One Rewards Premier');
+assert.equal(P.cardName('Platinum Card®'), 'Platinum Card®');
+assert.equal(P.cardName('AT&T ACCESS MORE'), 'AT&T Access More');
 console.log('AMEX WORDING TESTS PASSED');

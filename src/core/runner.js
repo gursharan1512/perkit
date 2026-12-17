@@ -583,7 +583,7 @@ const PerkRunner = (() => {
         }
 
         // Short and plain: "Platinum Card®: added 2". (Details read, digits etc. aren't shown.)
-        const name = PerkStore.parseCardLabel(card.label).product || card.label;
+        const name = PerkOffers.cardName(PerkStore.parseCardLabel(card.label).product || card.label);
         if (run.cardNote) run.hadNote = true; // a problem worth showing even with one card
         run.lines.push(run.cardNote || (run.mode === 'add' ? `${name}: added ${run.addedHere || 0}` : `${name}: list updated`));
         run.cardNote = run.addedHere = run.detailsRead = run.fastDone = run.fastOff = undefined;
@@ -730,7 +730,7 @@ const PerkRunner = (() => {
     // Card name without the digits ("Freedom Unlimited"), unless you have two cards with that name.
     const product = PerkStore.parseCardLabel(label).product || label;
     const twin = mine.some((c) => c.label !== label && PerkStore.parseCardLabel(c.label).product === product);
-    showReminder({ key, today, label: twin ? label : product, n, all: ticked.length ? [thisCard, ...ticked] : null, thisCard });
+    showReminder({ key, today, label: PerkOffers.cardName(twin ? label : product), n, all: ticked.length ? [thisCard, ...ticked] : null, thisCard });
     reminder.card = label;
     return true;
   }

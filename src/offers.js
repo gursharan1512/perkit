@@ -67,6 +67,16 @@ const PerkOffers = {
 
   // "HP.com - Tech for Work, Home & Gaming" -> "hp"; "Chewy.com" -> "chewy".
   // Used to put the same store from different cards/banks side by side.
+  // A card name for people to read: banks sometimes send it all in capitals ("TOTAL CHECKING"):
+  // then "Total Checking" (short words that look like initials, like "IHG", stay as they are).
+  // Names with any lowercase letter are left alone. Display only: never used to match cards.
+  cardName(name) {
+    const s = String(name ?? '');
+    if (!/[A-Z]{2}/.test(s) || /[a-z]/.test(s)) return s;
+    const SMALL = new Set(['ONE', 'THE', 'AND', 'FOR', 'OF', 'TO', 'BY', 'CARD', 'PAY']);
+    return s.replace(/[A-Z][A-Z']*/g, (w) => (w.length <= 3 && !SMALL.has(w) ? w : w[0] + w.slice(1).toLowerCase()));
+  },
+
   merchantKey(name) {
     return String(name || '')
       .toLowerCase()

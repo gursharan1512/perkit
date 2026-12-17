@@ -272,7 +272,7 @@ async function renderCards(cards) {
           '</label>';
         const row = li.firstChild;
         paint(row.querySelector('.art'), product, bank.id);
-        row.querySelector('.card-name').textContent = product;
+        row.querySelector('.card-name').textContent = PerkOffers.cardName(product);
         row.querySelector('.digits').textContent = last4 ? `•••• ${last4}` : '';
 
         const box = row.querySelector('input');
@@ -517,7 +517,7 @@ function offerItem(o, cards) {
   li.querySelector('.merchant').textContent = o.merchant;
   li.querySelector('.deal').textContent = PerkOffers.describe(o);
   paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
-  li.querySelector('.cn').textContent = card?.product || PerkStore.parseCardLabel(full).product || full;
+  li.querySelector('.cn').textContent = PerkOffers.cardName(card?.product || PerkStore.parseCardLabel(full).product || full);
 
   // "Jan 3", or "Dec 16 · 3 days" when it ends within a week.
   const exp = expiryText(o);
@@ -798,7 +798,7 @@ function myCardRow(c) {
     '<span class="art"></span><span class="card-text"><span class="card-top"><span class="card-name"></span></span>' +
     '<span class="card-sub"></span></span><button class="row-action"></button>';
   paint(li.querySelector('.art'), c.product, c.bank);
-  li.querySelector('.card-name').textContent = c.product;
+  li.querySelector('.card-name').textContent = PerkOffers.cardName(c.product);
   if (c.source === 'manual') {
     li.querySelector('.card-top').append(Object.assign(document.createElement('span'), { className: 'tag not', textContent: 'Manual' }));
   }

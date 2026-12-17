@@ -167,7 +167,7 @@ async function logo() {
   return (logoUrl = `data:image/png;base64,${btoa(bin)}`);
 }
 
-const cardName = (c, id) => c?.product || String(c?.label || id || 'your card').replace(/\s*…\s*\d{3,6}\s*$/, '');
+const cardName = (c, id) => PerkOffers.cardName(c?.product || String(c?.label || id || 'your card').replace(/\s*…\s*\d{3,6}\s*$/, ''));
 function expiryText(o, today) {
   const date = o.expiry?.date;
   if (!date) return { expires: '', soon: false };
