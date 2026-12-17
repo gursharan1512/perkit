@@ -33,7 +33,7 @@ window.fetch = async (input, init = {}) => {
     if (b.requestType === 'ADDEDTOCARD_LANDING') {
       // The "View All" added-offers page: its list is named addedToCardViewAll (store A links to its own site).
       saveSrv();
-      return new Response(JSON.stringify({ status: { purpose: 'SUCCESS' }, addedToCardViewAll: { offersList: { page1: [{ ...full('A'), merchantCtaDetails: { link: 'http://storea.example.com/' } }] } } }), { headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ status: { purpose: 'SUCCESS' }, addedToCardViewAll: { offersList: { page1: [{ ...full('A'), merchantCtaDetails: { link: 'http://storea.example.com/' } }, { ...full('B'), terms: { details: 'Valid online at www.storeb-shop.com and on exploretock.com. Not valid at americanexpress.com.' } }] } } }), { headers: { 'Content-Type': 'application/json' } });
     }
     if (b.accountNumberProxy !== 'TOK1TOK1TOK1ABC' || b.requestType !== 'OFFERSHUB_LANDING' || b.locale !== 'en-US') srv.bad++;
     out = { status: { purpose: 'SUCCESS' }, recommendedOffers: { offersList: { page1: [
@@ -91,7 +91,7 @@ setTimeout(() => {
     sites: offers.filter((o) => o.bankSite).map((o) => o.merchant + '=' + o.bankSite).join(','),
     bankSites: Object.entries(S.bankSites?.amex || {}).map(([k, v]) => k + '=' + v).sort().join(',') };
   const common = res.serverEnrolled === 6 && res.saved === 6 && res.savedAdded === 6 && res.byPerkIt === 4 && res.bad === 0 && /Barnes & Noble/.test(res.names) && /Added 4/.test(res.final || '') && !res.runLeft && /^Barnes & Noble=barnesandnoble.com(,Store A=storea.example.com)?$|^Store A=storea.example.com,Barnes & Noble=barnesandnoble.com$/.test(res.sites) &&
-    res.bankSites === 'barnesnoble=barnesandnoble.com,storea=storea.example.com';
+    res.bankSites === 'barnesnoble=barnesandnoble.com,storea=storea.example.com,storeb=?storeb-shop.com exploretock.com';
   res.ok = common && (mode === 'ok' ? res.enrollCalls === 4 && res.clicks === 0 && res.pageLoads === 2 && res.withMinSpend === 4
     : res.enrollCalls === 3 && res.clicks === 4 && res.pageLoads === 1);
   document.title = JSON.stringify(res);

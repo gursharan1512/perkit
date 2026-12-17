@@ -52,13 +52,25 @@
     const h = m && m[1].toLowerCase().replace(/^www\./, '');
     return h && h.includes('.') && !SKIP.test(h) ? h : null;
   }
+  // No "Shop now" link: web addresses named in the offer's own text ("online at www.aldoshoes.com"),
+  // sent as "?aldoshoes.com" = only candidates. PerkIt uses one only if it fits the store's name.
+  function fromTerms(o) {
+    const text = [o?.terms?.details, o?.longDescription, o?.shortDescription].map((t) => s(t, 3000)).join(' ');
+    const found = [];
+    for (const m of text.matchAll(/(?:^|[^@\w.-])(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,6})(?![\w-])/gi)) {
+      const h = m[1].toLowerCase().replace(/^www\./, '');
+      if (!SKIP.test(h) && !/(^|\.)(americanexpress|amex)\./.test(h) && !found.includes(h)) found.push(h);
+      if (found.length >= 5) break;
+    }
+    return found.length ? '?' + found.join(' ') : null;
+  }
   function noteSites(j) {
     let added = 0;
     // Every list in the reply: recommendedOffers, addedToCard, addedToCardViewAll (the "View All" page)…
     const lists = Object.values(j && typeof j === 'object' ? j : {}).map((v) => v?.offersList).filter(Boolean);
     for (const list of lists) {
       for (const o of allPages(list)) {
-        const site = o?.offerType === 'MERCHANT' ? siteOf(o) : null;
+        const site = o?.offerType === 'MERCHANT' ? siteOf(o) || fromTerms(o) : null;
         const title = s(o?.title, 200);
         if (site && title && sites.get(title) !== site) {
           sites.set(title, site);

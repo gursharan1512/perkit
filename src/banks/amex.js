@@ -88,7 +88,8 @@
     try {
       if (typeof e.detail !== 'string' || e.detail.length > 1_000_000) return;
       for (const x of JSON.parse(e.detail).slice(0, 3000)) {
-        if (typeof x?.title !== 'string' || typeof x?.site !== 'string' || !/^[a-z0-9.-]{3,100}$/.test(x.site)) continue;
+        // "nike.com" (Amex's own link) or "?a.com b.com" (addresses named in the offer's text, only candidates)
+        if (typeof x?.title !== 'string' || typeof x?.site !== 'string' || !/^(?:[a-z0-9.-]{3,100}|\?[a-z0-9. -]{3,500})$/.test(x.site)) continue;
         siteByStore.set(PerkOffers.merchantKey(plain(x.title)), x.site);
       }
       saveSites();
@@ -117,7 +118,7 @@
   document.dispatchEvent(new CustomEvent('perkit:amex-sites-request')); // anything seen before PerkIt started
   const withSite = (rec) => {
     const site = siteByStore.get(PerkOffers.merchantKey(rec.merchant));
-    return site ? { ...rec, bankSite: site } : rec;
+    return site && !site.startsWith('?') ? { ...rec, bankSite: site } : rec;
   };
 
   function readOffer(row) {

@@ -171,7 +171,8 @@ var PerkSites = {
   },
 
   // Fills in bankSite on offers that don't have one, from
-  //   - store websites a bank sent apart from its offers (bankSites = { amex: { <merchantKey>: "nike.com" } })
+  //   - store websites a bank sent apart from its offers (bankSites = { amex: { <merchantKey>: "nike.com" } });
+  //     "?a.com b.com" = addresses named in the offer's text: used only if one fits the store's name
   //   - the same store's offer on another card of the same bank (the bank link was read on that card)
   withBankSites(offers, bankSites) {
     const lists = bankSites && typeof bankSites === 'object' ? bankSites : {};
@@ -180,7 +181,8 @@ var PerkSites = {
     if (!fromCards.size && !Object.keys(lists).length) return offers;
     return offers.map((o) => {
       if (o.bankSite || !o.merchantKey) return o;
-      const s = fromCards.get(`${o.bank}|${o.merchantKey}`) || lists[o.bank]?.[o.merchantKey];
+      let s = fromCards.get(`${o.bank}|${o.merchantKey}`) || lists[o.bank]?.[o.merchantKey];
+      if (typeof s === 'string' && s.startsWith('?')) s = this.domainsIn(s.slice(1)).find((d) => this.related(d, o.merchant));
       return typeof s === 'string' ? { ...o, bankSite: s } : o;
     });
   },
