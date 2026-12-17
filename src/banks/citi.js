@@ -209,7 +209,35 @@
         .filter((o) => o.bank === 'citi' && o.cardId === card.id && o.terms?.text)
         .map((o) => o.bankOfferId)
     );
-    const todo = allTiles().filter((t) => isAdded(t) && !done.has(offerId(t)));
+    let todo = allTiles().filter((t) => isAdded(t) && !done.has(offerId(t)));
+    // Fast mode: ask Citi for the terms directly (the same request its details pop-up makes),
+    // no pop-ups. Anything this can't read is opened the normal way below.
+    let fastRead = 0;
+    if (run.fast && run.fastOff !== card.label && todo.length && (await fastCall('ready', { card: card.label }, 5000)).ok) {
+      const left = [];
+      let failsInRow = 0;
+      for (const [i, tile] of todo.entries()) {
+        if (failsInRow >= 3) {
+          left.push(tile); // something's off: pop-ups for the rest
+          continue;
+        }
+        await api.checkpoint(ctx, card);
+        const id = offerId(tile);
+        await api.report('running', `${ctx.prefix}Fast mode: reading details ${i + 1} of ${todo.length}: ${readOfferFromScreen(tile).merchant}`);
+        const r = await fastCall('details', { offerId: id, card: card.label });
+        const det = r.ok ? PerkCitiData.details(r.text) : null;
+        if (det?.expiry) det.expiry.seenAt = PerkStore.ymd();
+        if (det?.terms && (await api.saveDetails(card, id, det))) {
+          fastRead++;
+          failsInRow = 0;
+        } else {
+          left.push(tile);
+          failsInRow++;
+        }
+        await api.pause(ctx, card, 400 + Math.random() * 400);
+      }
+      todo = left;
+    }
     let read = 0;
     let fails = 0;
     for (const tile of todo) {
@@ -229,7 +257,7 @@
       }
       await api.humanPause(ctx, card);
     }
-    run.detailsRead = read;
+    run.detailsRead = read + fastRead;
   }
 
   // ---------- cards ----------
@@ -380,20 +408,24 @@
     if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
     if (!(await fastCall('ready', { card: card.label }, 5000)).ok) {
       run.fastOff = card.label; // Citi's page hasn't made its first request yet, or it changed: click instead
+      await api.fastNote(ctx, 'page not ready');
       return;
     }
     const todo = [...pageData.values()].filter((o) => o.status === 'AVAILABLE');
     const budget = run.budget ?? Infinity;
     let added = 0;
     let failsInRow = 0;
+    let lastErr = '';
     for (const o of todo) {
       if (added >= budget) break;
       await api.checkpoint(ctx, card);
-      await api.report('running', `${ctx.prefix}Adding ${added + 1} of ${Math.min(todo.length, budget)}: ${o.merchant || 'offer'}`);
+      await api.report('running', `${ctx.prefix}Fast mode: adding ${added + 1} of ${Math.min(todo.length, budget)}: ${o.merchant || 'offer'}`);
       const r = await fastCall('enroll', { offerId: o.id, card: card.label });
       if (!r.ok) {
+        lastErr = String(r.status || r.error || '').slice(0, 20);
         if (++failsInRow >= 3) {
           run.fastOff = card.label; // something's off: the normal add step clicks the rest
+          await api.fastNote(ctx, `3 adds failed ${lastErr}`);
           break;
         }
       } else {
@@ -408,7 +440,10 @@
       }
       await api.pause(ctx, card, 1200 + Math.random() * 1000);
     }
-    if (run.fastOff !== card.label) run.fastDone = card.label; // the click step skips this card
+    if (run.fastOff !== card.label) {
+      run.fastDone = card.label; // the click step skips this card
+      await api.fastNote(ctx, `ok ${added} of ${Math.min(todo.length, budget)}`);
+    }
     if (added) {
       // Citi's page doesn't know about these adds until it reloads; then the scan saves the real list.
       location.reload();
