@@ -16,7 +16,7 @@
 //   step_<name>(ctx, card, api)     custom steps; return 'navigating' if the page will reload
 //                                  'reloadNext' / 'reloadAgain': PerkIt reloads the page, then runs the
 //                                  next step / this same step again
-//   loadAll(ctx, card, api)         make every offer visible; returns {complete}
+//   loadAll(ctx, card, api)         make every offer visible; returns {complete, loaded?} (loaded: list stopped growing)
 //   listFromData(ctx, card, api)    optional: the card's whole list from the bank's own data (no scrolling), or null
 //   offerElements()                 one element per offer
 //   offerId(el), readOffer(el)      facts from one offer (no card/bank fields)
@@ -73,6 +73,7 @@ const PerkRunner = (() => {
   const SIGN_IN_WAIT_MS = PerkStore.SIGN_IN_WAIT_MS;
 
   const FAILS_BEFORE_SKIPPING_CARD = 3;
+  const STALE_DAYS = 7; // a "not added" offer not seen in full runs for this long is gone (see applyScan)
 
   // ---------- helpers ----------
 
@@ -384,7 +385,14 @@ const PerkRunner = (() => {
       run.skipRest = true;
       return;
     }
-    await PerkStore.applyScan({ bank: adapter.bank, cardId: card.id, records, complete: !!load.complete });
+    await PerkStore.applyScan({
+      bank: adapter.bank,
+      cardId: card.id,
+      records,
+      complete: !!load.complete,
+      // The whole list loaded but can't be proven complete (Amex): "not added" offers unseen for a week are gone.
+      ...(!load.complete && load.loaded && { staleBefore: PerkStore.daysFromToday(-STALE_DAYS) }),
+    });
   }
 
   // One offer added (by a click, or by a bank's Fast mode). Counted and saved right away, so a

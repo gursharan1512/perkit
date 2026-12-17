@@ -69,6 +69,19 @@ function load(chrome) {
   await S.applyScan({ bank:'chase', cardId:'chase-4242', records:[{...rec('Z'), key:'chase|chase-4242|Z', cardId:'chase-4242'}], complete:true });
   await S.applyScan({ bank:'chase', cardId:'chase-3333', records:[rec('A')], complete:true });
   assert.equal(c._data()['offers:chase']['chase|chase-4242|Z'].status, 'available');
+  // Amex-style full run that can't prove it saw every offer: "not added" offers unseen for a week end;
+  // recently seen ones and added ones stay
+  c = makeChrome({ meta:{schemaVersion:4}, 'offers:amex':{
+    old:{ key:'old', bank:'amex', cardId:'p', status:'available', lastSeenAt: plus(-20) },
+    recent:{ key:'recent', bank:'amex', cardId:'p', status:'available', lastSeenAt: plus(-3) },
+    oldAdded:{ key:'oldAdded', bank:'amex', cardId:'p', status:'added', lastSeenAt: plus(-20), expiry:{date:plus(30), source:'exact'} },
+    otherCard:{ key:'otherCard', bank:'amex', cardId:'q', status:'available', lastSeenAt: plus(-20) } } }); S = load(c);
+  await S.applyScan({ bank:'amex', cardId:'p', records:[], complete:false });
+  assert.equal(c._data()['offers:amex'].old.status, 'available', 'no staleBefore (silent save): left alone');
+  await S.applyScan({ bank:'amex', cardId:'p', records:[], complete:false, staleBefore: plus(-7) });
+  o = c._data()['offers:amex'];
+  assert.equal(o.old.status, 'ended'); assert.equal(o.old.endReason, 'gone');
+  assert.equal(o.recent.status, 'available'); assert.equal(o.oldAdded.status, 'added'); assert.equal(o.otherCard.status, 'available');
   console.log('ok scans never delete');
 
   // 4) saveAdded marks addedByPerkIt and survives later scans; fresh scan corrects a wrong "added"

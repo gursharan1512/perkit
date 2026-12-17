@@ -177,7 +177,8 @@
     // Complete only if the "Added to Card" strip shows every added offer too.
     const strip = document.querySelectorAll(SELECTORS.addedTile).length;
     const count = addedCount();
-    return { complete: stable >= 3 && (count == null ? strip === 0 : strip === count) };
+    // loaded = the list stopped growing (every offer drawn), even if that can't be proven complete.
+    return { complete: stable >= 3 && (count == null ? strip === 0 : strip === count), loaded: stable >= 3 };
   }
 
   // If Amex shows a "success" pop-up after adding, close it so it isn't mistaken for a problem.

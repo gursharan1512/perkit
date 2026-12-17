@@ -317,7 +317,11 @@ const PerkStore = {
 
   // Save a full look at one card's offers page.
   // complete = we know we saw every offer, so unseen ones can be marked missing.
-  async applyScan({ bank, cardId, records, complete }) {
+  // staleBefore (a date; only from a run that loaded the whole page but can't prove it saw every
+  // offer, e.g. Amex): "not added" offers it didn't see, last seen before that date, are ended.
+  // Banks often take an offer off a card once it's added to another (Amex), and those would
+  // otherwise stay "not added" forever. Added offers are left alone: they end at their end date.
+  async applyScan({ bank, cardId, records, complete, staleBefore }) {
     await this.ready();
     if (this.readOnly) return;
     await this._noteBank(bank);
@@ -342,6 +346,15 @@ const PerkStore = {
           o.endedAt = today;
           o.endReason = 'gone'; // used, expired, or removed by the bank
         }
+      }
+    } else if (staleBefore) {
+      for (const o of Object.values(offers)) {
+        if (o.bank !== bank || o.cardId !== cardId || seen.has(o.key) || o.status !== 'available') continue;
+        if (!o.lastSeenAt || o.lastSeenAt >= staleBefore) continue;
+        o.status = 'ended';
+        o.endedAt = today;
+        o.endReason = 'gone';
+        o.missingSince ||= today;
       }
     }
 
