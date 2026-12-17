@@ -1,0 +1,93 @@
+<!doctype html><html><head><title>Chase Offers - Offers Hub</title></head><body>
+<!-- Chase Fast mode on a fake Chase page + fake Chase servers. Open as
+     index.html?m=ok|ignored|broken|skip#/dashboard/merchantOffers/offer-hub?accountId=111
+     ok: clicks events add the offers; ignored: Chase answers 200 but adds nothing (PerkIt must click);
+     broken: Chase answers 500 (PerkIt must click); skip: offer F has no impression token
+     (PerkIt clicks it and saves why in fastLast). Result in <title>. -->
+<script>
+const mode = new URLSearchParams(location.search).get('m') || 'ok';
+// ---- storage + chrome stub, kept across the run's page reload (sessionStorage) ----
+const S = JSON.parse(sessionStorage.store || '{"meta":{"schemaVersion":4,"banks":[]}}'); const save = () => (sessionStorage.store = JSON.stringify(S));
+const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } }, sendMessage: async (m) => (m.cmd === 'whoami' ? { tabId: 1 } : undefined) },
+  storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
+    get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); save(); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); save(); fire(ch); } } } };
+// ---- fake Chase servers ----
+const IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const oid = (x) => `CDLX:100${x.charCodeAt(0)}:100${x.charCodeAt(0)}-c`;
+const srv = JSON.parse(sessionStorage.srv || '{"enrolled":["A","B"],"reco":0,"bad":0,"loads":0,"session":0}');
+srv.loads++; srv.session++; const saveSrv = () => (sessionStorage.srv = JSON.stringify(srv)); saveSrv();
+const SESSION = 'SESS/' + srv.session + '+x=';
+const listBody = () => ({
+  primaryIndividualEnterprisePartyIdentifier: 'ECI1', digitalProfileAccounts: [{ accountNickname: 'SECRET' }],
+  customerOffers: [{ digitalAccountIdentifier: 111, customerOfferSessionTokenIdentifier: SESSION, totalAvailableOfferCount: 6,
+    offers: IDS.map((x) => ({ offerIdentifier: oid(x), offerStatusName: srv.enrolled.includes(x) ? 'ACTIVATED' : 'SERVED', recommendationIdentifier: 'rec_' + x,
+      offerImpressionTokenIdentifier: mode === 'skip' && x === 'F' ? undefined : 'IMP:' + x + '/' + srv.session, merchantDetails: { merchantName: 'Store ' + x },
+      offerDetails: { offerEndTimestamp: '2027-01-31T04:59:59Z', offerOptions: [{ offerRewardTypeCode: 'DOLLAR', offerAmount: 5, minimumSpendingAmount: 40 }] } })) }],
+});
+class FakeXHR {
+  constructor() { this.h = {}; this.ls = []; this.status = 0; this.responseType = ''; this.responseText = ''; }
+  open(m, u) { this.m = m; this.u = String(u); }
+  setRequestHeader(k, v) { this.h[k] = v; }
+  addEventListener(t, f) { if (t === 'load') this.ls.push(f); }
+  get response() { return this.responseText; }
+  send() {
+    setTimeout(() => {
+      let out = ''; this.status = 200;
+      if (/customer-offers/.test(this.u)) out = JSON.stringify(listBody());
+      else if (this.u.startsWith('https://reco.chase.com/')) {
+        srv.reco++;
+        const q = new URL(this.u).searchParams; const x = IDS.find((i) => oid(i) === q.get('offer-identifier'));
+        if (q.get('recommendation-event-type-code') !== 'CLICK' || q.get('enterprise-party-identifier') !== 'ECI1' || q.get('offer-session-token-identifier') !== SESSION ||
+          q.get('offer-impression-token-identifier') !== 'IMP:' + x + '/' + srv.session || q.get('recommendation-identifier') !== 'rec_' + x ||
+          q.get('digital-account-identifier') !== '111' || q.get('source-request-component-name') !== 'OFFERS_HUB_CAROUSELS' || !/offer-identifier=CDLX:/.test(this.u)) srv.bad++;
+        if (mode === 'broken') this.status = 500; else if ((mode === 'ok' || mode === 'skip') && x && !srv.enrolled.includes(x)) srv.enrolled.push(x);
+        saveSrv();
+      }
+      this.responseText = out;
+      this.ls.forEach((f) => f.call(this)); this.onload?.();
+    }, 30);
+  }
+}
+window.XMLHttpRequest = FakeXHR;
+</script>
+<script src="../../../src/banks/chase-data.js"></script>
+<script src="../../../src/page/chase-listen.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script src="../../../src/banks/chase-data.js"></script>
+<div id="tiles"></div>
+<script>
+// ---- the "page": load the list like Chase's app, then draw tiles ----
+function draw() {
+  document.getElementById('tiles').innerHTML = IDS.map((x) => {
+    const on = srv.enrolled.includes(x);
+    return `<div data-testid="commerce-tile" id="carousel_0_${oid(x)}" aria-label="Store ${x} $5 cash back 30 days left" style="display:block;height:40px"><span>Store ${x}</span><span>$5 cash back</span><span>30 days left</span>` +
+      (on ? '<span data-testid="commerce-tile-icon">✓</span>' : '<button data-testid="commerce-tile-button">+</button>') + '</div>';
+  }).join('');
+  document.querySelectorAll('[data-testid="commerce-tile"]').forEach((t) => {
+    const x = IDS.find((i) => t.id.endsWith(oid(i)));
+    if (!srv.enrolled.includes(x)) t.onclick = () => { window.__clicks = (window.__clicks || 0) + 1; srv.enrolled.push(x); saveSrv(); setTimeout(draw, 100); };
+  });
+}
+const x = new XMLHttpRequest(); x.open('GET', '/svc/gw/mkt/secure/gateway/ccb/marketing/offer-management/digital-customer-targeted-offers/v3/customer-offers?offer-count=&source-request-component-name=OFFERS_HUB_CAROUSELS');
+x.addEventListener('load', () => draw()); x.send();
+</script>
+<script src="../../../src/banks/chase.js"></script>
+<script>
+if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Freedom …1234', index: -1 }], details: false, fast: true }, {}, () => {}), 1500);
+setTimeout(() => {
+  const offers = Object.values(S['offers:chase'] || {});
+  const added = offers.filter((o) => o.status === 'added');
+  const res = { mode, pageLoads: srv.loads, recoCalls: srv.reco, badParams: srv.bad, clicks: window.__clicks || 0, serverEnrolled: srv.enrolled.length,
+    saved: offers.length, savedAdded: added.length, withMinSpend: added.filter((o) => o.terms?.minSpend === 40).length,
+    byPerkIt: added.filter((o) => o.addedByPerkIt).length, final: S['status:chase']?.text, runLeft: !!S['run:chase'], fast: S.fastLast?.chase?.why };
+  const common = res.serverEnrolled === 6 && res.saved === 6 && res.savedAdded === 6 && res.byPerkIt === 4 && /Added 4/.test(res.final || '') && !res.runLeft;
+  res.ok = common && (mode === 'ok' ? res.recoCalls === 4 && res.badParams === 0 && res.clicks === 0 && res.pageLoads === 2 && res.withMinSpend === 6
+    : mode === 'skip' ? res.recoCalls === 3 && res.badParams === 0 && res.clicks === 1 && res.pageLoads === 2 && res.fast === 'ok 3; left 1 impr none'
+    : mode === 'ignored' ? res.recoCalls === 4 && res.clicks === 4 && res.pageLoads === 2
+    : res.recoCalls === 3 && res.clicks === 4 && res.pageLoads === 1 && /^3 adds failed/.test(res.fast || ''));
+  document.title = JSON.stringify(res);
+}, srv.loads === 1 ? 60000 : 50000);
+</script></body></html>

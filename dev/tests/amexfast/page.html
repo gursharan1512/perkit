@@ -1,0 +1,84 @@
+<!doctype html><html><head><title>American Express - Offers &amp; Benefits</title></head><body>
+<!-- Amex Fast mode on a fake Amex page + fake Amex offers service. Served at the real Amex address
+     by serve.py (see there). ?m=ok | broken   Result in <title>. -->
+<script>
+const mode = new URLSearchParams(location.search).get('m') || 'ok';
+// ---- storage + chrome stub, kept across the run's page reload (sessionStorage) ----
+const S = JSON.parse(sessionStorage.store || '{"meta":{"schemaVersion":4,"banks":[]}}'); const save = () => (sessionStorage.store = JSON.stringify(S));
+const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } }, sendMessage: async (m) => (m.cmd === 'whoami' ? { tabId: 1 } : undefined) },
+  storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
+    get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); save(); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); save(); fire(ch); } } } };
+// ---- fake Amex offers service ----
+const IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const titleHtml = (x) => (x === 'C' ? 'Barnes &amp; Noble' : 'Store ' + x); // Amex sends names as HTML
+const titleText = (x) => (x === 'C' ? 'Barnes & Noble' : 'Store ' + x);
+const full = (x) => ({ offerId: 'O' + x + '123', offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back',
+  longDescription: 'Get a one-time $5 statement credit.', terms: { details: 'Valid online only.' }, expiration: { text: 'Expires 1/31/27', highlight: '' } });
+const srv = JSON.parse(sessionStorage.srv || '{"enrolled":["A","B"],"list":0,"enroll":0,"bad":0,"loads":0}');
+srv.loads++; const saveSrv = () => (sessionStorage.srv = JSON.stringify(srv)); saveSrv();
+const realFetch = window.fetch;
+window.fetch = async (input, init = {}) => {
+  const u = String(input);
+  if (!u.startsWith('https://functions.americanexpress.com/')) return realFetch(input, init);
+  await new Promise((r) => setTimeout(r, 30));
+  const h = init.headers || {}; const b = init.body ? JSON.parse(init.body) : {};
+  let out = {}; let status = 200;
+  if (/ReadOffersHubPresentation/.test(u)) {
+    srv.list++;
+    if (b.accountNumberProxy !== 'TOK1TOK1TOK1ABC' || b.requestType !== 'OFFERSHUB_LANDING' || b.locale !== 'en-US') srv.bad++;
+    out = { status: { purpose: 'SUCCESS' }, recommendedOffers: { offersList: { page1: [
+      ...IDS.filter((x) => !srv.enrolled.includes(x)).map((x) => ({ offerId: 'O' + x + '123', offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back', enrollmentDetails: { status: 'NOT_ENROLLED' } })),
+      { offerId: 'CARD1', offerType: 'CARD', title: 'Card benefit', enrollmentDetails: { status: 'NOT_ENROLLED' } }] } } };
+  } else if (/CreateOffersHubEnrollment/.test(u)) {
+    srv.enroll++;
+    const x = IDS.find((i) => 'O' + i + '123' === b.offerId);
+    if (h['ce-source'] !== 'WEB' || !/^[0-9a-f-]{36}$/.test(h['one-data-correlation-id'] || '') || h['Content-Type'] !== 'application/json' || init.credentials !== 'include' ||
+      b.accountNumberProxy !== 'TOK1TOK1TOK1ABC' || b.requestType !== 'OFFERSHUB_ENROLLMENT' || b.enrollmentTrigger !== 'OFFERSHUB_TILE' || b.offerUnencrypted !== false || !x) srv.bad++;
+    if (mode === 'broken') status = 500;
+    else {
+      if (!srv.enrolled.includes(x)) srv.enrolled.push(x);
+      out = { status: { purpose: 'SUCCESS' }, responseType: 'UPDATE', addedToCard: { offersList: { page1: srv.enrolled.map(full) } } };
+    }
+  } else if (/ReadUserSession/.test(u) && h['ce-source'] !== 'WEB') srv.bad++;
+  saveSrv();
+  return new Response(JSON.stringify(out), { status, headers: { 'Content-Type': 'application/json' } });
+};
+</script>
+<script src="/src/page/amex-listen.js"></script>
+<script src="/src/storage.js"></script><script src="/src/offers.js"></script><script src="/src/core/runner.js"></script>
+<div data-testid="simple_switcher_combobox" aria-expanded="false">Gold Card ••••11001</div>
+<div id="strip"></div>
+<div id="rows"></div>
+<script>
+// ---- the "page": talks to its offers service like Amex's app, draws the strip and rows ----
+fetch('https://functions.americanexpress.com/ReadUserSession.v1', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'ce-source': 'WEB' }, body: '{}' });
+function draw() {
+  const on = IDS.filter((x) => srv.enrolled.includes(x));
+  document.getElementById('strip').innerHTML = `<h3>Added to Card (${on.length})</h3><div data-testid="scroll-container">` +
+    on.map((x, i) => `<div data-testid="added-offer-tile-${i}"><div>${titleHtml(x)}</div><div>Expires 1/31/27</div></div>`).join('') + '</div>';
+  document.getElementById('rows').innerHTML = IDS.filter((x) => !srv.enrolled.includes(x)).map((x) =>
+    `<div class="row"><div>${titleHtml(x)}</div><div>Spend $40 or more, get $5 back</div><div>Expires 1/31/27</div><a href="#" data-testid="merchantOfferDetailsLink">View Details</a><button data-testid="merchantOfferListAddButton" data-x="${x}" title="add to card"></button></div>`).join('');
+  document.querySelectorAll('[data-testid="merchantOfferListAddButton"]').forEach((btn) => (btn.onclick = () => {
+    window.__clicks = (window.__clicks || 0) + 1; srv.enrolled.push(btn.dataset.x); saveSrv(); setTimeout(draw, 100);
+  }));
+}
+setTimeout(draw, 200);
+</script>
+<script src="/src/banks/amex.js"></script>
+<script>
+if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Gold Card …11001', index: -1, token: 'TOK1TOK1TOK1ABC' }], details: false, fast: true }, {}, () => {}), 1500);
+setTimeout(() => {
+  const offers = Object.values(S['offers:amex'] || {});
+  const added = offers.filter((o) => o.status === 'added');
+  const res = { mode, pageLoads: srv.loads, listCalls: srv.list, enrollCalls: srv.enroll, bad: srv.bad, clicks: window.__clicks || 0, serverEnrolled: srv.enrolled.length,
+    saved: offers.length, savedAdded: added.length, withMinSpend: added.filter((o) => o.terms?.minSpend === 40).length, byPerkIt: added.filter((o) => o.addedByPerkIt).length,
+    names: added.map((o) => o.merchant).sort().join(','), keys: offers.map((o) => o.bankOfferId + ':' + o.status).join(' / '), final: S['status:amex']?.text, runLeft: !!S['run:amex'] };
+  const common = res.serverEnrolled === 6 && res.saved === 6 && res.savedAdded === 6 && res.byPerkIt === 4 && res.bad === 0 && /Barnes & Noble/.test(res.names) && /Added 4/.test(res.final || '') && !res.runLeft;
+  res.ok = common && (mode === 'ok' ? res.enrollCalls === 4 && res.clicks === 0 && res.pageLoads === 2 && res.withMinSpend === 4
+    : res.enrollCalls === 3 && res.clicks === 4 && res.pageLoads === 1);
+  document.title = JSON.stringify(res);
+}, srv.loads === 1 ? 60000 : 50000);
+</script></body></html>

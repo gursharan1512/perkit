@@ -4,6 +4,7 @@ let bank = null; // PerkBanks entry for the current tab, or null
 let ready = false;
 let running = false;
 let listView = false; // "All banks" opened from a bank's screen (Back button)
+let viewing = null; // bank whose screen is shown: this tab's bank, or another bank's progress picked from "All banks"
 
 // ---------- talking to the bank tab ----------
 
@@ -16,28 +17,26 @@ async function send(cmd, extra = {}) {
 }
 
 // A run moving between pages (Amex) has no page answering for a moment; it still counts as running.
-async function runInProgress() {
-  const run = await PerkStore.getRun();
-  if (!run) return false;
-  const { runLock } = await chrome.storage.local.get('runLock');
-  return !!runLock && runLock.token === run.token && Date.now() - runLock.beat < PerkStore.LOCK_FRESH_MS;
-}
+const runInProgress = (bankId) => (bankId ? PerkStore.runIsLive(bankId) : Promise.resolve(false));
 
 async function checkTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id;
   bank = PerkBanks.forUrl(tab?.url);
+  viewing = bank?.id || null;
   let ping = bank ? await send('ping') : null;
   // The tab must be running this same PerkIt version (it keeps old code until refreshed).
   if (ping?.ok && ping.version !== chrome.runtime.getManifest().version) {
     ping = { ok: false, error: `PerkIt was updated. Refresh the ${bank.name} page, then open PerkIt again.` };
   }
   ready = !!(ping?.ok && ping.onOffersPage);
-  running = !!ping?.running || (await runInProgress());
+  running = !!ping?.running || (await runInProgress(viewing));
 
   $('cardsTitle').textContent = bank ? `Your ${bank.name} cards` : 'Your cards';
   $('buttons').hidden = !ready || running;
   $('connect').hidden = ready || running;
+  $('fastRow').hidden = !bank?.fast;
+  if (bank?.fast) $('fastMode').checked = !!fastPrefs[bank.id];
   if (bank) {
     $('orderHint').textContent = bank.orderHint;
     if (!editing) $('editCards').textContent = bank.orderHint ? 'Change order' : 'Edit';
@@ -53,12 +52,19 @@ async function checkTab() {
   $('back').hidden = !(ready || running);
 }
 
-// The bank whose run is going (or waiting for sign-in), from saved state: any tab.
-async function runningBank() {
-  const run = await PerkStore.getRun();
-  if (!run) return null;
-  return run.signedOutAt || (await runInProgress()) ? { id: run.bank, waiting: !!run.signedOutAt } : null;
+// Banks with a run going (or waiting for you to sign in), from saved state: any tab.
+async function runningBanks() {
+  const out = [];
+  for (const id of PerkStore.banks()) {
+    const run = await PerkStore.getRun(id);
+    if (!run) continue;
+    if (run.signedOutAt) out.push({ id, waiting: true });
+    else if (await PerkStore.runIsLive(id)) out.push({ id, waiting: false });
+  }
+  return out;
 }
+const bankName = (id) => PerkBanks[id]?.name || id;
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 // Back button: show all banks, without stopping anything.
 async function showBankList() {
@@ -67,10 +73,18 @@ async function showBankList() {
   $('buttons').hidden = true;
   $('statusBox').hidden = true;
   $('connect').hidden = false;
-  const rb = await runningBank();
-  const name = rb && PerkBanks[rb.id]?.name;
-  $('hint').textContent = rb
-    ? `${name} is ${rb.waiting ? 'waiting for you to sign in' : 'running'}. Tap it to see progress. PerkIt runs one bank at a time, so start the next one when it finishes.`
+  const rb = await runningBanks();
+  const run = rb.filter((r) => !r.waiting).map((r) => bankName(r.id));
+  const wait = rb.filter((r) => r.waiting).map((r) => bankName(r.id));
+  const parts = [];
+  if (run.length) parts.push(`${andList(run)} ${run.length > 1 ? 'are' : 'is'} running.`);
+  if (wait.length) parts.push(`${andList(wait)} ${wait.length > 1 ? 'are' : 'is'} waiting for you to sign in.`);
+  // Waiting runs keep their place, exactly like the limit in PerkStore.takeLock.
+  $('hint').textContent = rb.length
+    ? `${parts.join(' ')} Tap a bank to see progress. ` +
+      (rb.length >= PerkStore.MAX_PARALLEL
+        ? `PerkIt runs up to ${PerkStore.MAX_PARALLEL} banks at once.`
+        : 'You can start another bank at the same time.')
     : bank
       ? `Open another bank, or tap ${bank.name} to go back.`
       : 'Open another bank.';
@@ -81,8 +95,26 @@ async function showBankList() {
 async function showBankView() {
   listView = false;
   await checkTab();
-  const status = await PerkStore.getStatus();
-  if (running || status?.state === 'waiting' || (ready && (!status?.bank || status.bank === bank?.id))) showStatus(status);
+  const status = await PerkStore.getStatus(viewing);
+  if (running || status?.state === 'waiting' || ready) showStatus(status);
+}
+
+// Another bank's run (in another tab), picked from "All banks": its progress and Stop, here.
+async function showOtherProgress(id) {
+  listView = false;
+  viewing = id;
+  $('connect').hidden = true;
+  $('buttons').hidden = true;
+  $('back').hidden = false;
+  const run = await PerkStore.getRun(id);
+  running = !!run && (!!run.signedOutAt || (await PerkStore.runIsLive(id)));
+  setRunning(running);
+  let status = await PerkStore.getStatus(id);
+  // The run ended in the meantime: its last "Adding…" message is out of date.
+  if (!running && (!status || status.state === 'running')) {
+    status = { state: 'stopped', text: `${bankName(id)} isn't running any more. Open its offers page to continue.` };
+  }
+  showStatus(status || { state: 'running', text: `${bankName(id)}: working…` });
 }
 
 function setRunning(isRunning) {
@@ -91,6 +123,7 @@ function setRunning(isRunning) {
   const noneTicked = cardBoxes().length > 0 && !cardBoxes().some((b) => b.checked);
   ['addAll'].forEach((id) => ($(id).disabled = isRunning || noCards || noneTicked));
   $('editCards').disabled = isRunning;
+  $('fastMode').disabled = isRunning;
   $('cards').querySelectorAll('input, button').forEach((i) => (i.disabled = isRunning));
   $('stop').hidden = !isRunning;
   if (isRunning && !listView) {
@@ -171,7 +204,7 @@ const faviconFor = (url) => chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeUR
 // Banks you have cards with come first.
 async function renderBankTiles() {
   const mine = new Set((await PerkCards.list()).filter((c) => !c.hidden).map((c) => c.bank));
-  const rb = await runningBank();
+  const rbs = await runningBanks();
   const banks = Object.values(PerkBanks).filter((b) => typeof b === 'object');
   banks.sort((a, b) => mine.has(b.id) - mine.has(a.id));
   $('openBanks').replaceChildren(
@@ -186,7 +219,8 @@ async function renderBankTiles() {
       const img = btn.querySelector('img');
       img.src = faviconFor(b.offersUrl);
       btn.querySelector('.t').textContent = b.name;
-      const busy = rb?.id === b.id;
+      const rb = rbs.find((r) => r.id === b.id);
+      const busy = !!rb;
       if (busy) {
         btn.classList.add('is-running');
         btn.querySelector('.t').append(
@@ -200,6 +234,7 @@ async function renderBankTiles() {
       }
       btn.onclick = async () => {
         // The running bank, or the bank of this tab: show its screen here (progress or cards).
+        if (busy && b.id !== bank?.id) return showOtherProgress(b.id);
         if (busy || (listView && b.id === bank?.id)) return showBankView();
         // Some banks (Citi) forget where you were going after sign-in; the bank's script uses this to finish the trip.
         await chrome.storage.local.set({ openIntent: { bank: b.id, at: Date.now() } });
@@ -423,7 +458,8 @@ async function start(mode, limit) {
   }
   setRunning(true); // before asking, so a double-click can't send a second "run"
   // Terms (min spend, caps) are always read: free on Chase, one-time on Citi, one page per card on Amex.
-  const r = await send('run', { mode, cards, limit, details: true });
+  const fast = !!bank?.fast && $('fastMode').checked;
+  const r = await send('run', { mode, cards, limit, details: true, fast });
   if (!r?.ok) {
     setRunning(false);
     showStatus({ state: 'error', text: r?.error || 'Could not start.' });
@@ -436,12 +472,14 @@ async function start(mode, limit) {
 // Everyday list updates happen silently when you visit an offers page (src/core/runner.js).
 $('addAll').onclick = (e) => (e.altKey ? start('add', 2) : e.shiftKey ? start('scan') : start('add'));
 $('stop').onclick = async () => {
-  const r = await send('stop');
+  const id = viewing;
+  // This tab's run: ask the page. Another bank's run (or no page answered, e.g. between Amex
+  // pages): remove its saved run and lock; the tab running it notices and stops.
+  const r = id === bank?.id ? await send('stop') : null;
   if (!r?.ok) {
-    // No page answered (e.g. between Amex pages): stop the saved run directly.
-    const run = await PerkStore.getRun();
-    if (run) await Promise.all([PerkStore.clearRun(run.token), PerkStore.releaseLock(run.token)]);
-    await PerkStore.setStatus('stopped', 'Stopped.');
+    const run = await PerkStore.getRun(id);
+    if (run) await Promise.all([PerkStore.clearRun(id, run.token), PerkStore.releaseLock(id, run.token)]);
+    await PerkStore.setStatus('stopped', 'Stopped.', id);
   }
 };
 
@@ -460,8 +498,9 @@ function showStatus(status) {
   $('status').textContent = status.text;
   if (status.state !== 'running' && running) {
     setRunning(false);
-    $('buttons').hidden = !ready;
-    $('back').hidden = !ready;
+    const mine = viewing === bank?.id; // the buttons belong to this tab's bank
+    $('buttons').hidden = !(ready && mine);
+    $('back').hidden = !(ready || !mine);
     if (ready) loadCards(); // refresh the "N added" counts
   }
   // Waiting for you to sign in again: the run can still be stopped.
@@ -554,8 +593,17 @@ $('reminders').onclick = async () => {
   showReminderPref(on);
 };
 
+// Fast mode, per bank (off unless you turn it on).
+let fastPrefs = {};
+$('fastMode').onchange = async () => {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  fastPrefs = { ...(prefs.fast || {}), [bank.id]: $('fastMode').checked };
+  await chrome.storage.local.set({ prefs: { ...prefs, fast: fastPrefs } });
+};
+
 async function loadPrefs() {
   const { prefs = {} } = await chrome.storage.local.get('prefs');
+  fastPrefs = prefs.fast || {};
   showReminderPref(prefs.reminders !== false);
 }
 
@@ -724,9 +772,12 @@ $('addCardForm').onsubmit = async (e) => {
 
 // Live updates while a bank tab is working.
 chrome.storage.onChanged.addListener((changes) => {
-  if (changes.status) showStatus(changes.status.newValue);
-  if (changes.offers || changes.cards) renderList();
-  if (changes.offers || changes.cards || changes.cardsCache || changes.manualCards || changes.cardSettings) {
+  const st = changes[PerkStore.key.status(viewing)];
+  if (st) showStatus(st.newValue);
+  else if (!$('connect').hidden && Object.keys(changes).some((k) => /^(status|lock|run):/.test(k))) renderBankTiles();
+  const offersOrCards = PerkStore.changedOffers(changes) || PerkStore.changedCards(changes);
+  if (offersOrCards) renderList();
+  if (offersOrCards || changes.cardsCache || changes.manualCards || changes.cardSettings) {
     if (!$('panelCards').hidden) renderMyCards();
     if (!$('connect').hidden) renderBankTiles();
   }
@@ -736,7 +787,7 @@ chrome.storage.onChanged.addListener((changes) => {
   await PerkStore.ready();
   await loadPrefs();
   await checkTab();
-  const status = await PerkStore.getStatus();
+  const status = viewing ? await PerkStore.getStatus(viewing) : null;
   // A "running" status left over from a run whose tab was closed or refreshed mid-way.
   // Recent: say what to do. Older than 6 hours: not worth showing.
   if (status?.state === 'running' && !running) {
@@ -747,8 +798,8 @@ chrome.storage.onChanged.addListener((changes) => {
       status.text = `Your last ${name} run stopped before it finished. Press Add offers to continue; offers already added are skipped.`;
     }
   }
-  // Show the last result only on that bank's page (not on the "Add Chase/Amex offers" screen).
-  if (running || status?.state === 'waiting' || (ready && (!status?.bank || status.bank === bank.id))) showStatus(status);
+  // This bank's last message (each bank keeps its own), on its own page.
+  if (running || status?.state === 'waiting' || ready) showStatus(status);
   await renderList();
   setTab('add');
   renderBankTiles();

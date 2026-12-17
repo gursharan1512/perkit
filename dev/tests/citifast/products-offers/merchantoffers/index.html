@@ -1,0 +1,73 @@
+<!doctype html><html><head><title>Citibank Online - Merchant Offers</title></head><body>
+<!-- Fast mode on a fake Citi page + fake Citi server (path contains /products-offers/merchantoffers
+     so the real adapter treats it as the offers page). ?m=ok | broken   Result in <title>. -->
+<script>
+const mode = new URLSearchParams(location.search).get('m') || 'ok';
+// ---- storage + chrome stub, kept across the run's page reload (sessionStorage) ----
+const S = JSON.parse(sessionStorage.store || '{"meta":{"schemaVersion":4,"banks":[]}}'); const save = () => (sessionStorage.store = JSON.stringify(S));
+const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } }, sendMessage: async (m) => (m.cmd === 'whoami' ? { tabId: 1 } : undefined) },
+  storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
+    get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); save(); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); save(); fire(ch); } } } };
+// ---- fake Citi server ----
+const srv = JSON.parse(sessionStorage.srv || '{"enrolled":["A","B"],"enrollCalls":0,"badHeaders":0,"loads":0}');
+srv.loads++; const saveSrv = () => (sessionStorage.srv = JSON.stringify(srv));  saveSrv();
+const OFFERS = ['A', 'B', 'C', 'D', 'E', 'F'].map((id) => ({ offerId: id, merchantName: 'Store ' + id, offerTitle: '$5 Back', offerEndDate: 'Jan 31, 2027', redemptionType: 'Online' }));
+class FakeXHR {
+  constructor() { this.h = {}; this.ls = []; this.status = 0; this.responseType = ''; this.responseText = ''; }
+  open(m, u) { this.m = m; this.u = String(u); }
+  setRequestHeader(k, v) { this.h[k] = v; }
+  addEventListener(t, f) { if (t === 'load') this.ls.push(f); }
+  get response() { return this.responseText; }
+  send(body) {
+    setTimeout(() => {
+      const b = body ? JSON.parse(body) : {}; let out = {}; this.status = 200;
+      if (/merchantOffers\/retrieve/.test(this.u)) out = { cardArtDetails: [{ accountId: 'ACC1', displayProductName: 'Citi Custom Cash® Card - 1234' }], merchantOffers: [{ displayOffersCategory: 'Shopping', offers: OFFERS.map((o) => ({ ...o, offerStatus: srv.enrolled.includes(o.offerId) ? 'ENROLLED' : 'AVAILABLE' })) }] };
+      else if (/enrollMerchantOffer/.test(this.u)) {
+        srv.enrollCalls++; if (this.h.client_id !== 'CLIENT' || this.h.TMXSessionId !== 'TMX' || b.accountId !== 'ACC1') srv.badHeaders++;
+        if (mode === 'broken') { this.status = 500; out = { error: 'down' }; } else { if (!srv.enrolled.includes(b.offerId)) srv.enrolled.push(b.offerId); out = { status: 'ENROLLED' }; }
+        saveSrv();
+      } else if (/offerDetails/.test(this.u)) out = { MerchantOfferDetails: { offerEndDate: 'Jan 31, 2027', merchantOfferText: [{ offerDescription: 'Earn $5 Back on a purchase of $40 or more.', offerLongDescription: 'Max award is a $5 statement credit.', termsAndConditionsText: 'Valid online only.' }] } };
+      this.responseText = JSON.stringify(out);
+      this.ls.forEach((f) => f.call(this)); this.onload?.();
+    }, 30);
+  }
+}
+window.XMLHttpRequest = FakeXHR;
+</script>
+<script src="../../../../../src/banks/citi-data.js"></script>
+<script src="../../../../../src/page/citi-listen.js"></script>
+<script src="../../../../../src/storage.js"></script><script src="../../../../../src/offers.js"></script><script src="../../../../../src/core/runner.js"></script>
+<button id="card-selector-cds-dropdown" aria-label="Citi Custom Cash® Card - 1234" aria-expanded="false">Citi Custom Cash® Card - 1234</button>
+<div id="tiles"></div>
+<script>
+// ---- the "page": load offers like Citi's app (with its headers), then draw tiles ----
+function draw() {
+  document.getElementById('tiles').innerHTML = OFFERS.map((o) => {
+    const on = srv.enrolled.includes(o.offerId);
+    return `<app-shared-offer-tile style="display:block;height:40px"><span id="${o.offerId}-Shopping-offer-title">Store ${o.offerId}</span> <span>$5 Back</span> <span>for Store ${o.offerId}</span> <span>30d left</span>` +
+      (on ? `<span aria-label="Enrolled in Store ${o.offerId}">✓</span>` : `<button id="${o.offerId}-Shopping-oneclick" aria-label="Enroll in Offer for Store ${o.offerId}">+</button>`) + '</app-shared-offer-tile>';
+  }).join('');
+  document.querySelectorAll('[aria-label^="Enroll in Offer for"]').forEach((b) => (b.onclick = () => { window.__clicks = (window.__clicks || 0) + 1; srv.enrolled.push(b.id.split('-')[0]); saveSrv(); setTimeout(draw, 100); }));
+}
+const x = new XMLHttpRequest(); x.open('POST', '/gcgapi/prod/public/v1/digital/customers/creditCards/merchantOffers/retrieve');
+for (const [k, v] of [['Content-Type', 'application/json'], ['client_id', 'CLIENT'], ['TMXSessionId', 'TMX']]) x.setRequestHeader(k, v);
+x.addEventListener('load', () => draw()); x.send(JSON.stringify({ accountId: 'ACC1' }));
+</script>
+<script src="../../../../../src/banks/citi.js"></script>
+<script>
+if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Citi Custom Cash® Card …1234', index: -1 }], details: false, fast: true }, {}, () => {}), 1500);
+setTimeout(() => {
+  const offers = Object.values(S['offers:citi'] || {});
+  const added = offers.filter((o) => o.status === 'added');
+  const res = { mode, pageLoads: srv.loads, enrollCalls: srv.enrollCalls, badHeaders: srv.badHeaders, clicks: window.__clicks || 0,
+    serverEnrolled: srv.enrolled.length, savedAdded: added.length, withMinSpend: added.filter((o) => o.terms?.minSpend === 40).length,
+    final: S['status:citi']?.text, runLeft: !!S['run:citi'] };
+  res.ok = mode === 'ok'
+    ? res.enrollCalls === 4 && res.badHeaders === 0 && res.clicks === 0 && res.pageLoads === 2 && res.serverEnrolled === 6 && res.savedAdded === 6 && res.withMinSpend === 4 && /Added 4/.test(res.final || '') && !res.runLeft
+    : res.enrollCalls === 3 && res.clicks === 4 && res.serverEnrolled === 6 && /Added 4/.test(res.final || '') && !res.runLeft;
+  document.title = JSON.stringify(res);
+}, srv.loads === 1 ? 60000 : 30000);
+</script></body></html>

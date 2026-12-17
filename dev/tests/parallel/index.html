@@ -1,0 +1,59 @@
+<body><script>
+// Two banks at once: fake "chase" and "amex" pages (iframes) run at the same time against ONE shared
+// storage. Every add of both must be saved (no lost writes), and a third bank ("citi") must wait
+// ("max") while two are running. Open with --allow-file-access-from-files; result is in <title>.
+const S = { meta: { schemaVersion: 4, banks: [] } }; const L = [];
+const fire = (ch) => L.forEach((f) => { try { f(ch, 'local'); } catch {} });
+const clone = (x) => JSON.parse(JSON.stringify(x));
+// storage calls take a random moment, like the real thing, so the two runs interleave
+const tick = () => new Promise((r) => setTimeout(r, Math.random() * 15));
+window.makeChrome = (frame) => ({
+  runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { frame.__msg = f; } } },
+  storage: { onChanged: { addListener(f) { L.push(f); } },
+    local: {
+      get: async (k) => { await tick(); const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = clone(S[x]))); return r; },
+      set: async (o) => { await tick(); const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: clone(o[k]) }; Object.assign(S, clone(o)); fire(ch); },
+      remove: async (k) => { await tick(); const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); },
+    } } });
+const mode = new URLSearchParams(location.search).get('m') || 'two';
+const frames = {};
+for (const b of ['chase', 'amex', 'citi']) {
+  const f = document.createElement('iframe'); f.src = `bank.html?b=${b}&m=${mode}`; document.body.append(f); frames[b] = f;
+}
+const res = { mode };
+const run = (b) => new Promise((r) => frames[b].contentWindow.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: -1 }] }, {}, r));
+// ?m=signout: Chase is signed out mid-run (waits, keeps its place), Amex runs, Citi must wait,
+// Chase continues after "signing in" and finishes.
+if (mode === 'signout') setTimeout(async () => {
+  const a = await run('chase');
+  await new Promise((r) => setTimeout(r, 2500)); // Chase is now signed out and waiting
+  res.chaseWaiting = S['status:chase']?.state === 'waiting' && !!S['run:chase']?.signedOutAt;
+  const b = await run('amex'); res.amexStarted = b.ok;
+  const c = await run('citi'); res.citiWaits = !c.ok && /2 banks/.test(c.error || '');
+  setTimeout(() => {
+    const added = (bank) => Object.values(S[`offers:${bank}`] || {}).filter((o) => o.status === 'added' && o.addedByPerkIt).length;
+    res.chaseAdded = added('chase'); res.amexAdded = added('amex');
+    res.status = { chase: S['status:chase']?.text, amex: S['status:amex']?.text };
+    res.locksLeft = Object.keys(S).filter((k) => k.startsWith('lock:') || k.startsWith('run:'));
+    res.ok = res.chaseWaiting && res.amexStarted && res.citiWaits && res.chaseAdded === 8 && res.amexAdded === 8 && !res.locksLeft.length;
+    document.title = JSON.stringify(res);
+  }, 60000);
+}, 1500);
+if (mode === 'two') setTimeout(async () => {
+  const [a, b] = await Promise.all([run('chase'), run('amex')]);
+  res.chaseStarted = a.ok; res.amexStarted = b.ok;
+  await new Promise((r) => setTimeout(r, 1500));
+  const c = await run('citi');
+  res.thirdWaits = !c.ok && /2 banks/.test(c.error || ''); res.thirdMsg = c.error;
+  res.bothRunningAtOnce = !!(S['lock:chase'] && S['lock:amex']);
+  setTimeout(() => {
+    const added = (bank) => Object.values(S[`offers:${bank}`] || {}).filter((o) => o.status === 'added' && o.addedByPerkIt).length;
+    res.chaseAdded = added('chase'); res.amexAdded = added('amex');
+    res.clicks = { chase: frames.chase.contentWindow.__clicks, amex: frames.amex.contentWindow.__clicks };
+    res.status = { chase: S['status:chase']?.text, amex: S['status:amex']?.text };
+    res.locksLeft = Object.keys(S).filter((k) => k.startsWith('lock:'));
+    res.allSaved = res.chaseAdded === 8 && res.amexAdded === 8;
+    document.title = JSON.stringify(res);
+  }, 60000);
+}, 1500);
+</script></body>

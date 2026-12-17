@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PerkIt",
-  "version": "0.16.5",
+  "version": "0.19.3",
   "description": "Adds all your Chase, Amex and Citi card offers for you and keeps track of them. Everything stays on your computer.",
   "permissions": [
     "storage",
@@ -13,6 +13,9 @@
     "https://global.americanexpress.com/*",
     "https://online.citi.com/*"
   ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -32,6 +35,16 @@
       "js": [
         "src/banks/citi-data.js",
         "src/page/citi-listen.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://global.americanexpress.com/*"
+      ],
+      "js": [
+        "src/page/amex-listen.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
@@ -75,12 +88,6 @@
       "run_at": "document_idle"
     }
   ],
-  "icons": {
-    "16": "icons/icon16.png",
-    "32": "icons/icon32.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  },
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "PerkIt",
@@ -90,6 +97,12 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   },
   "minimum_chrome_version": "111"
 }

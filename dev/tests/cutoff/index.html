@@ -1,0 +1,44 @@
+<body><script>
+// A run cut off by the bank signing you out with a full page reload (what Chase does), where the
+// bank also wipes the page's sessionStorage. The new page in the SAME tab must pick the run up:
+// "waiting" while signed out, then continue after sign-in and finish. A page in ANOTHER tab must
+// leave the run alone.   ?m=same | other     (result in <title>)
+const mode = new URLSearchParams(location.search).get('m') || 'same';
+const S = { meta: { schemaVersion: 4, banks: [] } }; const L = [];
+const fire = (ch) => L.forEach((f) => { try { f(ch, 'local'); } catch {} });
+const clone = (x) => JSON.parse(JSON.stringify(x));
+window.__added = new Set(); // what the fake bank has on its side (survives page reloads)
+window.makeChrome = (frame, tabId) => ({
+  runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { frame.__msg = f; } },
+    sendMessage: async (m) => (m.cmd === 'whoami' ? { tabId } : undefined) },
+  storage: { onChanged: { addListener(f) { L.push(f); } },
+    local: {
+      get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = clone(S[x]))); return r; },
+      set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: clone(o[k]) }; Object.assign(S, clone(o)); fire(ch); },
+      remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); },
+    } } });
+const res = { mode }; const states = [];
+setInterval(() => { const st = S['status:chase']?.state; if (st && states.at(-1) !== st) states.push(st); }, 50);
+const page = (tab, signedInAfterMs) => {
+  const f = document.createElement('iframe'); f.src = `page.html?tab=${tab}&in=${signedInAfterMs}`; document.body.append(f); return f;
+};
+let f1 = page(7, 0);
+setTimeout(() => f1.contentWindow.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: -1 }] }, {}, () => {}), 1200);
+// after 3 adds: the bank reloads the page to its sign-in screen and clears sessionStorage
+const cut = setInterval(() => {
+  if (window.__added.size < 3) return;
+  clearInterval(cut);
+  f1.remove(); try { sessionStorage.clear(); } catch {}
+  res.cutAt = window.__added.size;
+  setTimeout(() => { page(mode === 'same' ? 7 : 99, 3000); }, 500); // new page: signed out, signs in 3 s later
+}, 20);
+setTimeout(() => {
+  res.states = states; res.added = window.__added.size;
+  res.saved = Object.values(S['offers:chase'] || {}).filter((o) => o.status === 'added' && o.addedByPerkIt).length;
+  res.runLeft = !!S['run:chase']; res.lockLeft = !!S['lock:chase'];
+  res.ok = mode === 'same'
+    ? res.added === 8 && res.saved === 8 && states.includes('waiting') && states.at(-1) === 'done' && !res.runLeft
+    : res.added === res.cutAt && res.runLeft; // another tab: run untouched, nothing added
+  document.title = JSON.stringify(res);
+}, 45000);
+</script></body>

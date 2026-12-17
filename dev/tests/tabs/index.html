@@ -10,9 +10,9 @@ window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: {
     set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
     remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
 // another tab's run is in progress (fresh lock)
-S.meta = { schemaVersion: 3 };
-S.activeRun = { token: 'other', bank: 'fake', tabId: 'some-other-tab', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }], i: 0, step: 0, totalAdded: 0, lines: [] };
-S.runLock = { token: 'other', beat: Date.now() };
+S.meta = { schemaVersion: 4, banks: ['fake'] };
+S['run:fake'] = { token: 'other', bank: 'fake', tabId: 'some-other-tab', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }], i: 0, step: 0, totalAdded: 0, lines: [] };
+S['lock:fake'] = { token: 'other', beat: Date.now() };
 </script>
 <script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
@@ -29,22 +29,22 @@ PerkRunner.register({
 });
 setTimeout(() => {
   // 1. nothing was driven for the other tab's run, and its run/lock are untouched
-  res.otherTabUntouched = clicks === 0 && S.activeRun?.token === 'other' && S.runLock?.token === 'other';
+  res.otherTabUntouched = clicks === 0 && S['run:fake']?.token === 'other' && S['lock:fake']?.token === 'other';
   // the other tab finishes; now this tab starts, twice (double-click)
-  delete S.activeRun; delete S.runLock;
+  delete S['run:fake']; delete S['lock:fake'];
   const replies = [];
   window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }] }, {}, (r) => replies.push(r));
   window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }] }, {}, (r) => replies.push(r));
   setTimeout(() => {
     res.doubleClick = replies.filter((r) => r.ok).length === 1 && replies.some((r) => !r.ok);
-    res.lockedBy = S.runLock?.token ? 'one run' : 'none';
+    res.lockedBy = S['lock:fake']?.token ? 'one run' : 'none';
     // 3. after a couple of adds, "Stop" from another tab: it removes the run and the lock
     const stopAt = clicks;
-    chrome.storage.local.remove(['activeRun', 'runLock']);
+    chrome.storage.local.remove(['run:fake', 'lock:fake']);
     setTimeout(() => {
       res.clicksBeforeStop = stopAt; res.clicksAfter = clicks;
-      res.stoppedByOtherTab = clicks <= stopAt + 1 && clicks < 8 && /^Stopped/.test(S.status?.text || '');
-      res.status = S.status?.state;
+      res.stoppedByOtherTab = clicks <= stopAt + 1 && clicks < 8 && /^Stopped/.test(S['status:fake']?.text || '');
+      res.status = S['status:fake']?.state;
       document.title = JSON.stringify(res);
     }, 8000);
   }, 6000);

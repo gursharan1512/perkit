@@ -2,7 +2,7 @@
 // If Chase changes its page, the SELECTORS and TEXT blocks are what should need fixing.
 //
 // Chase is a single-page app: switching cards and opening offer details never
-// reloads the page, so no step here returns 'navigating'.
+// reloads the page. Only Fast mode reloads it (after its adds, to see Chase's real list).
 
 (() => {
   const SELECTORS = {
@@ -415,6 +415,117 @@
     run.detailsRead = read;
   }
 
+  // ---------- session time-out ----------
+  // Chase warns ~1 minute before signing you out: "Your session is about to end … Stay signed in".
+  // The box is a design-system element (<mds-dialog-modal>) with its buttons inside shadow DOM.
+  function sessionStayButton() {
+    const modal = [...document.querySelectorAll('mds-dialog-modal')].find(
+      (m) => m.getClientRects().length && /inactive for a while|session is about to end/i.test(m.textContent || '')
+    );
+    if (!modal) return null;
+    const find = (root) => {
+      for (const el of root.querySelectorAll('*')) {
+        if (/^mds-button$/i.test(el.tagName) && /stay signed in/i.test(el.getAttribute('text') || el.textContent || '')) {
+          return el.shadowRoot?.querySelector('button') || el;
+        }
+        const inner = el.shadowRoot && find(el.shadowRoot);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    return find(modal.shadowRoot || modal) || find(modal);
+  }
+
+  // ---------- Fast mode (opt-in) ----------
+  // Chase has no separate "add" request: its "+" button sends a "click" event to Chase, and that
+  // adds the offer. src/page/chase-listen.js sends the same event, one offer at a time, 1.2-2.2 s
+  // apart. Chase's answer says nothing, so the page then reloads and only offers Chase's own list
+  // shows as added are counted (step_fastCheck). Anything not added is clicked by the add step.
+
+  const FAST = 'perkit:chase-fast';
+
+  async function step_fastAdd(ctx, card, api, run) {
+    if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
+    const account = accountIdFromUrl();
+    if (!account || !(await api.pageCall(FAST, 'ready', { account }, 5000)).ok) {
+      run.fastOff = card.label; // no tokens yet, or Chase's page changed: click instead
+      await api.fastNote(ctx, !account ? 'no account in address' : 'page not ready');
+      return;
+    }
+    const data = pageData.get(account) || new Map();
+    const todo = [...data.values()].filter((o) => o.status && o.status !== 'ACTIVATED');
+    // Why an offer on screen is left for clicking (counts only, saved in fastLast to help fix Fast mode).
+    const skip = {};
+    const skipped = (why) => (skip[why] = (skip[why] || 0) + 1);
+    for (const t of allTiles()) {
+      if (!canAdd(t)) continue;
+      const o = data.get(offerId(t));
+      if (!o) skipped('not in data');
+      else if (!o.status) skipped('no status');
+      else if (o.status === 'ACTIVATED') skipped('data says added');
+    }
+    const budget = run.budget ?? Infinity;
+    const total = Math.min(todo.length, budget);
+    // Saved as it goes, so offers sent before a sign-out are still checked afterwards.
+    if (run.fastSent?.card !== card.label) run.fastSent = { card: card.label, account, ids: [], skip };
+    const sent = run.fastSent.ids;
+    let failsInRow = 0;
+    for (const o of todo) {
+      if (sent.length >= budget) break;
+      await api.checkpoint(ctx, card);
+      await api.report('running', `${ctx.prefix}Fast mode: adding ${sent.length + 1} of ${total}: ${o.merchant || 'offer'}`);
+      const r = await api.pageCall(FAST, 'add', { account, offerId: o.id });
+      if (r.ok) {
+        failsInRow = 0;
+        sent.push(o.id);
+        await PerkStore.setRun(run);
+      } else if (r.missing) {
+        skipped(String(r.reason || 'no tokens').slice(0, 20));
+      } else if (++failsInRow >= 3) {
+        run.fastOff = card.label;
+        await api.fastNote(ctx, `3 adds failed ${r.status || r.error || ''}`);
+        break;
+      }
+      if (!r.missing) await api.pause(ctx, card, 1200 + Math.random() * 1000);
+    }
+    run.fastSent.skip = skip;
+    if (!sent.length) {
+      run.fastSent = undefined;
+      if (run.fastOff !== card.label) await api.fastNote(ctx, `ok 0${skipText(skip)}`); // keep a failure note
+      return;
+    }
+    await api.report('running', `${ctx.prefix}Checking which offers Chase added…`);
+    return 'reloadNext';
+  }
+
+  // After the reload: count (and save) only the offers Chase's fresh list shows as added.
+  async function step_fastCheck(ctx, card, api, run) {
+    const sent = run.fastSent;
+    if (!sent || sent.card !== card.label) return;
+    run.fastSent = undefined;
+    await api.checkpoint(ctx, card);
+    const list = () => pageData.get(sent.account);
+    await waitFor(() => sent.ids.every((id) => list()?.has(id)), 20000);
+    let ok = 0;
+    for (const id of sent.ids) {
+      const o = list()?.get(id);
+      if (o?.status !== 'ACTIVATED') continue;
+      const f = PerkChaseData.fields(o, PerkStore.ymd());
+      const t = findTile(id);
+      const base = t ? readOffer(t) : { bankOfferId: id, merchant: o.merchant || '', deal: '' };
+      await api.recordAdded(card, { ...base, bankOfferId: id, merchant: o.merchant || base.merchant, status: 'added', ...(f.reward && { reward: f.reward }), ...(f.expiry && { expiry: f.expiry }), terms: f.terms }, run);
+      ok++;
+    }
+    if (ok < sent.ids.length) run.fastOff = card.label; // Chase didn't take some: the add step clicks them
+    await api.fastNote(ctx, (ok < sent.ids.length ? `Chase took ${ok} of ${sent.ids.length}` : `ok ${ok}`) + skipText(sent.skip));
+  }
+
+  // { 'not in data': 1 } -> "; left 1 not in data"
+  const skipText = (skip) => {
+    const parts = Object.entries(skip || {}).map(([why, n]) => `${n} ${why}`);
+    return parts.length ? `; left ${parts.join(', ')}` : '';
+  };
+
   // ---------- register ----------
 
   PerkRunner.register({
@@ -427,8 +538,10 @@
     listCards,
     onCard,
     cardIdentity: (card) => ({ accountId: card.accountId || accountIdFromUrl() }),
-    steps: () => ['hub', 'select', 'identify', 'add', 'scan', 'details', 'hub'],
+    steps: () => ['hub', 'select', 'identify', 'fastAdd', 'fastCheck', 'add', 'scan', 'details', 'hub'],
     step_hub,
+    step_fastAdd,
+    step_fastCheck,
     step_select,
     step_details,
     loadAll,
@@ -444,6 +557,7 @@
     },
     noOffersNote: (card) =>
       TEXT.notEligible.test(document.body.innerText) ? `${card.label} isn't eligible for Chase Offers.` : `Chase didn't show any offers for ${card.label}. If it should have some, refresh the Chase page and try again.`,
+    sessionStayButton,
     cleanup: closeCardMenu,
   });
 })();

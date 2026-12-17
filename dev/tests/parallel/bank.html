@@ -1,0 +1,27 @@
+<body><script>
+// One fake bank page for parallel/index.html (bank id from ?b=). Uses the parent's shared storage.
+window.chrome = parent.makeChrome(window);
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+const bank = new URLSearchParams(location.search).get('b');
+const added = new Set(); window.__clicks = 0;
+// ?m=signout (chase only): signed out after 2 adds, "signs in" again 4 s later
+const signout = new URLSearchParams(location.search).get('m') === 'signout' && bank === 'chase';
+let signedOut = false;
+const offers = [1,2,3,4,5,6,7,8].map((i) => { const d = document.createElement('div'); d.id = bank + i; d.textContent = `${bank} store ${i}`; document.body.append(d); return d; });
+PerkRunner.register({
+  bank, name: bank, signedOut: () => signedOut, isOffersPage: () => true, ready: async () => {},
+  currentCard: () => 'Card …1234', listCards: async () => [], onCard: () => true,
+  cardIdentity: () => ({ accountId: bank + '-acct' }), steps: () => ['identify', 'add', 'scan'],
+  pace: { between: [100, 300], beforeClick: [50, 100] },
+  loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
+  canAdd: (e) => !added.has(e.id),
+  addOne: async (e) => {
+    window.__clicks++; await new Promise((r) => setTimeout(r, 30 + Math.random() * 60)); added.add(e.id);
+    if (signout && added.size === 2 && !window.__wasOut) { window.__wasOut = true; signedOut = true; setTimeout(() => (signedOut = false), 4000); }
+    return { bankOfferId: e.id, merchant: e.textContent, status: 'added' };
+  },
+});
+</script></body>

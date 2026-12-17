@@ -1,0 +1,22 @@
+<body><script>
+// One fake Chase page for cutoff/index.html: ?tab=<browser tab id>&in=<ms until signed in>
+const q = new URLSearchParams(location.search);
+window.chrome = parent.makeChrome(window, Number(q.get('tab')));
+let signedOut = Number(q.get('in')) > 0;
+if (signedOut) setTimeout(() => (signedOut = false), Number(q.get('in')));
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+const added = parent.__added;
+const offers = [1,2,3,4,5,6,7,8].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
+PerkRunner.register({
+  bank: 'chase', name: 'Chase', signedOut: () => signedOut, isOffersPage: () => !signedOut, ready: async () => {},
+  currentCard: () => 'Card …1234', listCards: async () => [], onCard: () => true,
+  cardIdentity: () => ({ accountId: 'acct' }), steps: () => ['identify', 'add', 'scan'],
+  pace: { between: [100, 200], beforeClick: [50, 80] },
+  loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
+  canAdd: (e) => !added.has(e.id),
+  addOne: async (e) => { await new Promise((r) => setTimeout(r, 40)); added.add(e.id); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
+});
+</script></body>

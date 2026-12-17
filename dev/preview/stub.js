@@ -19,14 +19,22 @@ const offers = {};
   off('Panera Bread', 'amex-22004', 'available', 'Earn 10% back', null, 3, 12),
   off('Levi\'s', 'amex-11001', 'added', 'Earn $35 back', 175, null, 80),
 ].forEach((o, i) => (offers['k' + i] = o));
+// schema 4: one cards/offers list per bank
+function split(cards, offers) {
+  const out = {};
+  for (const c of Object.values(cards)) (out[`cards:${c.bank}`] ||= {})[c.id] = c;
+  if (sc !== 'empty') for (const [k, o] of Object.entries(offers)) (out[`offers:${o.bank || cards[o.cardId]?.bank}`] ||= {})[k] = o;
+  return out;
+}
 const store = {
-  meta: { schemaVersion: 3 }, cards,
-  ...(sc === 'run' ? { activeRun: { bank: 'amex', token: 't' }, runLock: { token: 't', beat: Date.now() } } : {}), offers: sc === 'empty' ? {} : offers,
+  meta: { schemaVersion: 4, banks: [] },
+  ...split(cards, offers),
+  ...(sc === 'run' ? { 'run:amex': { bank: 'amex', token: 't' }, 'lock:amex': { token: 't', beat: Date.now() } } : {}),
   cardChoice: { 'amex|Delta SkyMiles® Platinum Card …44444': false },
   cardsCache: { chase: { cards: [{ label: 'TOTAL CHECKING …4444', index: 0 }, { label: 'Prime Visa …5555', index: 1 }, { label: 'Freedom Unlimited …3333', index: 2 }] } },
   manualCards: { 'manual-x': { id: 'manual-x', bank: 'citi', product: 'Double Cash', ending: '7788' } },
   cardSettings: { 'chase|4444': { hidden: true } },
-  status: sc === 'run' ? { state: 'running', text: 'Platinum Card® …11001: adding offer 3 of 41…' } : sc === 'add' ? { state: 'done', text: 'Added 2 offers.' } : null,
+  'status:amex': sc === 'run' ? { state: 'running', text: 'Platinum Card® …11001: adding offer 3 of 41…' } : sc === 'add' ? { state: 'done', text: 'Added 2 offers.' } : null,
 };
 const amexCards = [
   { label: 'Platinum Card® …11001', index: 0, token: 'a' },

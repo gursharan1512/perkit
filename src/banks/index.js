@@ -7,6 +7,7 @@ const PerkBanks = {
     name: 'Chase',
     offersUrl: 'https://secure.chase.com/web/auth/dashboard#/dashboard/merchantOffers/offer-hub',
     matches: (host) => host === 'chase.com' || host.endsWith('.chase.com'),
+    fast: true, // has Fast mode (src/banks/chase.js step_fastAdd)
     orderHint: '',
   },
   amex: {
@@ -14,6 +15,7 @@ const PerkBanks = {
     name: 'Amex',
     offersUrl: 'https://global.americanexpress.com/offers/eligible',
     matches: (host) => host === 'americanexpress.com' || host.endsWith('.americanexpress.com'),
+    fast: true, // has Fast mode (src/banks/amex.js step_fastAdd)
     orderHint: 'Amex usually lets an offer go on only one card. Drag to set order: the top card gets first pick.',
   },
   citi: {
@@ -21,6 +23,7 @@ const PerkBanks = {
     name: 'Citi',
     offersUrl: 'https://online.citi.com/US/nga/products-offers/merchantoffers',
     matches: (host) => host === 'online.citi.com',
+    fast: true, // has Fast mode (src/banks/citi.js step_fastAdd)
     orderHint: '',
   },
 };

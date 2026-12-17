@@ -1,11 +1,14 @@
 // Shared storage. Everything lives in chrome.storage.local on this computer.
 // Used by the bank content scripts and by the popup.
 //
-// Layout (schema 3):
-//   meta     { schemaVersion }
-//   cards    { [cardId]: Card }      one entry per card, with a permanent id
-//   offers   { [key]: Offer }        key = "<bank>|<cardId>|<bankOfferId>"
-//   status, runLock, cardChoice, cardsCache   (small UI/run state)
+// Layout (schema 4): one set of keys per bank, so two banks can run at the same time without
+// ever writing the same data (each save rewrites a whole list).
+//   meta              { schemaVersion, banks: [...] }
+//   cards:<bank>      { [cardId]: Card }      one entry per card, with a permanent id
+//   offers:<bank>     { [key]: Offer }        key = "<bank>|<cardId>|<bankOfferId>"
+//   run:<bank>, lock:<bank>, status:<bank>    a run in progress, its lock, its last message
+//   cardChoice, cardsCache, prefs, ...        (small UI state)
+// Schema 3 kept everything in one `cards` and one `offers` (and one run/lock/status).
 //
 // Rules that keep data safe:
 //   - Offers are never deleted because a scan didn't see them. They are marked
@@ -14,7 +17,21 @@
 //   - Raw text is kept so better parsing can be re-run later without a re-scan.
 
 const PerkStore = {
-  LATEST: 3,
+  LATEST: 4,
+  KNOWN_BANKS: ['chase', 'amex', 'citi'],
+  MAX_PARALLEL: 2, // banks running at once (an 8 GB laptop is fine with two)
+  SIGN_IN_WAIT_MS: 30 * 60 * 1000, // a signed-out run waits this long for you to sign in again
+  key: {
+    offers: (bank) => `offers:${bank}`,
+    cards: (bank) => `cards:${bank}`,
+    run: (bank) => `run:${bank}`,
+    lock: (bank) => `lock:${bank}`,
+    status: (bank) => `status:${bank || 'none'}`,
+  },
+  _banks: null,
+  banks() {
+    return this._banks || this.KNOWN_BANKS;
+  },
   KEEP_ENDED_DAYS: 400, // history for "you saved $X"; older ended offers are dropped
   readOnly: false,
 
@@ -47,21 +64,76 @@ const PerkStore = {
     const from = all.meta?.schemaVersion ?? all.schema ?? (all.offers ? 1 : this.LATEST);
     if (from > this.LATEST) {
       this.readOnly = true; // a newer PerkIt wrote this; don't touch it
+      this._banks = [...new Set([...this.KNOWN_BANKS, ...(all.meta?.banks || [])])];
       return;
     }
     if (from === this.LATEST) {
-      if (!all.meta) await chrome.storage.local.set({ meta: { schemaVersion: this.LATEST } }); // fresh install
+      this._banks = [...new Set([...this.KNOWN_BANKS, ...(all.meta?.banks || [])])];
+      if (!all.meta) await chrome.storage.local.set({ meta: { schemaVersion: this.LATEST, banks: [] } }); // fresh install
       return;
     }
 
     await chrome.storage.local.set({ [`backup_v${from}`]: { at: Date.now(), offers: all.offers || {}, cards: all.cards || {} } });
     let state = { cards: all.cards || {}, offers: all.offers || {} };
-    for (let v = from + 1; v <= this.LATEST; v++) {
+    for (let v = from + 1; v <= 3; v++) {
       if (this.MIGRATIONS[v]) state = this.MIGRATIONS[v](state);
     }
-    await chrome.storage.local.set({ cards: state.cards, offers: state.offers, meta: { schemaVersion: this.LATEST } });
-    await chrome.storage.local.remove('schema');
+    // -> schema 4: split into one list per bank.
+    const out = {};
+    const banks = new Set(this.KNOWN_BANKS);
+    // A card saved without its bank (older or hand-edited data): from its offers, else its id ("chase-4242").
+    const bankOfCard = (c) =>
+      c.bank ||
+      Object.values(state.offers).find((o) => o?.cardId === c.id)?.bank ||
+      (String(c.id || '').match(/^([a-z]+)-/) || [])[1];
+    for (const c of Object.values(state.cards)) {
+      const bank = c && bankOfCard(c);
+      if (!bank) continue;
+      banks.add(bank);
+      (out[this.key.cards(bank)] ||= {})[c.id] = { ...c, bank };
+    }
+    for (const o of Object.values(state.offers)) {
+      const bank = o?.bank || String(o?.key || '').split('|')[0];
+      if (!bank) continue;
+      banks.add(bank);
+      (out[this.key.offers(bank)] ||= {})[o.key] = o;
+    }
+    // The last message, kept per bank. A run in progress is dropped below, so "running…" or
+    // "waiting for you to sign in" would be untrue: say how to continue instead.
+    if (all.status?.bank) {
+      const st = all.status;
+      out[this.key.status(st.bank)] =
+        st.state === 'running' || st.state === 'waiting'
+          ? { ...st, state: 'stopped', text: 'Your last run stopped when PerkIt updated. Press Add offers to continue; offers already added are skipped.' }
+          : st;
+    }
+    const extra = [...banks].filter((b) => !this.KNOWN_BANKS.includes(b));
+    // Another part of PerkIt (popup, a bank tab) may have converted already in the meantime:
+    // then its result (and anything saved since) wins; don't write the old copy over it.
+    const { meta: now } = await chrome.storage.local.get('meta');
+    if ((now?.schemaVersion ?? 0) >= this.LATEST) {
+      this._banks = [...new Set([...this.KNOWN_BANKS, ...(now.banks || [])])];
+      return;
+    }
+    // Anything another part of PerkIt saved under the new keys in the meantime is newer: keep it.
+    const meanwhile = await chrome.storage.local.get(Object.keys(out));
+    for (const [k, v] of Object.entries(meanwhile)) {
+      out[k] = k.startsWith('offers:') || k.startsWith('cards:') ? { ...out[k], ...v } : v;
+    }
+    await chrome.storage.local.set({ ...out, meta: { schemaVersion: this.LATEST, banks: extra } });
+    // A run in progress when PerkIt updated can't continue (the page lost its code): drop it.
+    await chrome.storage.local.remove(['schema', 'cards', 'offers', 'activeRun', 'runLock', 'status']);
+    this._banks = [...banks];
   },
+
+  // A bank not in KNOWN_BANKS (added later) is remembered in meta.banks the first time it saves.
+  async _noteBank(bank) {
+    if (this.banks().includes(bank)) return;
+    this._banks = [...this.banks(), bank];
+    const { meta = {} } = await chrome.storage.local.get('meta');
+    await chrome.storage.local.set({ meta: { ...meta, banks: [...new Set([...(meta.banks || []), bank])] } });
+  },
+  bankOfKey: (key) => String(key || '').split('|')[0],
 
   MIGRATIONS: {
     // v1/v2 -> v3: cards get permanent ids; "added" becomes a status; expiry gets a source.
@@ -141,19 +213,35 @@ const PerkStore = {
 
   async resolveCard(info) {
     await this.ready();
-    const { cards = {} } = await chrome.storage.local.get('cards');
+    const k = this.key.cards(info.bank);
+    const { [k]: cards = {} } = await chrome.storage.local.get(k);
     const id = this.matchOrCreateCard(cards, info);
-    if (!this.readOnly) await chrome.storage.local.set({ cards });
+    if (!this.readOnly) {
+      await this._noteBank(info.bank);
+      await chrome.storage.local.set({ [k]: cards });
+    }
     return id;
   },
 
   // ---------- offers ----------
 
+  // Every bank's cards and offers, merged (for the popup and anything that looks across banks).
   async getAll() {
     await this.ready();
-    const { cards = {}, offers = {} } = await chrome.storage.local.get(['cards', 'offers']);
+    const keys = this.banks().flatMap((b) => [this.key.cards(b), this.key.offers(b)]);
+    const data = await chrome.storage.local.get(keys);
+    const cards = {};
+    const offers = {};
+    for (const b of this.banks()) {
+      Object.assign(cards, data[this.key.cards(b)] || {});
+      Object.assign(offers, data[this.key.offers(b)] || {});
+    }
     return { cards, offers };
   },
+
+  // Does a storage change touch offers / cards? (for live updates in the popup)
+  changedOffers: (changes) => Object.keys(changes).some((k) => k.startsWith('offers:')),
+  changedCards: (changes) => Object.keys(changes).some((k) => k.startsWith('cards:')),
 
   // Is this offer usable right now? (shown in the popup)
   isLive(o, today = this.ymd()) {
@@ -201,14 +289,15 @@ const PerkStore = {
   async saveAdded(rec) {
     await this.ready();
     if (this.readOnly) return;
-    const { offers = {} } = await chrome.storage.local.get('offers');
+    const k = this.key.offers(rec.bank || this.bankOfKey(rec.key));
+    const { [k]: offers = {} } = await chrome.storage.local.get(k);
     offers[rec.key] = this.mergeOffer(offers[rec.key], {
       ...rec,
       status: 'added',
       addedByPerkIt: true,
       addedAt: new Date().toISOString(),
     });
-    await chrome.storage.local.set({ offers });
+    await chrome.storage.local.set({ [k]: offers });
   },
 
   // Facts from an offer's details page (min spend, cap, exact date). Scans never
@@ -216,12 +305,13 @@ const PerkStore = {
   async saveDetails(key, { terms, expiry }) {
     await this.ready();
     if (this.readOnly) return false;
-    const { offers = {} } = await chrome.storage.local.get('offers');
+    const k = this.key.offers(this.bankOfKey(key));
+    const { [k]: offers = {} } = await chrome.storage.local.get(k);
     const o = offers[key];
     if (!o) return false;
     o.terms = { ...terms, at: new Date().toISOString() };
     o.expiry = this.mergeExpiry(o.expiry, expiry);
-    await chrome.storage.local.set({ offers });
+    await chrome.storage.local.set({ [k]: offers });
     return true;
   },
 
@@ -230,7 +320,9 @@ const PerkStore = {
   async applyScan({ bank, cardId, records, complete }) {
     await this.ready();
     if (this.readOnly) return;
-    const { offers = {} } = await chrome.storage.local.get('offers');
+    await this._noteBank(bank);
+    const k = this.key.offers(bank);
+    const { [k]: offers = {} } = await chrome.storage.local.get(k);
     const today = this.ymd();
     const seen = new Set();
 
@@ -254,7 +346,7 @@ const PerkStore = {
     }
 
     this.tidy(offers);
-    await chrome.storage.local.set({ offers });
+    await chrome.storage.local.set({ [k]: offers });
   },
 
   // Mark expired offers as ended; drop very old history.
@@ -272,49 +364,96 @@ const PerkStore = {
     return offers;
   },
 
-  // ---------- run status + one-run-at-a-time lock ----------
+  // ---------- run status + locks (one run per bank, up to MAX_PARALLEL banks at once) ----------
 
   async setStatus(state, text, bank = null) {
-    await chrome.storage.local.set({ status: { state, text, bank, at: Date.now() } });
+    await chrome.storage.local.set({ [this.key.status(bank)]: { state, text, bank, at: Date.now() } });
   },
 
-  async getStatus() {
-    const { status = null } = await chrome.storage.local.get('status');
+  async getStatus(bank) {
+    const k = this.key.status(bank);
+    const { [k]: status = null } = await chrome.storage.local.get(k);
     return status;
   },
 
   // A run in progress, saved so it can continue after the bank's site reloads the page.
-  async getRun() {
-    const { activeRun = null } = await chrome.storage.local.get('activeRun');
-    return activeRun;
+  async getRun(bank) {
+    const k = this.key.run(bank);
+    const { [k]: run = null } = await chrome.storage.local.get(k);
+    return run;
   },
   async setRun(run) {
-    await chrome.storage.local.set({ activeRun: run });
+    run.savedAt = Date.now(); // how recently the run made progress (see runner quietFor)
+    await chrome.storage.local.set({ [this.key.run(run.bank)]: run });
   },
-  async clearRun(token) {
-    const run = await this.getRun();
-    if (!token || run?.token === token) await chrome.storage.local.remove('activeRun');
+  async clearRun(bank, token) {
+    const run = await this.getRun(bank);
+    if (!token || run?.token === token) await chrome.storage.local.remove(this.key.run(bank));
   },
 
   LOCK_FRESH_MS: 3 * 60 * 1000,
+  _fresh(lock) {
+    return !!lock && Date.now() - lock.beat < this.LOCK_FRESH_MS;
+  },
 
-  async takeLock(token) {
-    const { runLock } = await chrome.storage.local.get('runLock');
-    if (runLock && runLock.token !== token && Date.now() - runLock.beat < this.LOCK_FRESH_MS) return false;
-    await chrome.storage.local.set({ runLock: { token, beat: Date.now() } });
+  // Banks with a run going right now (fresh lock), or waiting for you to sign in again
+  // (it gave its lock up while waiting, but it will continue, so it keeps its place).
+  async busyBanks() {
+    const keys = this.banks().flatMap((b) => [this.key.lock(b), this.key.run(b)]);
+    const data = await chrome.storage.local.get(keys);
+    return this.banks().filter((b) => {
+      const run = data[this.key.run(b)];
+      const waiting = run?.signedOutAt && Date.now() - run.signedOutAt <= this.SIGN_IN_WAIT_MS;
+      return this._fresh(data[this.key.lock(b)]) || !!waiting;
+    });
+  },
+
+  // Returns true, or why not: 'busy' (this bank is already running) / 'max' (too many banks at once).
+  async takeLock(bank, token) {
+    const k = this.key.lock(bank);
+    const { [k]: lock } = await chrome.storage.local.get(k);
+    if (lock && lock.token !== token && this._fresh(lock)) return 'busy';
+    const others = (await this.busyBanks()).filter((b) => b !== bank);
+    if (others.length >= this.MAX_PARALLEL) return 'max';
+    const since = lock?.token === token && lock.since ? lock.since : Date.now(); // when this run took its place
+    await chrome.storage.local.set({ [k]: { token, beat: Date.now(), since } });
     // Two tabs can both see a free lock and both write it: wait a moment, then check who won.
     await new Promise((r) => setTimeout(r, 250));
-    const { runLock: now } = await chrome.storage.local.get('runLock');
-    return now?.token === token;
+    const { [k]: now } = await chrome.storage.local.get(k);
+    if (now?.token !== token) return 'busy';
+    // Two banks starting at the same moment can both pass the limit check: look again. Too many?
+    // The banks that started last (then by name) back out, so every tab reaches the same answer.
+    const busy = await this.busyBanks();
+    if (busy.length > this.MAX_PARALLEL) {
+      const data = await chrome.storage.local.get(busy.map((b) => this.key.lock(b)));
+      const order = busy
+        .map((b) => ({ b, since: data[this.key.lock(b)]?.since ?? 0 })) // waiting runs (no lock) come first
+        .sort((x, y) => x.since - y.since || x.b.localeCompare(y.b));
+      if (!order.slice(0, this.MAX_PARALLEL).some((x) => x.b === bank)) {
+        await this.releaseLock(bank, token);
+        return 'max';
+      }
+    }
+    return true;
   },
 
-  async beatLock(token) {
-    const { runLock } = await chrome.storage.local.get('runLock');
-    if (runLock?.token === token) await chrome.storage.local.set({ runLock: { token, beat: Date.now() } });
+  async beatLock(bank, token) {
+    const k = this.key.lock(bank);
+    const { [k]: lock } = await chrome.storage.local.get(k);
+    if (lock?.token === token) await chrome.storage.local.set({ [k]: { ...lock, beat: Date.now() } });
   },
 
-  async releaseLock(token) {
-    const { runLock } = await chrome.storage.local.get('runLock');
-    if (runLock?.token === token) await chrome.storage.local.remove('runLock');
+  async releaseLock(bank, token) {
+    const k = this.key.lock(bank);
+    const { [k]: lock } = await chrome.storage.local.get(k);
+    if (lock?.token === token) await chrome.storage.local.remove(k);
+  },
+
+  // Is this bank's saved run really going (fresh lock with its token)?
+  async runIsLive(bank) {
+    const run = await this.getRun(bank);
+    if (!run) return false;
+    const { [this.key.lock(bank)]: lock } = await chrome.storage.local.get(this.key.lock(bank));
+    return !!lock && lock.token === run.token && this._fresh(lock);
   },
 };

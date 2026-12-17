@@ -23,9 +23,9 @@ PerkRunner.register({
   addOne: async (e) => { clicks++; added.add(e.id); log.push('add ' + e.id); if (added.size === 3) { signedOut = true; log.push('SIGNED OUT'); setTimeout(() => { signedOut = false; log.push('SIGNED IN'); }, 4000); } return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
 });
 window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }], details: false }, {}, () => {});
-const statuses = []; setInterval(async () => { const st = (await chrome.storage.local.get('status')).status; if (st && statuses.at(-1) !== st.state + ': ' + st.text.split('\n')[0]) statuses.push(st.state + ': ' + st.text.split('\n')[0]); }, 200);
+const statuses = []; setInterval(async () => { const st = (await chrome.storage.local.get('status:fake'))['status:fake']; if (st && statuses.at(-1) !== st.state + ': ' + st.text.split('\n')[0]) statuses.push(st.state + ': ' + st.text.split('\n')[0]); }, 200);
 // × on the progress box early in the run: it must stay closed while the run carries on
 let xClosed = null;
 setTimeout(() => { const x = document.querySelector('[data-perkit-x]'); if (x) { x.click(); xClosed = true; } }, 1500);
-setTimeout(() => { document.title = JSON.stringify({ log, clicks, statuses, final: S.status?.text, runLeft: !!S.activeRun, lockLeft: !!S.runLock, xClosed, boxAfterX: !!document.querySelector('[data-perkit-text]') }); }, 40000);
+setTimeout(() => { document.title = JSON.stringify({ log, clicks, statuses, final: S['status:fake']?.text, runLeft: !!S['run:fake'], lockLeft: !!S['lock:fake'], xClosed, boxAfterX: !!document.querySelector('[data-perkit-text]') }); }, 40000);
 </script></body>

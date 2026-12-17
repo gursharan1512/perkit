@@ -343,6 +343,79 @@
     }
   })().catch(() => {});
 
+  // ---------- session time-out ----------
+  // Citi warns ~30 seconds before: "Session Time-Out … [Continue Session] [End]".
+  const sessionWarning = () =>
+    [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getClientRects().length && /Session Time-?Out/i.test(d.innerText || ''));
+  const sessionStayButton = () =>
+    [...(sessionWarning()?.querySelectorAll('button') || [])].find((b) => /^continue session$/i.test((b.textContent || '').trim())) || null;
+
+  // ---------- Fast mode (opt-in) ----------
+  // Sends Citi the same "enroll" request its "+" button sends (src/page/citi-listen.js does the
+  // sending, with Citi's own headers), one offer at a time, 1.2-2.2 s apart, then reloads the
+  // page so the list shown (and saved) is Citi's real one. 3 failures in a row: back to clicking.
+
+  let fastSeq = 0;
+  function fastCall(cmd, payload = {}, timeout = 25000) {
+    return new Promise((resolve) => {
+      const id = `f${++fastSeq}`;
+      const done = (r) => {
+        document.removeEventListener('perkit:citi-fast-result', on);
+        clearTimeout(timer);
+        resolve(r);
+      };
+      const on = (e) => {
+        try {
+          const r = JSON.parse(e.detail);
+          if (r?.id === id) done(r);
+        } catch {}
+      };
+      const timer = setTimeout(() => done({ ok: false, error: 'timeout' }), timeout);
+      document.addEventListener('perkit:citi-fast-result', on);
+      document.dispatchEvent(new CustomEvent('perkit:citi-fast', { detail: JSON.stringify({ id, cmd, ...payload }) }));
+    });
+  }
+
+  async function step_fastAdd(ctx, card, api, run) {
+    if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
+    if (!(await fastCall('ready', { card: card.label }, 5000)).ok) {
+      run.fastOff = card.label; // Citi's page hasn't made its first request yet, or it changed: click instead
+      return;
+    }
+    const todo = [...pageData.values()].filter((o) => o.status === 'AVAILABLE');
+    const budget = run.budget ?? Infinity;
+    let added = 0;
+    let failsInRow = 0;
+    for (const o of todo) {
+      if (added >= budget) break;
+      await api.checkpoint(ctx, card);
+      await api.report('running', `${ctx.prefix}Adding ${added + 1} of ${Math.min(todo.length, budget)}: ${o.merchant || 'offer'}`);
+      const r = await fastCall('enroll', { offerId: o.id, card: card.label });
+      if (!r.ok) {
+        if (++failsInRow >= 3) {
+          run.fastOff = card.label; // something's off: the normal add step clicks the rest
+          break;
+        }
+      } else {
+        failsInRow = 0;
+        added++;
+        const f = PerkCitiData.fields(o, PerkStore.ymd());
+        const rec = { bankOfferId: o.id, merchant: o.merchant || '', deal: o.title || '', status: 'added', expiry: f.expiry };
+        const det = await fastCall('details', { offerId: o.id, card: card.label });
+        const d = det.ok && PerkCitiData.details(det.text);
+        rec.terms = d?.terms ? { ...d.terms, at: new Date().toISOString() } : f.channel ? { channel: f.channel } : undefined;
+        await api.recordAdded(card, rec, run);
+      }
+      await api.pause(ctx, card, 1200 + Math.random() * 1000);
+    }
+    if (run.fastOff !== card.label) run.fastDone = card.label; // the click step skips this card
+    if (added) {
+      // Citi's page doesn't know about these adds until it reloads; then the scan saves the real list.
+      location.reload();
+      return 'navigating';
+    }
+  }
+
   // ---------- register ----------
 
   PerkRunner.register({
@@ -355,10 +428,11 @@
     listCards,
     onCard,
     cardIdentity: () => ({ accountId: null }),
-    steps: () => ['open', 'select', 'identify', 'add', 'scan', 'details'],
+    steps: () => ['open', 'select', 'identify', 'fastAdd', 'add', 'scan', 'details'],
     step_open,
     step_select,
     step_details,
+    step_fastAdd,
     loadAll,
     offerElements: allTiles,
     offerId,
@@ -373,6 +447,7 @@
     pace: { between: [500, 1500], beforeClick: [200, 400] },
     // Citi's "Enrolled" pop-up is expected, not a problem (it is closed after each add).
     ignoreDialog: (d) => /^\s*Enrolled\b|Offer Details/.test(d.innerText || ''),
+    sessionStayButton,
     cleanup: closeCardMenu,
   });
 })();

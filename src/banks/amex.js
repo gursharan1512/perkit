@@ -49,9 +49,12 @@
   // ---------- offer rows ----------
 
   // The row around a "View Details" link: the biggest ancestor holding only that one link.
+  // (Never so big that it takes in the card menu or the "Added to Card" strip: with only one
+  // offer left, "one link" alone would climb to the whole page.)
   function rowOf(link) {
     let r = link;
-    while (r.parentElement && r.parentElement.querySelectorAll(SELECTORS.detailsLink).length === 1) r = r.parentElement;
+    const tooBig = (el) => el === document.body || !!el.querySelector(`${SELECTORS.cardMenu}, ${SELECTORS.addedStrip}`);
+    while (r.parentElement && !tooBig(r.parentElement) && r.parentElement.querySelectorAll(SELECTORS.detailsLink).length === 1) r = r.parentElement;
     return r;
   }
 
@@ -252,6 +255,84 @@
     run.detailsRead = list.length;
   }
 
+  // ---------- Fast mode (opt-in) ----------
+  // src/page/amex-listen.js sends Amex the same "add" request its "+" button sends, one offer at
+  // a time, 1.2-2.2 s apart. Amex answers each one with "SUCCESS" and the offer's details, so only
+  // confirmed adds are counted. Then the page reloads, and the normal steps click anything left
+  // and save Amex's real list. 3 failures in a row: back to clicking.
+
+  const FAST = 'perkit:amex-fast';
+
+  // Amex sends store names as HTML (e.g. "Barnes &amp; Noble"): its text, as the page shows it.
+  const plain = (html) => norm(new DOMParser().parseFromString(String(html || ''), 'text/html').body.textContent);
+
+  // Same id and fields as readOffer() gives for the same offer on the page.
+  function fastRecord(o) {
+    const merchant = plain(o.title);
+    const deal = plain(o.short);
+    const expiry = parseExpiry(norm(o.expires));
+    const text = plain([o.short, o.long, o.terms].filter(Boolean).join(' ')).slice(0, 3000);
+    return {
+      bankOfferId: makeId(merchant, expiry),
+      merchant,
+      deal,
+      status: 'added',
+      expiry,
+      terms: { ...PerkOffers.parseTerms({ description: text }), text, at: new Date().toISOString() },
+    };
+  }
+
+  async function step_fastAdd(ctx, card, api, run) {
+    if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
+    const token = card.token || tokenFromUrl();
+    const call = (cmd, payload = {}, timeout) => api.pageCall(FAST, cmd, { token, ...payload }, timeout);
+
+    // The page script is ready once Amex's page has talked to its offers service.
+    let ready = false;
+    for (let i = 0; i < 10 && !ready; i++) {
+      ready = (await call('ready', {}, 3000)).ok;
+      if (!ready) await sleep(1000);
+    }
+    const list = ready ? await call('list') : null;
+    if (!list?.ok || !Array.isArray(list.offers)) {
+      run.fastOff = card.label; // Amex's page changed or isn't ready: click instead
+      await api.fastNote(ctx, !token ? 'no card token' : !ready ? 'page not ready' : `list failed ${list?.status || ''}`);
+      return;
+    }
+
+    // Offers already tried on this card (a refresh mid-way starts the step again).
+    if (run.fastTried?.card !== card.label) run.fastTried = { card: card.label, ids: [] };
+    const tried = run.fastTried.ids;
+    const todo = list.offers.filter((o) => typeof o?.id === 'string' && !tried.includes(o.id));
+    const budget = run.budget ?? Infinity;
+    const total = Math.min(todo.length, budget);
+    let added = 0;
+    let failsInRow = 0;
+    for (const o of todo) {
+      if (added >= budget) break;
+      // No time-out warning on Amex: refresh the page every few minutes, then carry on.
+      if (api.dueForRefresh()) return 'reloadAgain';
+      await api.checkpoint(ctx, card);
+      await api.report('running', `${ctx.prefix}Fast mode: adding ${added + 1} of ${total}: ${plain(o.title) || 'offer'}`);
+      tried.push(o.id);
+      const r = await call('enroll', { offerId: o.id });
+      if (r.ok) {
+        failsInRow = 0;
+        added++;
+        await api.recordAdded(card, fastRecord(r.offer?.id === o.id ? r.offer : o), run);
+      } else if (++failsInRow >= 3) {
+        run.fastOff = card.label; // something's off: the normal add step clicks the rest
+        await api.fastNote(ctx, `3 adds failed ${r.status || r.error || ''}`);
+        break;
+      }
+      await api.pause(ctx, card, 1200 + Math.random() * 1000);
+    }
+    if (run.fastOff !== card.label) await api.fastNote(ctx, `ok ${added} of ${todo.length}`);
+    // Amex's page doesn't show these adds until it reloads; then the add step clicks anything
+    // left over and the scan saves Amex's real list.
+    if (added) return 'reloadNext';
+  }
+
   // ---------- register ----------
 
   PerkRunner.register({
@@ -264,8 +345,9 @@
     listCards,
     onCard,
     cardIdentity: (card) => ({ accountId: card.token || tokenFromUrl() }),
-    steps: (run) => ['open', 'identify', 'add', 'scan', ...(run.details ? ['enrolled', 'readEnrolled'] : [])],
+    steps: (run) => ['open', 'identify', 'fastAdd', 'add', 'scan', ...(run.details ? ['enrolled', 'readEnrolled'] : [])],
     step_open,
+    step_fastAdd,
     step_enrolled,
     step_readEnrolled,
     loadAll,
@@ -276,6 +358,8 @@
     addOne,
     extraRecords,
     noOffersNote: (card) => `No offers found on ${card.label}.`,
+    // Amex signs you out after 5 minutes without your mouse/keyboard, with no warning to answer.
+    refreshEveryMs: 4 * 60 * 1000,
     cleanup: closeMenu,
   });
 })();

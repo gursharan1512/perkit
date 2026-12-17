@@ -1,0 +1,18 @@
+<body><script>
+// Amex-style: no warning, so during long adds the page reloads every N ms and the same run carries on.
+const S = { meta: { schemaVersion: 4, banks: [] } }; const L = []; const fire = (ch) => L.forEach((f) => { try { f(ch, 'local'); } catch {} });
+const clone = (x) => JSON.parse(JSON.stringify(x));
+window.__added = new Set(); window.__loads = 0;
+window.makeChrome = (frame) => ({ runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { frame.__msg = f; } }, sendMessage: async () => ({ tabId: 5 }) },
+  storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
+    get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = clone(S[x]))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: clone(o[k]) }; Object.assign(S, clone(o)); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } });
+const f = document.createElement('iframe'); f.src = 'amex-page.html'; document.body.append(f);
+setTimeout(() => f.contentWindow.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Gold …11001', index: -1 }] }, {}, () => {}), 1500);
+setTimeout(() => {
+  const res = { loads: window.__loads, added: window.__added.size, saved: Object.values(S['offers:amex'] || {}).filter((o) => o.status === 'added').length, final: S['status:amex']?.text, runLeft: !!S['run:amex'] };
+  res.ok = res.loads >= 3 && res.added === 10 && res.saved === 10 && /Added 10/.test(res.final || '') && !res.runLeft;
+  document.title = JSON.stringify(res);
+}, 80000);
+</script></body>

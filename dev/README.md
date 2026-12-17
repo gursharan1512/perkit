@@ -19,6 +19,12 @@ node dev/tests/citidata.test.js src/banks/citi-data.js
   is left alone, a double-click starts one run, and Stop from another tab stops it. Open it like signin below.
 - `dev/tests/reminder/index.html?m=on|later|off|grow|stale|live`: the new-offer reminder box (counts, "Add for all", "Not now", turned off).
 - `dev/tests/silent/index.html?m=save|busy`: the silent save on an offers page (saves the card shown, again after a card switch; no clicks/scrolls; never marks offers gone; skips while another run is going).
+- `dev/tests/parallel/index.html?m=two|signout`: two fake banks (chase, amex iframes) run at the same time on one shared storage; every add of both must be saved, and a third bank must wait ("max"). `signout`: Chase is signed out mid-run and keeps its place (Citi waits), then continues after signing in.
+- `dev/tests/cutoff/index.html?m=same|other`: a run cut off by the bank signing you out with a full reload (sessionStorage wiped): the same tab waits, continues after sign-in and finishes; another tab leaves it alone. Uses the tab id from src/background.js.
+- `dev/tests/chasefast/index.html?m=ok|ignored|broken|skip#/dashboard/merchantOffers/offer-hub?accountId=111`: Chase Fast mode on a fake Chase page + servers: click events carry the offer's tokens, page reloads, only offers Chase's fresh list shows as added are counted; `ignored` = Chase adds nothing (PerkIt clicks them), `broken` = errors (PerkIt clicks); `skip` = one offer has no token (PerkIt clicks it and saves why in `fastLast`).
+- `dev/tests/amexfast/page.html?m=ok|broken`: Amex Fast mode on a fake Amex page + offers service, served at the real Amex address by `dev/tests/amexfast/serve.py` (instructions inside; needs `--host-resolver-rules` and `--ignore-certificate-errors`).
+- `dev/tests/citifast/products-offers/merchantoffers/index.html?m=ok|broken`: Citi Fast mode on a fake Citi page + server: enroll requests carry Citi's headers, terms read, page reloads, all saved; `broken` = server errors, falls back to clicking.
+- `dev/tests/session/finders.html`, `run.html`, `amex.html`: staying signed in during runs: the real Chase/Citi adapters find "Stay signed in"/"Continue Session"; it's pressed only during a run; Amex-style periodic reload continues the same run.
 - `dev/tests/signin/index.html`: runs the real runner with a fake bank that signs out after 3 adds;
   checks the run waits and continues after "signing in". Open with
   `--allow-file-access-from-files --virtual-time-budget=60000 --dump-dom`; result is in <title>.

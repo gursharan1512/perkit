@@ -1,0 +1,26 @@
+<body><script>
+// The REAL Chase and Citi adapters' sessionStayButton(), on look-alike warning boxes.
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener() {} }, sendMessage: async () => ({}) },
+  storage: { onChanged: { addListener() {} }, local: { get: async () => ({}), set: async () => {}, remove: async () => {} } } };
+const adapters = [];
+window.PerkRunner = { api: { sleep: (ms) => new Promise((r) => setTimeout(r, ms)), waitFor: async () => false }, register(a) { adapters.push(a); } };
+// Chase's design-system elements: the box and its buttons live in shadow DOM
+customElements.define('mds-button', class extends HTMLElement { connectedCallback() { if (this.shadowRoot) return; const r = this.attachShadow({ mode: 'open' }); const b = document.createElement('button'); b.textContent = this.getAttribute('text'); b.onclick = () => (window.__pressed = this.getAttribute('text')); r.append(b); } });
+customElements.define('mds-dialog-modal', class extends HTMLElement { connectedCallback() { if (this.shadowRoot) return; const r = this.attachShadow({ mode: 'open' }); r.innerHTML = '<div><slot></slot><mds-sticky-footer><mds-button text="Sign out" variant="secondary"></mds-button><mds-button text="Stay signed in" variant="primary"></mds-button></mds-sticky-footer></div>'; } });
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script>
+<script src="../../../src/banks/chase-data.js"></script><script src="../../../src/banks/chase.js"></script>
+<script src="../../../src/banks/citi-data.js"></script><script src="../../../src/banks/citi.js"></script>
+<script>
+const chase = adapters.find((a) => a.bank === 'chase'), citi = adapters.find((a) => a.bank === 'citi');
+const res = {};
+res.chaseNoWarning = chase.sessionStayButton() === null;
+document.body.insertAdjacentHTML('beforeend', '<mds-dialog-modal style="display:block"><span>You\'ve been inactive for a while. For your security, we\'ll automatically sign you out in approximately 1 minute.</span></mds-dialog-modal>');
+const b = chase.sessionStayButton(); b && b.click(); res.chasePressed = window.__pressed;
+window.__pressed = null;
+res.citiNoWarning = citi.sessionStayButton() === null;
+document.body.insertAdjacentHTML('beforeend', '<div role="dialog" style="display:block">Session Time-Out Due to inactivity, your session will expire in: 00 minute(s) 30 second(s) <button onclick="window.__pressed=\'end\'">End</button><button onclick="window.__pressed=\'continue\'">Continue Session</button></div>');
+const c = citi.sessionStayButton(); c && c.click(); res.citiPressed = window.__pressed;
+res.ok = res.chaseNoWarning && res.chasePressed === 'Stay signed in' && res.citiNoWarning && res.citiPressed === 'continue';
+document.title = JSON.stringify(res);
+</script></body>

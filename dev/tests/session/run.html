@@ -1,0 +1,29 @@
+<body><script>
+// Runner side: the bank's "Stay signed in" is pressed only while a run is going, and the run finishes.
+const S = { meta: { schemaVersion: 4, banks: [] } }; const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } }, sendMessage: async () => ({ tabId: 3 }) },
+  storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
+    get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
+</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+const added = new Set(); let presses = 0; let warning = null;
+const showWarning = () => { warning = document.createElement('button'); warning.textContent = 'Stay signed in'; warning.onclick = () => { presses++; warning.remove(); warning = null; }; document.body.append(warning); };
+showWarning(); // shown BEFORE any run: must NOT be pressed
+const offers = [1,2,3,4,5,6].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
+PerkRunner.register({
+  bank: 'chase', name: 'Chase', signedOut: () => false, isOffersPage: () => true, ready: async () => {},
+  currentCard: () => 'Card …1234', listCards: async () => [], onCard: () => true, cardIdentity: () => ({ accountId: 'a' }), steps: () => ['identify', 'add', 'scan'],
+  pace: { between: [300, 400], beforeClick: [50, 80] }, loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
+  canAdd: (e) => !added.has(e.id),
+  addOne: async (e) => { added.add(e.id); if (added.size === 3 && !warning) showWarning(); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
+  sessionStayButton: () => warning,
+});
+const res = {};
+setTimeout(() => { res.pressedBeforeRun = presses; warning?.remove(); warning = null; window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Card …1234', index: -1 }] }, {}, () => {}); }, 3000);
+setTimeout(() => { res.pressedDuringRun = presses; res.added = added.size; res.final = S['status:chase']?.text;
+  res.ok = res.pressedBeforeRun === 0 && res.pressedDuringRun === 1 && res.added === 6 && /Added 6/.test(res.final || ''); document.title = JSON.stringify(res); }, 25000);
+</script></body>

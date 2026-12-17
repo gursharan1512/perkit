@@ -1,0 +1,15 @@
+<body><script>window.chrome = parent.makeChrome(window); parent.__loads++;</script>
+<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script>
+const added = parent.__added;
+const offers = [...Array(10)].map((_, i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
+PerkRunner.register({
+  bank: 'amex', name: 'Amex', signedOut: () => false, isOffersPage: () => true, ready: async () => {},
+  currentCard: () => 'Gold …11001', listCards: async () => [], onCard: () => true, cardIdentity: () => ({ accountId: 'g' }), steps: () => ['identify', 'add', 'scan'],
+  pace: { between: [500, 600], beforeClick: [50, 80] }, loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
+  readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
+  canAdd: (e) => !added.has(e.id),
+  addOne: async (e) => { added.add(e.id); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
+  refreshEveryMs: 3500, // (Amex uses 4 minutes; short here so the test sees several reloads)
+});
+</script></body>

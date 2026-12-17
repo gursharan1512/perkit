@@ -14,12 +14,16 @@
 //   cardIdentity(card)              {product, last4, accountId} for a permanent card id
 //   steps(run)                      names of steps per card, e.g. ['select','add','scan']
 //   step_<name>(ctx, card, api)     custom steps; return 'navigating' if the page will reload
+//                                  'reloadNext' / 'reloadAgain': PerkIt reloads the page, then runs the
+//                                  next step / this same step again
 //   loadAll(ctx, card, api)         make every offer visible; returns {complete}
 //   offerElements()                 one element per offer
 //   offerId(el), readOffer(el)      facts from one offer (no card/bank fields)
 //   canAdd(el)                      not added yet, and has an add button
 //   addOne(el, api)                 click add; resolve to the added offer's facts, or null
 //   extraRecords?()                 offers shown elsewhere on the page (e.g. Amex "Added to Card")
+//   sessionStayButton?()            the bank's own "Stay signed in" button, when its time-out warning shows
+//   refreshEveryMs?                 a bank with no warning (Amex): reload the page this often during adds
 //   newOfferCount?()                offers not added yet on the card shown, from the bank's own data
 //                                   (else PerkIt counts the offers on screen that can be added)
 
@@ -31,24 +35,30 @@ const PerkRunner = (() => {
   let currentToken = null; // the run this tab is driving
   let currentRun = null;
 
-  // Which browser tab this page is in. Survives reloads and sign-in redirects in the same tab
-  // (sessionStorage is per tab), so only the tab that started a run ever continues it.
-  const TAB_ID = (() => {
+  // Which browser tab this page is in, so only the tab that started a run ever continues it.
+  // Chrome's tab id (from src/background.js) survives reloads, sign-out pages and sign-in; the
+  // page's sessionStorage doesn't (banks clear it when they sign you out). sessionStorage is only
+  // a fallback if the background can't answer.
+  let TAB_ID = null;
+  const tabIdReady = (async () => {
+    try {
+      const r = await chrome.runtime.sendMessage({ cmd: 'whoami' });
+      if (r?.tabId != null) return (TAB_ID = `tab-${r.tabId}`);
+    } catch {}
     try {
       let id = sessionStorage.getItem('perkit-tab');
       if (!id) sessionStorage.setItem('perkit-tab', (id = Math.random().toString(36).slice(2)));
-      return id;
-    } catch {
-      return null;
-    }
+      TAB_ID = id;
+    } catch {}
+    return TAB_ID;
   })();
 
   // Stop pressed in another tab (or the popup) removes this run's lock or replaces the run:
   // notice it here and stop at the next checkpoint.
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !running || !currentToken) return;
-    const lock = changes.runLock;
-    const run = changes.activeRun;
+    const lock = changes[PerkStore.key.lock(adapter.bank)];
+    const run = changes[PerkStore.key.run(adapter.bank)];
     if ((lock && lock.newValue?.token !== currentToken) || (run && run.newValue && run.newValue.token !== currentToken)) {
       stopRequested = true;
     }
@@ -59,7 +69,7 @@ const PerkRunner = (() => {
   class SignedOut extends PageProblem {}
 
   // After a sign-out, a run waits this long for you to sign in again, then gives up.
-  const SIGN_IN_WAIT_MS = 30 * 60 * 1000;
+  const SIGN_IN_WAIT_MS = PerkStore.SIGN_IN_WAIT_MS;
 
   const FAILS_BEFORE_SKIPPING_CARD = 3;
 
@@ -112,8 +122,22 @@ const PerkRunner = (() => {
     return null;
   }
 
+  // Banks sign you out after some minutes without YOUR mouse/keyboard; PerkIt's work doesn't count.
+  // During a run you started, answer the bank's own "Your session is about to end" warning the way
+  // you would: press its "Stay signed in" / "Continue Session". Never when no run is going.
+  let lastStay = 0;
+  async function keepSignedIn() {
+    if (!running || !adapter.sessionStayButton || Date.now() - lastStay < 5000) return;
+    const button = adapter.sessionStayButton();
+    if (!button) return;
+    lastStay = Date.now();
+    button.click();
+    await sleep(1500);
+  }
+
   async function checkpoint(ctx, card) {
     if (stopRequested) throw new Stop();
+    await keepSignedIn();
     if (adapter.signedOut()) throw new SignedOut('signed out');
     const problem = pageProblem();
     if (problem) throw new PageProblem(problem);
@@ -234,7 +258,42 @@ const PerkRunner = (() => {
     stopRequested = true;
   }
 
-  const api = { sleep, waitFor, pause, humanPause, checkpoint, report, visible };
+  // Fast mode: ask the bank's page script (src/page/<bank>-listen.js) to do one thing.
+  // Messages go as text events on this page only; resolves { ok, ... } or { ok: false } on time-out.
+  let pageSeq = 0;
+  function pageCall(event, cmd, payload = {}, timeout = 25000) {
+    return new Promise((resolve) => {
+      const id = `p${++pageSeq}`;
+      const done = (r) => {
+        document.removeEventListener(`${event}-result`, on);
+        clearTimeout(timer);
+        resolve(r);
+      };
+      const on = (e) => {
+        try {
+          const r = typeof e.detail === 'string' && e.detail.length < 5_000_000 ? JSON.parse(e.detail) : null;
+          if (r?.id === id) done(r);
+        } catch {}
+      };
+      const timer = setTimeout(() => done({ ok: false, error: 'timeout' }), timeout);
+      document.addEventListener(`${event}-result`, on);
+      document.dispatchEvent(new CustomEvent(event, { detail: JSON.stringify({ id, cmd, ...payload }) }));
+    });
+  }
+
+  // Has this page been open long enough that the bank wants a refresh (adapter.refreshEveryMs)?
+  const dueForRefresh = () => !!adapter.refreshEveryMs && Date.now() - performance.timeOrigin > adapter.refreshEveryMs;
+
+  // Fast mode's last result on this bank, kept so it can be checked afterwards (just a word and
+  // a time: no card or offer details). If it fell back to clicking, the progress box says so.
+  async function fastNote(ctx, why) {
+    const { fastLast = {} } = await chrome.storage.local.get('fastLast');
+    fastLast[adapter.bank] = { why: String(why).slice(0, 160), at: Date.now() };
+    await chrome.storage.local.set({ fastLast });
+    if (!/^ok/.test(why)) await report('running', `${ctx.prefix}Fast mode didn't work here, so adding by clicking…`);
+  }
+
+  const api = { sleep, waitFor, pause, humanPause, checkpoint, report, visible, pageCall, dueForRefresh, fastNote };
 
   // ---------- built-in steps ----------
 
@@ -249,6 +308,7 @@ const PerkRunner = (() => {
 
   async function stepAdd(ctx, card, run) {
     if (run.mode !== 'add') return;
+    if (run.fastDone === card.label) return; // Fast mode already added this card's offers
     await report('running', `${ctx.prefix}Loading offers…`);
     await adapter.loadAll(ctx, card, api);
 
@@ -259,6 +319,9 @@ const PerkRunner = (() => {
     let failsInRow = 0;
 
     while (added < todo && tried.size < budget) {
+      // No time-out warning to answer (Amex): reload the page every few minutes during long adds.
+      // A page load is ordinary bank activity; the run carries on with this same step after it.
+      if (dueForRefresh()) return 'reload';
       await checkpoint(ctx, card);
       const el = adapter.offerElements().find((e) => adapter.canAdd(e) && !tried.has(adapter.offerId(e)));
       if (!el) break;
@@ -274,11 +337,7 @@ const PerkRunner = (() => {
       if (rec) {
         added++;
         failsInRow = 0;
-        // Counted right away, so a sign-out in the middle of this step doesn't lose them.
-        run.addedHere = (run.addedHere || 0) + 1;
-        run.totalAdded++;
-        if (run.budget != null) run.budget--;
-        await PerkStore.saveAdded(withCard(rec, card));
+        await recordAdded(card, rec, run);
       } else {
         await checkpoint(ctx, card); // a sign-out or pop-up explains a failure better
         if (++failsInRow >= FAILS_BEFORE_SKIPPING_CARD) {
@@ -305,6 +364,17 @@ const PerkRunner = (() => {
     await PerkStore.applyScan({ bank: adapter.bank, cardId: card.id, records, complete: !!load.complete });
   }
 
+  // One offer added (by a click, or by a bank's Fast mode). Counted and saved right away, so a
+  // sign-out in the middle of a step doesn't lose it.
+  async function recordAdded(card, rec, run) {
+    run.addedHere = (run.addedHere || 0) + 1;
+    run.totalAdded++;
+    if (run.budget != null) run.budget--;
+    await PerkStore.saveAdded(withCard(rec, card));
+    await PerkStore.setRun(run); // the counts survive Fast mode's page reload
+  }
+  api.recordAdded = recordAdded;
+
   // Records the adapter read itself (e.g. a details page); merged without marking anything missing.
   async function saveRecords(card, list) {
     if (!list.length) return;
@@ -319,8 +389,14 @@ const PerkRunner = (() => {
   // status, so a popup watching a real run elsewhere doesn't think that run ended.
   async function start(opts) {
     const token = Math.random().toString(36).slice(2);
-    if (!(await PerkStore.takeLock(token))) {
-      return { ok: false, error: 'PerkIt is already running in another tab. Wait for it to finish, or press Stop there.' };
+    await tabIdReady;
+    const lock = await PerkStore.takeLock(adapter.bank, token);
+    if (lock !== true) {
+      const error =
+        lock === 'max'
+          ? `PerkIt is already running on ${PerkStore.MAX_PARALLEL} banks. Start ${adapter.name} when one of them finishes.`
+          : `PerkIt is already running ${adapter.name} in another tab. Wait for it to finish, or press Stop there.`;
+      return { ok: false, error };
     }
     const valid = (opts.cards || []).filter((c) => c && typeof c.label === 'string' && c.label && Number.isInteger(c.index));
     const run = {
@@ -328,6 +404,7 @@ const PerkRunner = (() => {
       bank: adapter.bank,
       mode: opts.mode,
       details: !!opts.details,
+      fast: !!opts.fast && !!adapter.step_fastAdd, // opt-in, only banks that have it
       limit: opts.limit || null,
       budget: opts.limit || null, // null = no limit
       cards: valid.length ? valid : [{ label: adapter.currentCard() || `${adapter.name} card`, index: -1 }],
@@ -346,23 +423,50 @@ const PerkRunner = (() => {
   // Called on every page load: continue a run the bank's site interrupted with a reload,
   // or one that's waiting for you to sign in again.
   async function resume() {
-    const run = await PerkStore.getRun();
-    if (!run || run.bank !== adapter.bank) return;
-    const { runLock } = await chrome.storage.local.get('runLock');
-    const stale = !runLock || runLock.token !== run.token || Date.now() - runLock.beat > PerkStore.LOCK_FRESH_MS;
-    // Another tab's run: leave it alone (only tidy up if that tab is clearly gone).
+    await tabIdReady;
+    const run = await PerkStore.getRun(adapter.bank);
+    if (!run) return;
+    const stale = !(await PerkStore.runIsLive(adapter.bank));
+    // Another tab's run: leave it alone. Only tidy up once it has been quiet for 30 minutes
+    // (its tab may be on the bank's sign-in page, which PerkIt doesn't run on).
     if (!TAB_ID || run.tabId !== TAB_ID) {
-      const gaveUp = run.signedOutAt && Date.now() - run.signedOutAt > SIGN_IN_WAIT_MS;
-      if ((stale && !run.signedOutAt) || gaveUp) await PerkStore.clearRun(run.token);
+      if (stale && quietFor(run) > SIGN_IN_WAIT_MS) await dropRun(run);
       return;
     }
     if (run.signedOutAt) return continueAfterSignIn(run.token);
     if (stale) {
-      await PerkStore.clearRun(run.token); // stale: something went wrong
-      return;
-    }
-    await adapter.ready?.(api);
+      // This tab's run was cut off: the page reloaded (often the bank signing you out), or it was
+      // on its way to another page. Recent: carry on, or wait for you to sign in. Old: drop it.
+      if (quietFor(run) > SIGN_IN_WAIT_MS) return dropRun(run);
+      await adapter.ready?.(api);
+      if (adapter.signedOut()) return waitForSignIn(run);
+      if ((await PerkStore.takeLock(adapter.bank, run.token)) !== true) return waitForSignIn(run);
+    } else await adapter.ready?.(api);
     await drive(run);
+  }
+
+  // How long a saved run has been quiet (no step saved, no heartbeat).
+  const quietFor = (run) => Date.now() - (run.savedAt || run.startedAt || 0);
+
+  async function dropRun(run) {
+    await PerkStore.clearRun(adapter.bank, run.token);
+    const status = await PerkStore.getStatus(adapter.bank);
+    if (status?.state === 'running' || status?.state === 'waiting') {
+      await PerkStore.setStatus('stopped', 'Your last run stopped before it finished. Press Add offers to continue; offers already added are skipped.', adapter.bank);
+    }
+  }
+
+  // Keep the run and wait for you to sign in (continueAfterSignIn also waits for a free place).
+  async function waitForSignIn(run) {
+    run.signedOutAt = Date.now();
+    run.step = 0;
+    await PerkStore.setRun(run);
+    await PerkStore.setStatus(
+      'waiting',
+      `${adapter.name} signed you out. Sign in again and PerkIt will continue where it stopped (added ${run.totalAdded} so far).`,
+      adapter.bank
+    );
+    return continueAfterSignIn(run.token);
   }
 
   // Watch for you to sign back in (the page may or may not reload), then carry on with the
@@ -373,17 +477,36 @@ const PerkRunner = (() => {
     watchingSignIn = true;
     try {
       for (;;) {
-        const run = await PerkStore.getRun();
+        const run = await PerkStore.getRun(adapter.bank);
         if (!run || run.token !== token || !run.signedOutAt) return; // stopped, or replaced by a new run
         if (Date.now() - run.signedOutAt > SIGN_IN_WAIT_MS) {
-          await PerkStore.clearRun(token);
+          await PerkStore.clearRun(adapter.bank, token);
           await report('stopped', [`Stopped: you weren't signed back in to ${adapter.name} within 30 minutes. Added ${run.totalAdded}.`, ...run.lines].join('\n'));
           return;
         }
         if (!adapter.signedOut()) {
           await sleep(2000); // let the page settle after signing in
           if (adapter.signedOut()) continue;
-          if (!(await PerkStore.takeLock(token))) return; // another run is going
+          const lock = await PerkStore.takeLock(adapter.bank, token);
+          if (lock !== true) {
+            // Signed in, but no free place right now (another tab took this bank, or two other
+            // banks are running): keep waiting and say why, instead of quietly giving up.
+            if (lock === 'busy') return; // this bank is running in another tab: that run carries on
+            // Signed in and waiting only for a free place: keep the 30-minute sign-in clock from
+            // running out (refreshed once a minute), so the run doesn't give up while waiting.
+            if (Date.now() - run.signedOutAt > 60 * 1000) {
+              run.signedOutAt = Date.now();
+              await PerkStore.setRun(run);
+            }
+            if (!run.toldFull) {
+              run.toldFull = true;
+              await PerkStore.setRun(run);
+              await report('waiting', `Signed in. PerkIt is already running on ${PerkStore.MAX_PARALLEL} banks; ${adapter.name} continues when one of them finishes.`);
+            }
+            await sleep(5000);
+            continue;
+          }
+          delete run.toldFull;
           delete run.signedOutAt;
           run.step = 0;
           await PerkStore.setRun(run);
@@ -407,9 +530,9 @@ const PerkRunner = (() => {
     starting = false;
     stopRequested = false;
     currentToken = run.token;
-    const heartbeat = setInterval(() => PerkStore.beatLock(run.token), 20000);
+    const heartbeat = setInterval(() => PerkStore.beatLock(adapter.bank, run.token), 20000);
     let waitingForSignIn = false;
-    await PerkStore.beatLock(run.token);
+    await PerkStore.beatLock(adapter.bank, run.token);
     let navigating = false;
 
     try {
@@ -425,11 +548,27 @@ const PerkRunner = (() => {
           const name = steps[run.step];
           await PerkStore.setRun(run); // so a reload continues from here
 
-          if (name === 'add') await stepAdd(ctx, card, run);
+          if (name === 'add') {
+            if ((await stepAdd(ctx, card, run)) === 'reload') {
+              await PerkStore.setRun(run); // same step: it continues after the reload
+              navigating = true;
+              await report('running', `${ctx.prefix}Refreshing the page so ${adapter.name} keeps you signed in…`);
+              location.reload();
+              return;
+            }
+          }
           else if (name === 'scan') await stepScan(ctx, card, run);
           else if (name === 'identify') await identify(ctx, card);
           else {
             const r = await adapter[`step_${name}`](ctx, card, api, run);
+            if (r === 'reloadAgain' || r === 'reloadNext') {
+              // Fast mode: reload the page (saved first), then run this same step again or the next one.
+              if (r === 'reloadNext') run.step++;
+              await PerkStore.setRun(run);
+              navigating = true;
+              location.reload();
+              return;
+            }
             if (r === 'navigating') {
               run.step++;
               await PerkStore.setRun(run);
@@ -447,7 +586,7 @@ const PerkRunner = (() => {
         const name = PerkStore.parseCardLabel(card.label).product || card.label;
         if (run.cardNote) run.hadNote = true; // a problem worth showing even with one card
         run.lines.push(run.cardNote || (run.mode === 'add' ? `${name}: added ${run.addedHere || 0}` : `${name}: list updated`));
-        run.cardNote = run.addedHere = run.detailsRead = undefined;
+        run.cardNote = run.addedHere = run.detailsRead = run.fastDone = run.fastOff = undefined;
         run.skipRest = false;
 
         if (run.budget != null && run.budget <= 0) {
@@ -483,8 +622,8 @@ const PerkRunner = (() => {
       clearInterval(heartbeat);
       if (!navigating) {
         await adapter.cleanup?.().catch(() => {});
-        if (!waitingForSignIn) await PerkStore.clearRun(run.token).catch(() => {});
-        await PerkStore.releaseLock(run.token).catch(() => {});
+        if (!waitingForSignIn) await PerkStore.clearRun(adapter.bank, run.token).catch(() => {});
+        await PerkStore.releaseLock(adapter.bank, run.token).catch(() => {});
       }
       running = false;
       currentToken = null;
@@ -543,21 +682,15 @@ const PerkRunner = (() => {
 
   // The saved run, if it's really still going (or waiting for sign-in). A run whose tab was closed
   // mid-way leaves its state behind: clear it, so it doesn't block reminders (or the popup) forever.
+  // This bank's run (other banks can run at the same time; they don't matter here).
   async function liveRun() {
-    const run = await PerkStore.getRun();
+    const run = await PerkStore.getRun(adapter.bank);
     if (!run) return null;
     if (run.signedOutAt) {
       if (Date.now() - run.signedOutAt <= SIGN_IN_WAIT_MS) return run;
-    } else {
-      const { runLock } = await chrome.storage.local.get('runLock');
-      if (runLock && runLock.token === run.token && Date.now() - runLock.beat <= PerkStore.LOCK_FRESH_MS) return run;
-    }
-    await PerkStore.clearRun(run.token);
-    // Its last "Adding 34 of 80…" message would otherwise look like a run that's still going.
-    const status = await PerkStore.getStatus();
-    if (status?.state === 'running' && status.bank === run.bank) {
-      await PerkStore.setStatus('stopped', 'Your last run stopped before it finished. Press Add offers to continue; offers already added are skipped.', run.bank);
-    }
+    } else if (await PerkStore.runIsLive(adapter.bank)) return run;
+    else if (quietFor(run) <= SIGN_IN_WAIT_MS) return run; // cut off recently: its tab may continue it
+    await dropRun(run); // its last "Adding 34 of 80…" message is replaced too
     return null;
   }
 
@@ -573,11 +706,12 @@ const PerkRunner = (() => {
   async function maybeRemind() {
     if (running || starting || reminder.el) return false;
     if (adapter.signedOut() || !adapter.isOffersPage() || pageProblem()) return false;
-    const { prefs = {}, reminderDismissed = {}, status } = await chrome.storage.local.get(['prefs', 'reminderDismissed', 'status']);
+    const { prefs = {}, reminderDismissed = {} } = await chrome.storage.local.get(['prefs', 'reminderDismissed']);
+    const status = await PerkStore.getStatus(adapter.bank);
     if (prefs.reminders === false || (await liveRun())) return false;
     // Just FINISHED here: banks (Amex) often show a few new offers right after adding; don't nag.
     // A run you stopped (or that hit a problem) doesn't count: you may want to continue it.
-    if (status?.bank === adapter.bank && status.state === 'done' && status.at && Date.now() - status.at < 15 * 60 * 1000) return false;
+    if (status?.state === 'done' && status.at && Date.now() - status.at < 15 * 60 * 1000) return false;
 
     const label = adapter.currentCard();
     const settled = label && label === lastLabel; // same card name on two checks in a row
@@ -632,7 +766,10 @@ const PerkRunner = (() => {
     const go = async (cards) => {
       reminder.hide();
       starting = true;
-      const r = await start({ mode: 'add', cards, details: true }).catch((e) => ({ ok: false, error: e.message }));
+      // Same Fast mode setting as the popup's "Add offers" (set per bank in the popup).
+      const { prefs = {} } = await chrome.storage.local.get('prefs');
+      const fast = !!prefs.fast?.[adapter.bank];
+      const r = await start({ mode: 'add', cards, details: true, fast }).catch((e) => ({ ok: false, error: e.message }));
       if (!r.ok) {
         starting = false;
         banner.update(r.error || 'Could not start.', true);
@@ -732,7 +869,7 @@ const PerkRunner = (() => {
         seen = label;
         if (!settled || label === saved) continue;
         if (!adapter.offerElements().length && !(adapter.extraRecords?.() || []).length) continue;
-        if (await liveRun()) continue; // another tab's run is saving; don't write at the same time
+        if (await liveRun()) continue; // this bank's run (in another tab) is saving it already
         await sleep(1500); // let late details (bank data) arrive
         if (running || starting || adapter.currentCard() !== label) continue;
         await silentSave(label);
@@ -761,7 +898,9 @@ const PerkRunner = (() => {
         requestStop();
         // Also stop a run that's between pages (no page is running it right now).
         if (!running) {
-          PerkStore.getRun().then((r) => r && Promise.all([PerkStore.clearRun(r.token), PerkStore.releaseLock(r.token)]));
+          PerkStore.getRun(adapter.bank).then(
+            (r) => r && Promise.all([PerkStore.clearRun(adapter.bank, r.token), PerkStore.releaseLock(adapter.bank, r.token)])
+          );
           report('stopped', 'Stopped.').catch(() => {});
         }
         reply({ ok: true });

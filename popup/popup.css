@@ -164,6 +164,12 @@ input:focus-visible + .check { outline: 2px solid var(--accent); outline-offset:
 .handle:hover { background: var(--line); color: var(--fg); }
 .handle svg { width: 14px; height: 14px; fill: currentColor; }
 
+/* Fast mode switch (banks that have it) */
+.fast-row { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
+.fast-row input { margin: 2px 0 0; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.fast-row .grow { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.fast-sub { font-size: 11px; color: var(--muted); }
+
 /* buttons */
 .primary {
   width: 100%; padding: 11px; border: 0; border-radius: 10px;

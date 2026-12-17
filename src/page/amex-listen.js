@@ -1,0 +1,130 @@
+// PerkIt: Amex Fast mode (opt-in). Runs inside the Amex page (before Amex's own code).
+//
+// It only watches which headers Amex's page sends to its own offers service, so the requests
+// below look the same. It never changes, delays or adds any of the page's own requests.
+//
+// On request from PerkIt's content script (src/banks/amex.js), one at a time:
+//   - list:   reads the card's offer list (the same request the Offers page makes)
+//   - enroll: adds one offer (the same request Amex's "+" button sends)
+// Both go only to Amex, with your existing sign-in. Only offer fields are passed back to
+// PerkIt; nothing is logged or stored by this script.
+
+(() => {
+  if (window.__perkitAmexListen) return;
+  Object.defineProperty(window, '__perkitAmexListen', { value: true });
+
+  const HOST = 'https://functions.americanexpress.com/';
+  const LIST = HOST + 'ReadOffersHubPresentation.web.v1';
+  const ENROLL = HOST + 'CreateOffersHubEnrollment.web.v1';
+  const FAST = 'perkit:amex-fast';
+
+  let seen = false; // the page has talked to its offers service (so we're signed in and it's live)
+  let ceSource = 'WEB';
+  let locale = 'en-US';
+  let lastProxy = null; // the card the page itself last asked about
+
+  const realFetch = window.fetch;
+  if (typeof realFetch === 'function') {
+    window.fetch = function (input, init) {
+      try {
+        const url = String(typeof input === 'string' || input instanceof URL ? input : input?.url || '');
+        if (url.startsWith(HOST)) note(init);
+      } catch {}
+      return realFetch.apply(this, arguments);
+    };
+  }
+
+  function note(init) {
+    seen = true;
+    let h = init?.headers;
+    if (h instanceof Headers) h = Object.fromEntries(h.entries());
+    const src = h && Object.entries(h).find(([k]) => /^ce-source$/i.test(k))?.[1];
+    if (typeof src === 'string' && /^[A-Z_]{2,20}$/.test(src)) ceSource = src;
+    try {
+      const b = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+      if (typeof b?.locale === 'string' && /^[a-z]{2}-[A-Z]{2}$/.test(b.locale)) locale = b.locale;
+      if (typeof b?.accountNumberProxy === 'string' && /^[A-Z0-9]{8,40}$/i.test(b.accountNumberProxy)) lastProxy = b.accountNumberProxy;
+    } catch {}
+  }
+
+  async function post(url, body) {
+    const r = await realFetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'one-data-correlation-id': crypto.randomUUID(),
+        'ce-source': ceSource,
+      },
+      body: JSON.stringify(body),
+    });
+    let json = null;
+    try {
+      json = await r.json();
+    } catch {}
+    return { status: r.status, json };
+  }
+
+  const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const allPages = (list) => (list && typeof list === 'object' ? Object.values(list).filter(Array.isArray).flat() : []);
+
+  // Only these offer fields go back to PerkIt.
+  const slim = (o) => ({
+    id: s(o?.offerId, 80),
+    type: s(o?.offerType, 20),
+    status: s(o?.enrollmentDetails?.status, 20),
+    title: s(o?.title, 200),
+    short: s(o?.shortDescription, 400),
+    long: s(o?.longDescription, 2000),
+    terms: s(o?.terms?.details, 3000),
+    expires: s(o?.expiration?.text, 60),
+  });
+
+  const reply = (id, result) => document.dispatchEvent(new CustomEvent(`${FAST}-result`, { detail: JSON.stringify({ id, ...result }) }));
+
+  document.addEventListener(FAST, async (e) => {
+    let msg;
+    try {
+      msg = JSON.parse(e.detail);
+    } catch {
+      return;
+    }
+    const { id, cmd, offerId } = msg || {};
+    const proxy = typeof msg?.token === 'string' && /^[A-Z0-9]{8,40}$/i.test(msg.token) ? msg.token : lastProxy;
+    if (cmd === 'ready') return reply(id, { ok: seen && !!proxy });
+    if (!seen || !proxy) return reply(id, { ok: false, error: 'not ready' });
+    try {
+      if (cmd === 'list') {
+        const r = await post(LIST, { accountNumberProxy: proxy, locale, offerPage: 'page1', requestType: 'OFFERSHUB_LANDING' });
+        const j = r.json;
+        if (r.status !== 200 || j?.status?.purpose !== 'SUCCESS') return reply(id, { ok: false, status: r.status });
+        // MERCHANT offers can be added; CARD ones are card benefits (no "+").
+        const offers = allPages(j.recommendedOffers?.offersList)
+          .map(slim)
+          .filter((o) => o.id && o.type === 'MERCHANT' && o.status !== 'ENROLLED')
+          .slice(0, 1000);
+        return reply(id, { ok: true, offers });
+      }
+      if (cmd === 'enroll') {
+        if (typeof offerId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(offerId)) return reply(id, { ok: false, error: 'bad id' });
+        const r = await post(ENROLL, {
+          accountNumberProxy: proxy,
+          locale,
+          offerId,
+          requestType: 'OFFERSHUB_ENROLLMENT',
+          offerUnencrypted: false,
+          synchronizeOnly: false,
+          enrollmentTrigger: 'OFFERSHUB_TILE',
+        });
+        const j = r.json;
+        const ok = r.status === 200 && j?.status?.purpose === 'SUCCESS';
+        // Amex replies with the card's whole "added" list; send back just this offer.
+        const offer = ok ? allPages(j.addedToCard?.offersList).find((o) => o?.offerId === offerId) : null;
+        return reply(id, { ok, status: r.status, offer: offer ? slim(offer) : null });
+      }
+    } catch {
+      return reply(id, { ok: false, error: 'failed' });
+    }
+  });
+})();

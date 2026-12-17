@@ -10,12 +10,14 @@ window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: {
     set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
     remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
 const mode = new URLSearchParams(location.search).get('m') || 'save';
-S.meta = { schemaVersion: 3 };
+S.meta = { schemaVersion: 4, banks: ['fake'] };
 S.prefs = { reminders: false }; // only the silent save in this test
 // an offer saved earlier that isn't on the page now: must NOT be marked missing by a silent save
-S.offers = { 'fake|fake-1111|old': { key: 'fake|fake-1111|old', bank: 'fake', cardId: 'fake-1111', bankOfferId: 'old', merchant: 'Old', status: 'added', lastSeenAt: '2026-12-01' } };
-S.cards = { 'fake-1111': { id: 'fake-1111', bank: 'fake', label: 'Gold …1111', product: 'Gold', last4: '1111', aliases: ['Gold …1111'] } };
-if (mode === 'busy') { S.activeRun = { token: 'r', bank: 'amex', tabId: 'gone', cards: [], i: 0, step: 0, totalAdded: 0, lines: [] }; S.runLock = { token: 'r', beat: Date.now() }; }
+S['offers:fake'] = { 'fake|fake-1111|old': { key: 'fake|fake-1111|old', bank: 'fake', cardId: 'fake-1111', bankOfferId: 'old', merchant: 'Old', status: 'added', lastSeenAt: '2026-12-01' } };
+S['cards:fake'] = { 'fake-1111': { id: 'fake-1111', bank: 'fake', label: 'Gold …1111', product: 'Gold', last4: '1111', aliases: ['Gold …1111'] } };
+// busy = this bank's run is going in another tab (it saves itself); other = another bank is running (no effect)
+if (mode === 'busy') { S['run:fake'] = { token: 'r', bank: 'fake', tabId: 'gone', cards: [], i: 0, step: 0, totalAdded: 0, lines: [] }; S['lock:fake'] = { token: 'r', beat: Date.now() }; }
+if (mode === 'other') { S['run:amex'] = { token: 'r', bank: 'amex', tabId: 'gone', cards: [], i: 0, step: 0, totalAdded: 0, lines: [] }; S['lock:amex'] = { token: 'r', beat: Date.now() }; }
 let scrolls = 0; const realScroll = window.scrollTo; window.scrollTo = (...a) => { scrolls++; return realScroll.apply(window, a); };
 </script>
 <script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
@@ -34,15 +36,15 @@ PerkRunner.register({
 });
 const res = { mode };
 setTimeout(() => {
-  const mine = (id) => Object.values(S.offers || {}).filter((o) => o.cardId === id && o.key !== 'fake|fake-1111|old');
-  res.cardIds = Object.keys(S.cards); res.offerCards = [...new Set(Object.values(S.offers).map((o) => o.cardId))];
+  const mine = (id) => Object.values(S['offers:fake'] || {}).filter((o) => o.cardId === id && o.key !== 'fake|fake-1111|old');
+  res.cardIds = Object.keys(S['cards:fake']); res.offerCards = [...new Set(Object.values(S['offers:fake']).map((o) => o.cardId))];
   res.goldSaved = mine('fake-1111').length;
   res.goldStatuses = mine('fake-1111').map((o) => o.status).sort().join(',');
-  res.oldKept = S.offers['fake|fake-1111|old']?.status === 'added' && !S.offers['fake|fake-1111|old'].missCount;
+  res.oldKept = S['offers:fake']['fake|fake-1111|old']?.status === 'added' && !S['offers:fake']['fake|fake-1111|old'].missCount;
   card = 'Silver …2222'; // you switch cards on the page
   setTimeout(() => {
-    const silver = Object.values(S.cards || {}).find((c) => c.label === 'Silver …2222');
-    res.silverSaved = silver ? Object.values(S.offers).filter((o) => o.cardId === silver.id).length : 0;
+    const silver = Object.values(S['cards:fake'] || {}).find((c) => c.label === 'Silver …2222');
+    res.silverSaved = silver ? Object.values(S['offers:fake']).filter((o) => o.cardId === silver.id).length : 0;
     res.saves = window.__saves; res.clicks = clicks; res.scrolls = scrolls; res.shownAnything = !!document.querySelector('[data-perkit]');
     document.title = JSON.stringify(res);
   }, 6000);

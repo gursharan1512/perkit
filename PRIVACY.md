@@ -1,8 +1,8 @@
 # PerkIt privacy policy
 
-*Last updated: November 30, 2026*
+*Last updated: December 14, 2026*
 
-**Short version: your data stays on your computer. PerkIt has no server and sends nothing anywhere.**
+**Short version: your data stays on your computer. PerkIt has no server and sends nothing to anyone but your bank.**
 
 ## What PerkIt reads
 
@@ -20,7 +20,9 @@ In your browser's local extension storage (`chrome.storage.local`), on your comp
 
 ## What PerkIt sends
 
-Nothing. PerkIt makes no network requests of its own. It has no server, no account, no analytics, no ads, and no tracking. Your data is never sold, shared, or uploaded.
+Nothing to anyone but your bank. PerkIt has no server, no account, no analytics, no ads, and no tracking. Your data is never sold, shared, or uploaded.
+
+Normally PerkIt only clicks the bank's own buttons on the bank's page. If you turn on **Fast mode** (optional, for banks that offer it), PerkIt sends your bank the same "add this offer" (and, on Citi, "show offer details") requests the bank's own page sends when you press its "+" button, from that page, one at a time. On Chase that request is the "click" event Chase's page sends to Chase's own recommendation service (reco.chase.com). These go only to your bank, using your existing sign-in; the bank's security headers and offer tokens it reuses are kept only in that open page and are never saved.
 
 Bank logos in the popup come from your browser's own icon cache (Chrome's favicon service), not from PerkIt.
 

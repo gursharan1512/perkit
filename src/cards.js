@@ -1,7 +1,7 @@
 // PerkIt: the cards you own ("My cards").
 //
 // Three sources, merged only when shown (nothing here writes the `cards` table):
-//   - `cards`       cards a run has identified on a bank page (written only by src/core/runner.js)
+//   - `cards:<bank>` cards a run has identified on a bank page (written only by src/core/runner.js)
 //   - `cardsCache`  cards read from a bank's card menu by the popup (may not have been run yet)
 //   - `manualCards` cards the user typed in (written only by the popup)
 // Plus `cardSettings` = { <card key>: { hidden: true } }.
@@ -118,8 +118,9 @@ const PerkCards = {
 
   async list() {
     await PerkStore.ready();
-    const data = await chrome.storage.local.get(['cards', 'cardsCache', 'manualCards', 'cardSettings', 'offers']);
-    return this.build({ ...data, today: PerkStore.ymd(), isLive: (o, t) => PerkStore.isLive(o, t) });
+    const { cards, offers } = await PerkStore.getAll(); // every bank's cards and offers, merged
+    const data = await chrome.storage.local.get(['cardsCache', 'manualCards', 'cardSettings']);
+    return this.build({ ...data, cards, offers, today: PerkStore.ymd(), isLive: (o, t) => PerkStore.isLive(o, t) });
   },
 
   // Returns { ok, error?, card? }.
