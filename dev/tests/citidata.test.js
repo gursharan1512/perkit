@@ -25,8 +25,12 @@ t('extract keeps offer fields only, deduped', () => {
   const x = D.extract(body);
   assert.strictEqual(x.offers.length, 3);
   assert.ok(!JSON.stringify(x).includes('SECRET'));
-  assert.deepStrictEqual(Object.keys(x.offers[0]).sort(), ['channel', 'end', 'id', 'merchant', 'status', 'title']);
+  assert.deepStrictEqual(Object.keys(x.offers[0]).sort(), ['cat', 'channel', 'end', 'id', 'merchant', 'status', 'title']);
   assert.ok(x.offers.every(D.valid.bind(D)));
+});
+t('category from the row, not "Featured"', () => {
+  const x = D.extract(body).offers;
+  assert.deepStrictEqual(x.map((o) => o.cat), ['Shopping', 'Shopping', 'Shopping']);
 });
 t('extract on unknown format', () => { assert.strictEqual(D.extract({}), null); assert.strictEqual(D.extract(null), null); });
 t('endDate', () => {
@@ -36,7 +40,7 @@ t('endDate', () => {
 });
 t('fields', () => {
   const [a, b, c] = D.extract(body).offers.map((o) => D.fields(o, '2026-11-26'));
-  assert.deepStrictEqual(a, { expiry: { date: '2026-11-30', source: 'exact', raw: 'Nov 30, 2026', seenAt: '2026-11-26' }, channel: 'any' });
+  assert.deepStrictEqual(a, { expiry: { date: '2026-11-30', source: 'exact', raw: 'Nov 30, 2026', seenAt: '2026-11-26' }, channel: 'any', category: 'Shopping' });
   assert.strictEqual(b.channel, 'online');
   assert.strictEqual(c.channel, 'in-store');
   assert.strictEqual(c.expiry, null);

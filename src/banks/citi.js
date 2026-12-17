@@ -87,6 +87,7 @@
     const f = PerkCitiData.fields(data, PerkStore.ymd());
     if (data.merchant) rec.merchant = data.merchant;
     if (f.expiry) rec.expiry = f.expiry;
+    if (f.category) rec.bankCategory = f.category; // Citi's category row ("Dining")
     // Only what the list knows; the min spend comes from the details pop-up (kept when merged).
     // No `from` here, so a saved "from: details" (and its min spend) is never overwritten by a scan.
     if (f.channel) rec.terms = { channel: f.channel };
@@ -432,7 +433,7 @@
         failsInRow = 0;
         added++;
         const f = PerkCitiData.fields(o, PerkStore.ymd());
-        const rec = { bankOfferId: o.id, merchant: o.merchant || '', deal: o.title || '', status: 'added', expiry: f.expiry };
+        const rec = { bankOfferId: o.id, merchant: o.merchant || '', deal: o.title || '', status: 'added', expiry: f.expiry, ...(f.category && { bankCategory: f.category }) };
         const det = await fastCall('details', { offerId: o.id, card: card.label });
         const d = det.ok && PerkCitiData.details(det.text);
         rec.terms = d?.terms ? { ...d.terms, at: new Date().toISOString() } : f.channel ? { channel: f.channel } : undefined;

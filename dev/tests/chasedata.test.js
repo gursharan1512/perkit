@@ -19,6 +19,7 @@ ok(fa.reward.kind === 'percent' && fa.reward.value === 10 && fa.terms.maxReward 
 const fb = D.fields(b, '2026-11-25');
 ok(fb.reward.kind === 'fixed' && fb.terms.minSpend === 50 && fb.terms.maxReward === null && !('text' in fb.terms), 'fields b');
 ok(D.fields(c).reward === null && D.fields(c).expiry === null, 'fields c');
+ok(a.cat === 'FOOD' && fa.category === 'FOOD' && b.cat === null && fb.category === null, 'category');
 ok(D.extract(null).length === 0 && D.extract({ customerOffers: [{ digitalAccountIdentifier: 'abc' }] }).length === 0, 'junk');
 // store website from the offer's links: the store's own address, never a tracking link
 ok(D.site({ displayLink: { linkText: 'fredmeyer.com' }, callToActionLink: { linkUrlText: 'https://l.cardlytics.com/r?x=1' } }) === 'fredmeyer.com', 'site display link');

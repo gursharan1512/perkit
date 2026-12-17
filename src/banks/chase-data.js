@@ -48,6 +48,7 @@ var PerkChaseData = {
           terms: this.str(o.offerDisplayDetails?.termsAndConditionsText, 1500),
           places,
           site: this.site(o.offerDisplayDetails?.links),
+          cat: Array.isArray(o.offerCategories) ? this.str(o.offerCategories[0]?.offerCategoryName, 40) : null, // "FOOD"
         });
       }
       out.push({ account: String(account), total: this.num(g.totalAvailableOfferCount), offers });
@@ -79,6 +80,7 @@ var PerkChaseData = {
       o && typeof o.id === 'string' && o.id.length <= 120 &&
       (o.end == null || typeof o.end === 'string') &&
       (o.site == null || (typeof o.site === 'string' && /^[a-z0-9.-]{3,100}$/.test(o.site))) &&
+      (o.cat == null || (typeof o.cat === 'string' && o.cat.length <= 40)) &&
       ['amount', 'max', 'min'].every((k) => o[k] == null || (typeof o[k] === 'number' && o[k] >= 0 && o[k] < 1e6))
     );
   },
@@ -110,6 +112,7 @@ var PerkChaseData = {
     return {
       reward,
       site: o.site || null,
+      category: o.cat || null,
       expiry: date ? { date, source: 'exact', raw: o.end, seenAt: today } : null,
       terms: {
         minSpend: o.min > 0 ? o.min : null,

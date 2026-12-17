@@ -84,13 +84,18 @@
   // Store websites from Amex's own offer list (src/page/amex-listen.js), by store key.
   // Used for "Offers for this site"; an offer without one simply has no bankSite.
   const siteByStore = new Map();
+  const catByStore = new Map(); // Amex's category ("DINING"), saved with the offer as bankCategory
+  const okCat = (c) => typeof c === 'string' && /^[A-Za-z &/-]{2,40}$/.test(c);
   document.addEventListener('perkit:amex-sites', (e) => {
     try {
       if (typeof e.detail !== 'string' || e.detail.length > 1_000_000) return;
       for (const x of JSON.parse(e.detail).slice(0, 3000)) {
+        if (typeof x?.title !== 'string') continue;
+        const key = PerkOffers.merchantKey(plain(x.title));
+        if (okCat(x.cat)) catByStore.set(key, x.cat);
         // "nike.com" (Amex's own link) or "?a.com b.com" (addresses named in the offer's text, only candidates)
-        if (typeof x?.title !== 'string' || typeof x?.site !== 'string' || !/^(?:[a-z0-9.-]{3,100}|\?[a-z0-9. -]{3,500})$/.test(x.site)) continue;
-        siteByStore.set(PerkOffers.merchantKey(plain(x.title)), x.site);
+        if (typeof x.site !== 'string' || !/^(?:[a-z0-9.-]{3,100}|\?[a-z0-9. -]{3,500})$/.test(x.site)) continue;
+        siteByStore.set(key, x.site);
       }
       saveSites();
     } catch {}
@@ -117,8 +122,14 @@
   }
   document.dispatchEvent(new CustomEvent('perkit:amex-sites-request')); // anything seen before PerkIt started
   const withSite = (rec) => {
-    const site = siteByStore.get(PerkOffers.merchantKey(rec.merchant));
-    return site && !site.startsWith('?') ? { ...rec, bankSite: site } : rec;
+    const key = PerkOffers.merchantKey(rec.merchant);
+    const site = siteByStore.get(key);
+    const cat = catByStore.get(key);
+    return {
+      ...rec,
+      ...(site && !site.startsWith('?') && { bankSite: site }),
+      ...(cat && { bankCategory: cat }),
+    };
   };
 
   function readOffer(row) {
@@ -320,6 +331,7 @@
       expiry,
       terms: { ...PerkOffers.parseTerms({ description: text }), text, at: new Date().toISOString() },
       ...(typeof o.site === 'string' && /^[a-z0-9.-]{3,100}$/.test(o.site) && { bankSite: o.site }),
+      ...(okCat(o.cat) && { bankCategory: o.cat }),
     };
   }
 

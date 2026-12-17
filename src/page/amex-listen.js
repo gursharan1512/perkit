@@ -64,26 +64,44 @@
     }
     return found.length ? '?' + found.join(' ') : null;
   }
+  // Amex's category for the offer ("DINING", "SHOPPING").
+  const catOf = (o) => {
+    const c = Array.isArray(o?.applicableCategories) ? o.applicableCategories[0] : null;
+    return s(c?.optionType, 40) || s(c?.text, 40) || null;
+  };
+  const cats = new Map(); // store name -> "DINING"
   function noteSites(j) {
     let added = 0;
     // Every list in the reply: recommendedOffers, addedToCard, addedToCardViewAll (the "View All" page)…
     const lists = Object.values(j && typeof j === 'object' ? j : {}).map((v) => v?.offersList).filter(Boolean);
     for (const list of lists) {
       for (const o of allPages(list)) {
-        const site = o?.offerType === 'MERCHANT' ? siteOf(o) || fromTerms(o) : null;
+        if (o?.offerType !== 'MERCHANT') continue;
+        const site = siteOf(o) || fromTerms(o);
+        const cat = catOf(o);
         const title = s(o?.title, 200);
         if (site && title && sites.get(title) !== site) {
           sites.set(title, site);
           added++;
         }
+        if (cat && title && cats.get(title) !== cat) {
+          cats.set(title, cat);
+          added++;
+        }
       }
     }
     while (sites.size > 3000) sites.delete(sites.keys().next().value);
+    while (cats.size > 3000) cats.delete(cats.keys().next().value);
     if (added) sendSites();
   }
-  const sendSites = () =>
-    document.dispatchEvent(new CustomEvent('perkit:amex-sites', { detail: JSON.stringify([...sites].map(([title, site]) => ({ title, site }))) }));
-  document.addEventListener('perkit:amex-sites-request', () => sites.size && sendSites());
+  // [{ title, site?, cat? }]: the store's website and Amex's category, by store name.
+  const sendSites = () => {
+    const out = new Map();
+    for (const [title, site] of sites) out.set(title, { title, site });
+    for (const [title, cat] of cats) out.set(title, { ...(out.get(title) || { title }), cat });
+    document.dispatchEvent(new CustomEvent('perkit:amex-sites', { detail: JSON.stringify([...out.values()]) }));
+  };
+  document.addEventListener('perkit:amex-sites-request', () => (sites.size || cats.size) && sendSites());
 
   function note(init) {
     seen = true;
@@ -131,6 +149,7 @@
     terms: s(o?.terms?.details, 3000),
     expires: s(o?.expiration?.text, 60),
     site: siteOf(o),
+    cat: catOf(o),
   });
 
   const reply = (id, result) => document.dispatchEvent(new CustomEvent(`${FAST}-result`, { detail: JSON.stringify({ id, ...result }) }));

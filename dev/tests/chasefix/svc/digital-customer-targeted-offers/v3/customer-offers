@@ -1,6 +1,81 @@
-{"carouselsEnabledIndicator":true,"primaryIndividualEnterprisePartyIdentifier":"999999999","digitalProfileAccounts":[{"accountNickname":"SECRET NICK","maskedAccountNumber":"...0000"}],
-"customerOffers":[{"digitalAccountIdentifier":123456789,"totalAvailableOfferCount":3,"customerOfferSessionTokenIdentifier":"tok-secret","offers":[
-{"offerIdentifier":"TEST:111:222-c","offerStatusName":"ACTIVATED","merchantDetails":{"merchantName":"Test Burgers","merchantCityName":"Nowhere"},"offerDetails":{"offerEndTimestamp":"2026-12-28T04:59:59Z","offerOptions":[{"offerRewardTypeCode":"PERCENTAGE","offerAmount":"10","maximumRewardOfferAmount":"4","minimumSpendingAmount":"0"}]},"offerDisplayDetails":{"termsAndConditionsText":"Online only. Limit one.","locationRestrictions":[]},"offerImpressionTokenIdentifier":"imp-secret"},
-{"offerIdentifier":"TEST:333","offerStatusName":"NEW","merchantDetails":{"merchantName":"Pet Shop"},"offerDetails":{"offerEndTimestamp":"2027-01-01T04:59:59Z","offerOptions":[{"offerRewardTypeCode":"DOLLAR","offerAmount":10,"maximumRewardOfferAmount":0,"minimumSpendingAmount":50}]},"offerDisplayDetails":{}},
-{"offerIdentifier":"TEST:bad","offerDetails":{"offerOptions":[{"offerRewardTypeCode":"DOLLAR","offerAmount":"-5","minimumSpendingAmount":"abc"}]}}
-]}]}
+{
+  "carouselsEnabledIndicator": true,
+  "primaryIndividualEnterprisePartyIdentifier": "999999999",
+  "digitalProfileAccounts": [
+    {
+      "accountNickname": "SECRET NICK",
+      "maskedAccountNumber": "...0000"
+    }
+  ],
+  "customerOffers": [
+    {
+      "digitalAccountIdentifier": 123456789,
+      "totalAvailableOfferCount": 3,
+      "customerOfferSessionTokenIdentifier": "tok-secret",
+      "offers": [
+        {
+          "offerIdentifier": "TEST:111:222-c",
+          "offerStatusName": "ACTIVATED",
+          "merchantDetails": {
+            "merchantName": "Test Burgers",
+            "merchantCityName": "Nowhere"
+          },
+          "offerDetails": {
+            "offerEndTimestamp": "2026-12-28T04:59:59Z",
+            "offerOptions": [
+              {
+                "offerRewardTypeCode": "PERCENTAGE",
+                "offerAmount": "10",
+                "maximumRewardOfferAmount": "4",
+                "minimumSpendingAmount": "0"
+              }
+            ]
+          },
+          "offerDisplayDetails": {
+            "termsAndConditionsText": "Online only. Limit one.",
+            "locationRestrictions": []
+          },
+          "offerImpressionTokenIdentifier": "imp-secret",
+          "offerCategories": [
+            {
+              "offerCategoryName": "FOOD",
+              "parentOfferCategoryIdentifier": null,
+              "merchantCategoryCode": null
+            }
+          ]
+        },
+        {
+          "offerIdentifier": "TEST:333",
+          "offerStatusName": "NEW",
+          "merchantDetails": {
+            "merchantName": "Pet Shop"
+          },
+          "offerDetails": {
+            "offerEndTimestamp": "2027-01-01T04:59:59Z",
+            "offerOptions": [
+              {
+                "offerRewardTypeCode": "DOLLAR",
+                "offerAmount": 10,
+                "maximumRewardOfferAmount": 0,
+                "minimumSpendingAmount": 50
+              }
+            ]
+          },
+          "offerDisplayDetails": {}
+        },
+        {
+          "offerIdentifier": "TEST:bad",
+          "offerDetails": {
+            "offerOptions": [
+              {
+                "offerRewardTypeCode": "DOLLAR",
+                "offerAmount": "-5",
+                "minimumSpendingAmount": "abc"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

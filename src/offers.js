@@ -77,6 +77,40 @@ const PerkOffers = {
     return s.replace(/[A-Z][A-Z']*/g, (w) => (w.length <= 3 && !SMALL.has(w) ? w : w[0] + w.slice(1).toLowerCase()));
   },
 
+  // PerkIt's offer categories (not shown yet; kept so offers can be filtered by kind later).
+  // From the bank's own category, saved with each offer as `bankCategory` ("FOOD", "Dining", "SHOPPING"):
+  // Chase offerCategoryName, Amex applicableCategories[].optionType, Citi's category row.
+  // A few store words win (pet stores are "Shopping" or "Home" at the banks), and fill in when the
+  // bank sent none. Unknown = 'other'.
+  CATEGORIES: ['dining', 'groceries', 'shopping', 'travel', 'gas', 'home', 'health', 'entertainment', 'services', 'pets', 'other'],
+  category(o) {
+    const name = String(o?.merchant || '');
+    if (/\bpets?\b|petco|petsmart|chewy|farmer'?s dog|\bbarkbox\b|\bvet(erinary)?\b|\bdog\b|\bcats?\b/i.test(name)) return 'pets';
+    const b = String(o?.bankCategory || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+    const BANK = [
+      [/\b(food|dining|restaurants?)\b/, 'dining'],
+      [/\bgrocer(y|ies)\b/, 'groceries'],
+      [/\b(shopping|retail|merchandise)\b/, 'shopping'],
+      [/\b(travel|hotels?|airlines?)\b/, 'travel'],
+      [/\b(gas|auto|fuel)\b/, 'gas'],
+      [/\bhome\b/, 'home'],
+      [/\b(health|wellness|beauty|fitness)\b/, 'health'],
+      [/\b(entertainment|streaming|music|movies?)\b/, 'entertainment'],
+      [/\bservices?\b/, 'services'],
+    ];
+    for (const [re, c] of BANK) if (re.test(b)) return c;
+    if (b) return 'other';
+    const WORDS = [
+      [/restaurant|pizza|grill|burger|cafe|coffee|bakery|kitchen|taco|sushi|steakhouse|bbq|doordash|grubhub|uber ?eats/i, 'dining'],
+      [/hotel|resort|\binn\b|airlines?|airways|cruise|vacation|expedia|hilton|marriott|hyatt|rental car|hertz|avis/i, 'travel'],
+      [/\bgas\b|fuel|shell|chevron|exxon|\bbp\b|car wash|auto/i, 'gas'],
+      [/grocery|market|foods\b|kroger|safeway|whole foods|instacart/i, 'groceries'],
+      [/spotify|netflix|hulu|disney\+|youtube|paramount|peacock|theat(er|re)|cinema|tickets?/i, 'entertainment'],
+    ];
+    for (const [re, c] of WORDS) if (re.test(name)) return c;
+    return 'other';
+  },
+
   merchantKey(name) {
     return String(name || '')
       .toLowerCase()

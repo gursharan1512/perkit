@@ -57,4 +57,14 @@ assert.equal(P.cardName('TOTAL CHECKING'), 'Total Checking');
 assert.equal(P.cardName('IHG ONE REWARDS PREMIER'), 'IHG One Rewards Premier');
 assert.equal(P.cardName('Platinum Card®'), 'Platinum Card®');
 assert.equal(P.cardName('AT&T ACCESS MORE'), 'AT&T Access More');
+// categories: the bank's own first, pet stores win, store words when the bank sent none
+assert.equal(P.category({ merchant: 'Panera', bankCategory: 'FOOD' }), 'dining');
+assert.equal(P.category({ merchant: 'Nike', bankCategory: 'SHOPPING' }), 'shopping');
+assert.equal(P.category({ merchant: 'Some Spa', bankCategory: 'Dining' }), 'dining');
+assert.equal(P.category({ merchant: "The Farmer's Dog", bankCategory: 'HOME' }), 'pets');
+assert.equal(P.category({ merchant: 'Chewy' }), 'pets');
+assert.equal(P.category({ merchant: 'Hilton Hotels' }), 'travel');
+assert.equal(P.category({ merchant: 'Massage Envy', bankCategory: 'OTHER' }), 'other');
+assert.equal(P.category({ merchant: 'Acme' }), 'other');
+assert.ok(P.CATEGORIES.includes(P.category({ merchant: 'x', bankCategory: 'TRAVEL' })));
 console.log('AMEX WORDING TESTS PASSED');

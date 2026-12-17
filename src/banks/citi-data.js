@@ -23,9 +23,16 @@ var PerkCitiData = {
     const groups = Array.isArray(body?.merchantOffers) ? body.merchantOffers : [];
     const seen = new Map();
     for (const g of groups) {
+      // The row an offer sits in ("Dining", "Shopping"); "Featured" and the like say nothing about the store.
+      const row = this.str(g?.displayOffersCategory, 40);
+      const cat = row && !/^(featured|new|all|recommended|expiring|popular|for you|top)/i.test(row) ? row : null;
       for (const o of Array.isArray(g?.offers) ? g.offers : []) {
         const id = this.str(o?.offerId, 120);
-        if (!id || seen.has(id) || seen.size >= this.MAX_OFFERS) continue;
+        if (id && seen.has(id)) {
+          if (cat && !seen.get(id).cat) seen.get(id).cat = cat; // also in a real category row
+          continue;
+        }
+        if (!id || seen.size >= this.MAX_OFFERS) continue;
         seen.set(id, {
           id,
           status: this.str(o.offerStatus, 30), // AVAILABLE | ENROLLED
@@ -33,6 +40,7 @@ var PerkCitiData = {
           end: this.str(o.offerEndDate, 40), // "Nov 30, 2026"
           channel: this.str(o.redemptionType, 30), // Online | Instore | Online_instore
           title: this.str(o.offerTitle, 60), // "$10 Back", "4% Back"
+          cat, // "Dining", or null
         });
       }
     }
@@ -42,7 +50,7 @@ var PerkCitiData = {
   valid(o) {
     return (
       o && typeof o.id === 'string' && o.id.length <= 120 &&
-      ['status', 'merchant', 'end', 'channel', 'title'].every((k) => o[k] == null || (typeof o[k] === 'string' && o[k].length <= 120))
+      ['status', 'merchant', 'end', 'channel', 'title', 'cat'].every((k) => o[k] == null || (typeof o[k] === 'string' && o[k].length <= 120))
     );
   },
 
@@ -64,6 +72,7 @@ var PerkCitiData = {
     return {
       expiry: date ? { date, source: 'exact', raw: o.end, seenAt: today } : null,
       channel: this.channelOf(o.channel),
+      category: o.cat || null,
     };
   },
 
