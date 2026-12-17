@@ -47,7 +47,9 @@ function perkitShowBox(data) {
   @keyframes in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .brand { display: flex; align-items: center; gap: 7px; padding: 12px 14px 0; font-weight: 700; font-size: 14px; }
+  .brand { display: flex; align-items: center; gap: 7px; padding: 10px 8px 0 14px; font-weight: 700; font-size: 14px; }
+  .brand .sp { flex: 1; }
+  .brand .x { width: 26px; height: 26px; margin: 0; font-size: 19px; line-height: 26px; border-radius: 8px; }
   .brand img { width: 18px; height: 18px; border-radius: 4px; }
   .store { padding: 8px 14px 10px; }
   .store h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
@@ -94,7 +96,7 @@ function perkitShowBox(data) {
   .x:hover { background: var(--soft); color: var(--fg); }
 </style>
 <div class="box" hidden role="dialog" aria-label="PerkIt offers for this store">
-  <div class="brand"><img alt="" />PerkIt</div>
+  <div class="brand"><img alt="" />PerkIt<span class="sp"></span><button class="x" type="button" aria-label="Close until you restart Chrome" title="Close (until you restart Chrome)">×</button></div>
   <div class="store"><h2></h2><p></p></div>
   <ul></ul>
   <div class="ask" hidden><span></span><button class="btn primary yes" type="button">Yes</button><button class="btn secondary no" type="button">No</button></div>
@@ -212,10 +214,10 @@ function perkitShowBox(data) {
     host.remove();
     tell('off'); // never on this site (turn it back on from the PerkIt popup on this site)
   };
-  $('.x').onclick = () => {
+  root.querySelectorAll('.x').forEach((x) => (x.onclick = () => {
     host.remove();
     tell('closed'); // not again on this site until you restart Chrome
-  };
+  }));
 
   (document.body || document.documentElement).append(host);
   show(!!data.open);

@@ -590,15 +590,21 @@ async function renderSite() {
   $('siteBox').hidden = true;
   $('boxOff').hidden = true;
   if (!tabUrl || bank) return; // bank pages have their own screen
-  // You chose "Don't show on this site" in the box here: say so, with a way back.
+  // You closed the box here (×: until Chrome restarts) or chose "Don't show on this site":
+  // say so, with a way back.
   const here = PerkSites.host(tabUrl) && PerkSites.base(PerkSites.host(tabUrl));
   const { siteBoxOff = {} } = await chrome.storage.local.get('siteBoxOff');
-  if (here && siteBoxOff[here]) {
-    $('boxOffText').textContent = `The offers box is off on ${here}.`;
+  const { boxSeen = {} } = (await chrome.storage.session?.get('boxSeen').catch(() => null)) || {};
+  const off = here && siteBoxOff[here];
+  const closed = here && boxSeen[here] === 'closed';
+  if (off || closed) {
+    $('boxOffText').textContent = off ? `The offers box is off on ${here}.` : `The offers box is closed on ${here}.`;
     $('boxOn').onclick = async () => {
-      const { siteBoxOff: off = {} } = await chrome.storage.local.get('siteBoxOff');
-      delete off[here];
-      await chrome.storage.local.set({ siteBoxOff: off });
+      const { siteBoxOff: offNow = {} } = await chrome.storage.local.get('siteBoxOff');
+      delete offNow[here];
+      await chrome.storage.local.set({ siteBoxOff: offNow });
+      const { boxSeen: seen = {} } = (await chrome.storage.session?.get('boxSeen').catch(() => null)) || {};
+      if (seen[here] === 'closed') await chrome.storage.session.set({ boxSeen: { ...seen, [here]: 'seen' } });
       // Show the box on the page right away (no reload needed), and get the popup out of its way.
       await chrome.runtime.sendMessage({ cmd: 'showSiteBox', tabId }).catch(() => {});
       renderSite();
