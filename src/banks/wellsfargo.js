@@ -192,7 +192,8 @@
     if (!before || before.activated || !PerkWFData.oneClick(before)) return null;
     tile.click();
     const ok = await waitFor(() => data.get(id)?.activated === true, 12000);
-    await waitFor(() => dialogs().some(isDealDialog), ok ? 1500 : 500);
+    // Wells Fargo shows no pop-up after activating today; a short look closes one if it ever does.
+    await waitFor(() => dialogs().some(isDealDialog), 400);
     await closeDealDialogs();
     if (!ok) return null;
     return { ...record(data.get(id)), status: 'added' };
@@ -286,6 +287,9 @@
     // A deal's own pop-up after a click, and the cookie banner, aren't problems.
     ignoreDialog: (d) => isDealDialog(d) || !!d.closest(SELECTORS.cookies),
     sessionStayButton,
+    // One click activates and the page confirms in under a second, so ~2 s per deal in all
+    // (Chase/Amex keep the default 1-3 s pause; Citi is similar to this).
+    pace: { between: [600, 1200], beforeClick: [150, 300] },
     cleanup: closeDealDialogs,
   });
 })();
