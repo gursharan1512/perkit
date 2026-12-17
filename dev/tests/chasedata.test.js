@@ -24,6 +24,8 @@ ok(D.extract(null).length === 0 && D.extract({ customerOffers: [{ digitalAccount
 ok(D.site({ displayLink: { linkText: 'fredmeyer.com' }, callToActionLink: { linkUrlText: 'https://l.cardlytics.com/r?x=1' } }) === 'fredmeyer.com', 'site display link');
 ok(D.site({ callToActionLink: { linkUrlText: 'https://www.SkinCeuticals.com/shop' } }) === 'skinceuticals.com', 'site cta link');
 ok(D.site({ callToActionLink: { linkUrlText: 'https://l.cardlytics.com/r?x=1' } }) === null, 'site tracking only');
+ok(D.site({ displayLink: { linkUrlText: 'https://click.linksynergy.com/r?x=1' }, callToActionLink: { linkUrlText: 'https://www.kohls.com' } }) === 'kohls.com', 'site skips a tracker, keeps looking');
+ok(D.site({ displayLink: { linkUrlText: 'https://bit.ly/abc' } }) === null, 'site short link only');
 ok(D.site(null) === null && D.site({ displayLink: { linkText: 42 } }) === null, 'site junk');
 ok(D.valid({ id: 'x', site: 'nike.com' }) && !D.valid({ id: 'x', site: 'javascript:alert(1)' }), 'site valid');
 ok(D.fields({ site: 'nike.com' }).site === 'nike.com' && D.fields({}).site === null, 'fields site');

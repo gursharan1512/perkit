@@ -106,10 +106,12 @@ const call = (fn) => new Promise((resolve) => fn(() => resolve(chrome.runtime.la
 
 let lastSig = null;
 let siteSet = null; // sites with offers, for a quick check on each page load (rebuilt when offers change)
+let siteDay = null; // the day siteSet was built
 let nameOnly = new Set(); // store keys with no known website: "Maybe" on a site with the same name
 async function updateIconRules() {
   const counts = await offerCounts();
   siteSet = new Set(counts.keys());
+  siteDay = ymd();
   const sig = [...counts].map(([s, n]) => `${s}:${Math.min(n, 10)}`).sort().join(',');
   if (sig === lastSig) return; // nothing changed
   const dc = chrome.declarativeContent;
@@ -138,16 +140,48 @@ async function updateIconRules() {
 
 // Offers change in bursts while a bank run adds them: wait for a quiet moment.
 let timer = null;
+// One update at a time: a newer one waits for the one in progress (two at once would clash on rule ids).
+let iconRun = Promise.resolve();
+const queueIconRules = () =>
+  (iconRun = iconRun.then(() => updateIconRules().catch((e) => console.warn('PerkIt: icon rules', e))));
 function soon(ms = 4000) {
   clearTimeout(timer);
-  timer = setTimeout(() => updateIconRules().catch((e) => console.warn('PerkIt: icon rules', e)), ms);
+  timer = setTimeout(queueIconRules, ms);
 }
+
+// Offers end at midnight: rebuild the icon rules each new day (an alarm, so it works while Chrome stays open).
+function nextMidnight() {
+  const d = new Date();
+  d.setHours(24, 1, 0, 0); // 00:01 tomorrow, local time
+  chrome.alarms.create('perkit-new-day', { when: d.getTime() });
+}
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name !== 'perkit-new-day') return;
+  siteSet = null;
+  soon(500);
+  nextMidnight();
+});
+
+// "Offers on store sites" follows Chrome's all-sites access: granted from PerkIt's popup or welcome
+// page (whose window may close while Chrome asks), or taken back in Chrome's settings.
+const ALL_ORIGINS = ['https://*/*', 'http://*/*'];
+const isAllSites = (p) => (p?.origins || []).some((o) => ALL_ORIGINS.includes(o));
+async function setSiteBoxPref(on) {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  if (prefs.siteBox !== on) await chrome.storage.local.set({ prefs: { ...prefs, siteBox: on } });
+}
+chrome.permissions.onAdded.addListener((p) => isAllSites(p) && setSiteBoxPref(true));
+chrome.permissions.onRemoved.addListener((p) => isAllSites(p) && setSiteBoxPref(false));
 chrome.runtime.onInstalled.addListener((details) => {
   soon(500);
+  nextMidnight();
   // First install: a short welcome page (turn on offers on store sites, open your bank).
   if (details.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome/welcome.html') });
 });
-chrome.runtime.onStartup.addListener(() => soon(500));
+chrome.runtime.onStartup.addListener(() => {
+  soon(500);
+  nextMidnight();
+});
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('offers:') || k === 'siteTeach' || k === 'bankSites')) {
     siteSet = null; // rebuilt on the next page load or icon update
@@ -184,7 +218,11 @@ async function maybeShowBox(tabId, url, now = false) {
   if (!site || PerkSites.NOT_STORE.has(site)) return;
   const { siteBoxOff = {} } = await chrome.storage.local.get('siteBoxOff');
   if (siteBoxOff[site]) return; // "Don't show on this site"
-  if (!siteSet) siteSet = new Set((await offerCounts()).keys());
+  if (siteDay !== ymd()) siteSet = null; // a new day: offers that ended yesterday no longer count
+  if (!siteSet) {
+    siteSet = new Set((await offerCounts()).keys());
+    siteDay = ymd();
+  }
   if (!siteSet.has(site) && !nameOnly.has(PerkSites.label(site))) return; // most pages stop here: no offer for this store
   if (!(await chrome.permissions.contains(ALL_SITES))) return;
 

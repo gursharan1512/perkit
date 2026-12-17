@@ -37,6 +37,7 @@ Bank logos in the popup come from your browser's own icon cache (Chrome's favico
 - **favicon**: show bank and store logos from Chrome's icon cache.
 - **activeTab**: when you click the PerkIt icon, read that tab's address to show offers for that store. No access to any other tab or site, and none until you click.
 - **declarativeContent**: light up PerkIt's icon on store websites you have offers for. Chrome does the matching; PerkIt doesn't see your browsing.
+- **alarms**: once a day, just after midnight, update the icon numbers so offers that ended yesterday stop counting.
 - **scripting**: draw the small offers box on a store's page (only with the optional permission below, only on stores you have an offer for).
 - **Optional: access to all sites** (only if you turn on "Offers on store sites"; asked by Chrome at that moment, removed when you turn it off): see which site a tab is on, to show the box there.
 

@@ -58,12 +58,17 @@ var PerkChaseData = {
   // The store's own website from the offer's links ("fredmeyer.com"), or null.
   // Many "Shop now" links go through a tracking site (l.cardlytics.com): never used, never opened.
   site(links) {
-    const SKIP = /(^|\.)(cardlytics|chase|jpmorgan|jpmorganchase)\.com$/;
+    // Not the store: the bank, and ad / tracking / short-link hosts. Where PerkIt's full list is
+    // loaded (src/sites.js, on the Chase page), that decides; this short list covers the page listener.
+    const SKIP =
+      /(^|\.)(cardlytics\.com|chase\.com|jpmorgan\.com|jpmorganchase\.com|doubleclick\.net|googleadservices\.com|linksynergy\.com|awin1\.com|anrdoezrs\.net|dpbolvw\.net|jdoqocy\.com|kqzyfj\.com|tkqlhce\.com|emjcd\.com|sjv\.io|pxf\.io|impact\.com|shareasale\.com|rakuten\.com|bit\.ly|tinyurl\.com|ow\.ly|t\.co|lnkd\.in)$/;
+    const isStore = (h) => (typeof PerkSites !== 'undefined' ? !!PerkSites.fromLink(h) : !SKIP.test(h));
+    // Every link Chase gives, in order: the first that is a store's own site wins.
     for (const v of [links?.displayLink?.linkText, links?.displayLink?.linkUrlText, links?.callToActionLink?.linkUrlText]) {
       if (typeof v !== 'string') continue;
       const m = v.slice(0, 300).match(/(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?![a-z0-9-])/i);
       const h = m && m[1].toLowerCase().replace(/^www\./, '');
-      if (h && h.length <= 100 && !SKIP.test(h)) return h;
+      if (h && h.length <= 100 && !SKIP.test(h) && isStore(h)) return h;
     }
     return null;
   },

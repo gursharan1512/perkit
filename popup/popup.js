@@ -736,8 +736,14 @@ function showAutoPref(on) {
 }
 async function setAuto(on) {
   // Chrome's prompt must open straight from your click, so this is the first thing that runs.
+  // (If Chrome closes this window while it asks, PerkIt's background turns the option on when you allow.)
   if (on && !(await chrome.permissions.request(ALL_SITES))) return;
-  if (!on) await chrome.permissions.remove(ALL_SITES).catch(() => {});
+  $('permNote').hidden = true;
+  if (!on) {
+    await chrome.permissions.remove(ALL_SITES).catch(() => false);
+    // Make sure Chrome really took the access back; if not, say so and how.
+    if (await chrome.permissions.contains(ALL_SITES).catch(() => false)) $('permNote').hidden = false;
+  }
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   await chrome.storage.local.set({ prefs: { ...prefs, siteBox: on } });
   showAutoPref(on);
