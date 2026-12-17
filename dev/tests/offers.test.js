@@ -63,6 +63,8 @@ assert.equal(P.category({ merchant: 'Nike', bankCategory: 'SHOPPING' }), 'shoppi
 assert.equal(P.category({ merchant: 'Some Spa', bankCategory: 'Dining' }), 'dining');
 assert.equal(P.category({ merchant: "The Farmer's Dog", bankCategory: 'HOME' }), 'pets');
 assert.equal(P.category({ merchant: 'Chewy' }), 'pets');
+assert.equal(P.category({ merchant: 'JustFoodForDogs', bankCategory: 'PET' }), 'pets');
+assert.equal(P.category({ merchant: 'Hot Dog Stand', bankCategory: 'FOOD' }), 'dining');
 assert.equal(P.category({ merchant: 'Hilton Hotels' }), 'travel');
 assert.equal(P.category({ merchant: 'Massage Envy', bankCategory: 'OTHER' }), 'other');
 assert.equal(P.category({ merchant: 'Acme' }), 'other');

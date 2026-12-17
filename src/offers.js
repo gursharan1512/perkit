@@ -85,9 +85,10 @@ const PerkOffers = {
   CATEGORIES: ['dining', 'groceries', 'shopping', 'travel', 'gas', 'home', 'health', 'entertainment', 'services', 'pets', 'other'],
   category(o) {
     const name = String(o?.merchant || '');
-    if (/\bpets?\b|petco|petsmart|chewy|farmer'?s dog|\bbarkbox\b|\bvet(erinary)?\b|\bdog\b|\bcats?\b/i.test(name)) return 'pets';
+    const petWords = /\bpets?\b|petco|petsmart|chewy|farmer'?s dog|\bbarkbox\b|\bvet(erinary)?\b|dogs?\b|\bcats?\b/i.test(name);
     const b = String(o?.bankCategory || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
     const BANK = [
+      [/\bpets?\b/, 'pets'], // Chase sends PET
       [/\b(food|dining|restaurants?)\b/, 'dining'],
       [/\bgrocer(y|ies)\b/, 'groceries'],
       [/\b(shopping|retail|merchandise)\b/, 'shopping'],
@@ -98,8 +99,10 @@ const PerkOffers = {
       [/\b(entertainment|streaming|music|movies?)\b/, 'entertainment'],
       [/\bservices?\b/, 'services'],
     ];
-    for (const [re, c] of BANK) if (re.test(b)) return c;
-    if (b) return 'other';
+    const fromBank = b ? BANK.find(([re]) => re.test(b))?.[1] || 'other' : null;
+    // Pet stores are "Shopping" or "Home" at the banks: their name wins, except over food ("Hot Dog …").
+    if (petWords && fromBank !== 'dining' && fromBank !== 'groceries') return 'pets';
+    if (fromBank) return fromBank;
     const WORDS = [
       [/restaurant|pizza|grill|burger|cafe|coffee|bakery|kitchen|taco|sushi|steakhouse|bbq|doordash|grubhub|uber ?eats/i, 'dining'],
       [/hotel|resort|\binn\b|airlines?|airways|cruise|vacation|expedia|hilton|marriott|hyatt|rental car|hertz|avis/i, 'travel'],
