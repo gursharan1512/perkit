@@ -505,7 +505,7 @@ const hue = (s) => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) 
 
 // One offer: store, deal, which card(s), when it ends. Used by My offers and the site box.
 // `also` = the same offer on your other cards (My offers shows it once, with every card).
-// mark: 'used' adds "Used it", 'unused' adds "Not used" (My offers only).
+// mark: 'used' adds "Mark used", 'unused' adds "Bring back" (My offers only).
 function offerItem(o, cards, also = [], mark = null) {
   // Card name without digits ("Freedom Unlimited"); search still matches the full name.
   const full = cards[o.cardId]?.label || o.cardId;
@@ -587,9 +587,9 @@ const CHECK_SVG =
   '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function usedButton(li, all, cards, mark) {
   if (mark === 'unused') {
-    const b = rowButton('Not used', () => setUsed(all, false, cards));
+    const b = rowButton('Bring back', () => setUsed(all, false, cards));
     b.className = 'used-btn plain';
-    b.setAttribute('aria-label', `Not used: show ${all[0].merchant} in My offers again`);
+    b.setAttribute('aria-label', `Bring back ${all[0].merchant}: show it in My offers again`);
     return b;
   }
   const b = document.createElement('button');
