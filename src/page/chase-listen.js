@@ -206,7 +206,7 @@
           const group = D.extract(JSON.parse(x.responseText)).find((g) => g.account === account);
           // Only the whole list counts (as many offers as Chase says the card has).
           if (!group || !(group.total > 0) || group.offers.length < group.total) return resolve(null);
-          resolve(group.offers.filter((o) => o.status && o.status !== 'ACTIVATED').map((o) => o.id));
+          resolve(group.offers.filter((o) => o.status === 'NEW' || o.status === 'SERVED').map((o) => o.id)); // not added yet
         } catch {
           resolve(null);
         }

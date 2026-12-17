@@ -695,7 +695,7 @@ async function renderList() {
   const live = Object.values(offers).filter((o) => PerkStore.isLive(o, today));
   const { usedOffers: used = {} } = await chrome.storage.local.get('usedOffers');
   const addedLive = live.filter((o) => o.status === 'added'); // My offers lists added offers only
-  const isUsed = (o) => typeof o.key === 'string' && !!used[o.key];
+  const isUsed = (o) => typeof o.key === 'string' && Object.hasOwn(used, o.key); // value '' = no end date
   const usedList = addedLive.filter(isUsed);
   // The same offer on several cards (same store, deal and end date) is one row with every card.
   const groups = groupOffers(addedLive.filter((o) => !isUsed(o)));

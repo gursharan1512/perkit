@@ -226,6 +226,7 @@ const PerkRunner = (() => {
       this.el = el;
     },
     update(text, done = false) {
+      this.stopClosing?.(); // a previous "close in 5 s" doesn't apply to new text (e.g. the next run)
       this.show();
       if (!this.el) return; // closed with ×
       // While running: each line stays one line ("Card 1 of 4: Platinum Card®" / "Adding 3 of 41: Store"),
@@ -255,8 +256,15 @@ const PerkRunner = (() => {
         clearTimeout(timer);
         timer = setTimeout(() => (el.matches(':hover') ? later() : el === this.el && this.hide()), ms);
       };
-      el.addEventListener('mouseenter', () => clearTimeout(timer));
+      const hold = () => clearTimeout(timer);
+      el.addEventListener('mouseenter', hold);
       el.addEventListener('mouseleave', later);
+      this.stopClosing = () => {
+        clearTimeout(timer);
+        el.removeEventListener('mouseenter', hold);
+        el.removeEventListener('mouseleave', later);
+        this.stopClosing = null;
+      };
       later();
     },
     hide() {
@@ -899,7 +907,14 @@ const PerkRunner = (() => {
       await sleep(1000);
       if (!reminder.el || running) return;
       if (adapter.currentCard() !== reminder.card) return reminder.hide(); // you switched cards
-      if (reminder.othersOnly) continue; // about your other cards: this page's count doesn't change it
+      if (reminder.othersOnly) {
+        // Shown before this card's offers were drawn? Once they are, show the full box instead.
+        if (countNew() > 0) {
+          reminder.hide();
+          if (!(await maybeRemind())) return;
+        }
+        continue;
+      }
       const n = countNew();
       if (n === 0) {
         if (!reminder.more) return reminder.hide(); // nothing left to add

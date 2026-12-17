@@ -115,4 +115,9 @@ assert.deepEqual(g.map((st) => st.name), ['YouTube TV', 'YouTube Premium']);
 assert.equal(g[0].offers.length, 2);
 assert.deepEqual(g[0].offers[0].cards.map((c) => c.name), ['Freedom Unlimited', 'Prime Visa', 'Gold Card']); // added first, no repeats
 
+// --- "Mark used": a mark is saved with the end date, or '' when the offer has none; both hide it ---
+const used = { a: '2027-01-31', b: '' };
+assert.deepEqual(S.withoutUsed([{ key: 'a' }, { key: 'b' }, { key: 'c' }, { merchant: 'no key' }], used).map((o) => o.key || 'none'), ['c', 'none']);
+assert.equal(S.withoutUsed([{ key: 'a' }], null).length, 1);
+
 console.log('sites ok');

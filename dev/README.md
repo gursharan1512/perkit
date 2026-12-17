@@ -18,7 +18,7 @@ node dev/tests/sites.test.js src/sites.js
   checks the in-page Chase listener against a fake Chase response (page gets data untouched, no personal fields leak).
 - `dev/tests/tabs/index.html`: runs the real runner and checks several-tab safety: another tab's run
   is left alone, a double-click starts one run, and Stop from another tab stops it. Open it like signin below.
-- `dev/tests/reminder/index.html?m=on|later|off|grow|stale|live|others|both|nofast`: the new-offer reminder box (counts, "Add for all", "Not now", turned off; `others`/`both`: offers on your other ticked cards as the bank reports them, Fast mode on; `nofast`: not asked).
+- `dev/tests/reminder/index.html?m=on|later|off|grow|stale|live|others|both|late|nofast`: the new-offer reminder box (counts, "Add for all", "Not now", turned off; `others`/`both`: offers on your other ticked cards as the bank reports them, Fast mode on; `late`: this card's offers drawn after the box: it switches to include them; `nofast`: not asked).
 - `dev/tests/silent/index.html?m=save|busy`: the silent save on an offers page (saves the card shown, again after a card switch; no clicks/scrolls; never marks offers gone; skips while another run is going).
 - `dev/tests/parallel/index.html?m=two|signout`: two fake banks (chase, amex iframes) run at the same time on one shared storage; every add of both must be saved, and a third bank must wait ("max"). `signout`: Chase is signed out mid-run and keeps its place (Citi waits), then continues after signing in.
 - `dev/tests/cutoff/index.html?m=same|other`: a run cut off by the bank signing you out with a full reload (sessionStorage wiped): the same tab waits, continues after sign-in and finishes; another tab leaves it alone. Uses the tab id from src/background.js.

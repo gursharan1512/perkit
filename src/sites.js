@@ -197,7 +197,7 @@ var PerkSites = {
   // Rows for the box on a store's page, grouped: store -> offer (same deal and end date) -> the cards
   // it's on. rows = [{ merchant, deal, expires, soon, card, colors, added, bank }] (best first).
   // Offers you marked "Used it" (usedOffers = { offer key: end date }) are left out everywhere.
-  withoutUsed: (offers, used) => (used ? offers.filter((o) => !(typeof o.key === 'string' && used[o.key])) : offers),
+  withoutUsed: (offers, used) => (used ? offers.filter((o) => !(typeof o.key === 'string' && Object.hasOwn(used, o.key))) : offers), // '' = no end date
 
   group(rows) {
     const stores = new Map();

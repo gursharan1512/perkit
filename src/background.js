@@ -256,26 +256,41 @@ async function maybeShowBox(tabId, url, now = false) {
     (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
     (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
   const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi' };
-  // "Used it" in the box sends back a random ref, never the offer's key (which names the card).
-  const { boxRefs = {} } = await chrome.storage.session.get('boxRefs');
-  const refOf = (o) => {
-    const r = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
-    boxRefs[r] = o.key;
-    return r;
+  // "Mark used" in the box sends back a random ref, never the offer's key (which names the card).
+  // One ref per offer for as long as Chrome is open (so an older box keeps working), saved one
+  // update at a time (two pages loading together don't overwrite each other's refs).
+  const shown = list.sort(best).slice(0, 40);
+  const refs = await withBoxRefs((boxRefs) => {
+    const byKey = new Map(Object.entries(boxRefs).map(([r, k]) => [k, r]));
+    const out = new Map();
+    for (const o of shown) {
+      if (o.status !== 'added' || typeof o.key !== 'string') continue;
+      let r = byKey.get(o.key);
+      if (!r) {
+        r = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+        boxRefs[r] = o.key;
+      }
+      out.set(o.key, r);
+    }
+    return out;
+  });
+  // Two of your cards with the same name ("Freedom Unlimited") get their last digits, so each has its own chip.
+  const nameCount = new Map();
+  for (const c of Object.values(cards)) nameCount.set(cardName(c), (nameCount.get(cardName(c)) || 0) + 1);
+  const shownName = (c, id) => {
+    const n = cardName(c, id);
+    return nameCount.get(n) > 1 && c?.last4 ? `${n} …${c.last4}` : n;
   };
-  const rows = list.sort(best).slice(0, 40).map((o) => ({
-    ...(o.status === 'added' && typeof o.key === 'string' && { ref: refOf(o) }),
+  const rows = shown.map((o) => ({
+    ...(refs.has(o.key) && { ref: refs.get(o.key) }),
     merchant: o.merchant,
     deal: PerkOffers.describe(o),
-    card: cardName(cards[o.cardId], o.cardId),
+    card: shownName(cards[o.cardId], o.cardId),
     colors: PerkArt.colors(cards[o.cardId]?.product || cards[o.cardId]?.label, o.bank || cards[o.cardId]?.bank),
     added: o.status === 'added',
     bank: BANK[o.bank || cards[o.cardId]?.bank] || 'your bank',
     ...expiryText(o, today),
   }));
-  const refKeys = Object.keys(boxRefs);
-  for (const r of refKeys.slice(0, Math.max(0, refKeys.length - 500))) delete boxRefs[r]; // keep the newest 500
-  await chrome.storage.session.set({ boxRefs });
   try {
     await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
@@ -283,6 +298,21 @@ async function maybeShowBox(tabId, url, now = false) {
       args: [{ site: m.site, open, logo: await logo(), maybe, stores: PerkSites.group(rows).slice(0, 6) }],
     });
   } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
+}
+
+// boxRefs (session storage: random ref -> offer key), changed one update at a time.
+let refQueue = Promise.resolve();
+function withBoxRefs(change) {
+  const p = refQueue.then(async () => {
+    const { boxRefs = {} } = await chrome.storage.session.get('boxRefs');
+    const result = change(boxRefs);
+    const keys = Object.keys(boxRefs);
+    for (const r of keys.slice(0, Math.max(0, keys.length - 3000))) delete boxRefs[r]; // a ceiling; one ref per offer
+    await chrome.storage.session.set({ boxRefs });
+    return result;
+  });
+  refQueue = p.catch(() => {});
+  return p;
 }
 
 let boxQueue = Promise.resolve();

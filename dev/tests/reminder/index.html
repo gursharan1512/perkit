@@ -18,7 +18,8 @@ S['offers:fake'] = { a: { key: 'a', bank: 'fake', cardId: 'fake-2222', status: '
 if (mode === 'off') S.prefs = { reminders: false };
 // others / both / nofast: the bank can say which offers your OTHER cards have (Amex, Fast mode on).
 // others = none on this card, 2 on Silver; both = 3 here + 1 on Silver; nofast = Fast mode off: not asked, no box.
-if (mode === 'others' || mode === 'both') S.prefs = { fast: { fake: true } };
+// late = like others, but this card's offers are drawn 2 s later: the box must switch to include them.
+if (mode === 'others' || mode === 'both' || mode === 'late') S.prefs = { fast: { fake: true } };
 // stale = this bank's run left behind by a closed tab yesterday (old lock): must not block the box, and gets cleared
 if (mode === 'stale') { S['run:fake'] = { token: 'old', bank: 'fake', tabId: 'gone', cards: [], i: 0, step: 2, totalAdded: 0, lines: [] }; S['lock:fake'] = { token: 'other', beat: Date.now() - 27 * 3600e3 }; }
 // live = this bank's run is really going in another tab: no box
@@ -29,7 +30,8 @@ if (mode === 'other') { S['run:amex'] = { token: 'r', bank: 'amex', tabId: 'gone
 <script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
 const res = { mode }; const added = new Set();
-L.push((ch) => { const v = ch['run:fake']?.newValue; if (v && !res.startedOn) res.startedOn = (v.cards || []).map((c) => c.label).join(','); }); /* which cards a run started on */ window.__n = mode === 'others' || mode === 'nofast' ? 0 : 3; const t0 = performance.now();
+L.push((ch) => { const v = ch['run:fake']?.newValue; if (v && !res.startedOn) res.startedOn = (v.cards || []).map((c) => c.label).join(','); }); /* which cards a run started on */ window.__n = mode === 'others' || mode === 'nofast' || mode === 'late' ? 0 : 3;
+if (mode === 'late') setTimeout(() => (window.__n = 3), 2000); const t0 = performance.now();
 if (mode === 'grow') setTimeout(() => (window.__n = 5), 2500);
 new MutationObserver(() => { if (!res.shownAfterMs && box()) res.shownAfterMs = Math.round(performance.now() - t0); }).observe(document.body, { childList: true });
 const offers = [1,2,3].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
@@ -57,6 +59,7 @@ setTimeout(async () => {
   if (mode === 'others') res.ok = res.asked === 'Silver …2222' && /^× PerkIt 2 offers not added yet on Silver\. Add them/.test(res.text) && res.startedOn === 'Silver …2222';
   if (mode === 'both') res.ok = /3 offers not added yet on Gold, and 1 on Silver\. Add for all cards/.test(res.text || '');
   if (mode === 'nofast') res.ok = !res.shown && !res.asked;
+  if (mode === 'late') res.ok = /3 offers not added yet on Gold, and 2 on Silver\. Add for all cards/.test(res.text || '');
   document.title = JSON.stringify(res);
 }, 5000);
 </script></body>

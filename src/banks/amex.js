@@ -339,11 +339,13 @@
     };
   }
 
-  // The card's whole list from Amex's offers service, without scrolling: the offers to add (the
-  // request Fast mode uses) and every added offer (the request the "Added to Card" View All page
-  // makes). Read-only, and only with Fast mode on. Null if anything is off (a request fails, or the
-  // added list is shorter than Amex's own "Added to Card (N)"): then PerkIt scrolls the page.
+  // The card's whole list from Amex's offers service, without scrolling: every added offer (the
+  // request the "Added to Card" View All page makes), when the offers-to-add request (Fast mode's)
+  // says nothing is left. Read-only, and only with Fast mode on. Null if anything is off (a request
+  // fails, offers are left to add, or the added list is shorter than Amex's "Added to Card (N)"):
+  // then PerkIt scrolls the page.
   async function listFromData(ctx, card, api, run) {
+    if (run) delete run.listedFromData; // set again below only if this call gives the list
     if (!run?.fast) return null;
     const token = card.token || tokenFromUrl();
     if (!token) return null;
@@ -359,10 +361,10 @@
     const added = await call('added');
     if (!toAdd?.ok || !Array.isArray(toAdd.offers) || !added?.ok || !Array.isArray(added.offers)) return null;
     if (added.total == null || added.offers.length < added.total) return null;
-    const records = [
-      ...added.offers.filter((o) => o.type === 'MERCHANT').map((o) => ({ ...fastRecord(o), status: 'added' })),
-      ...toAdd.offers.map((o) => ({ ...fastRecord(o), status: 'available' })),
-    ];
+    // The offers still to add come as one page with no total to check it against: only trust the
+    // data when there's nothing left to add (the usual case after Fast mode); else read the page.
+    if (toAdd.offers.length) return null;
+    const records = added.offers.filter((o) => o.type === 'MERCHANT').map((o) => ({ ...fastRecord(o), status: 'added' }));
     if (records.some((r) => !r.merchant)) return null;
     run.listedFromData = card.label; // full terms included: "Read full terms" needn't open the added page
     return records;

@@ -192,14 +192,15 @@
     const today = PerkStore.ymd();
     const records = [];
     for (const o of list.values()) {
-      if (!o.merchant) return null; // not what we expect: read the page instead
+      const status = { ACTIVATED: 'added', NEW: 'available', SERVED: 'available' }[o.status];
+      if (!o.merchant || !status) return null; // not what we expect: read the page instead
       const f = PerkChaseData.fields(o, today);
       const deal = dealText(o);
       records.push({
         bankOfferId: o.id,
         merchant: o.merchant,
         ...(deal && { deal }),
-        status: o.status === 'ACTIVATED' ? 'added' : 'available',
+        status,
         ...(f.reward && { reward: f.reward }),
         ...(f.expiry && { expiry: f.expiry }),
         ...(f.site && { bankSite: f.site }),
