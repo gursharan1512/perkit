@@ -19,7 +19,7 @@ var PerkSites = {
   NOT_STORE: new Set([
     'chase.com', 'jpmorgan.com', 'jpmorganchase.com', 'americanexpress.com', 'aexp.com', 'aexp-static.com', 'amex.com',
     'citi.com', 'citibank.com', 'citicards.com', 'cardlytics.com', 'visa.com', 'mastercard.com', 'discover.com',
-    'capitalone.com', 'bankofamerica.com', 'wellsfargo.com', 'doubleclick.net', 'googleadservices.com', 'gstatic.com',
+    'capitalone.com', 'bankofamerica.com', 'wellsfargo.com', 'wf.com', 'wellsfargomedia.com', 'doubleclick.net', 'googleadservices.com', 'gstatic.com',
     'googleapis.com', 'cloudfront.net', 'akamaihd.net', 'akamaized.net', 'scene7.com', 'bit.ly', 'tinyurl.com',
     'ow.ly', 't.co', 'lnkd.in', 'linksynergy.com', 'awin1.com', 'anrdoezrs.net', 'dpbolvw.net', 'jdoqocy.com',
     'kqzyfj.com', 'tkqlhce.com', 'emjcd.com', 'sjv.io', 'pxf.io', 'impact.com', 'shareasale.com', 'rakuten.com',

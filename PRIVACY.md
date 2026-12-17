@@ -1,16 +1,17 @@
 # PerkIt privacy policy
 
-*Last updated: December 14, 2026*
+*Last updated: December 17, 2026*
 
 **Short version: your data stays on your computer. PerkIt has no server and sends nothing to anyone but your bank.**
 
 ## What PerkIt reads
 
-Only on the bank pages it supports (Chase, American Express, Citi), and only while you use them:
+Only on the bank pages it supports (Chase, American Express, Citi, Wells Fargo), and only while you use them:
 
 - The offers shown to you: store, reward, expiry, minimum spend, and whether each offer is added.
 - The card names and last 4–5 digits the bank shows next to them (for example "Freedom Unlimited …4242").
 - On Chase, Amex and Citi, the offer list the bank's own page already downloads. PerkIt keeps only the offer fields (including the store's own website, such as "nike.com", and the bank's category for the offer, such as "Dining") and drops everything else in that download (such as account details) right away.
+- On Wells Fargo, the deal list the Deals page already keeps in its memory. PerkIt keeps only the deal fields (store, reward, end date, category and the deal's own text) and drops everything else there (such as your name and card details) right away. It makes no requests of its own to Wells Fargo.
 
 **Offers for the site you're on.** When you click the PerkIt icon on a store's website, PerkIt reads that one tab's address (Chrome's "activeTab": only after your click, only that tab) to show your offers for that store. The address is used right there and never saved or sent. To light up its icon on stores you have offers for, PerkIt gives Chrome the list of those stores' websites, and Chrome itself checks the pages you open; PerkIt is not told which sites you visit. If you tell PerkIt "this store is this site" or "not this store", that choice is saved on your computer. Offers you mark "Mark used" are remembered on your computer too, until they end. Store websites from Amex's offer lists are also kept on your computer (store name and website only).
 
@@ -33,7 +34,7 @@ Bank logos in the popup come from your browser's own icon cache (Chrome's favico
 ## Permissions and why
 
 - **storage / unlimitedStorage**: save your offers and cards on your computer.
-- **Access to chase.com, americanexpress.com and online.citi.com**: read and add offers on those pages. Without the optional permission below, PerkIt runs on no other sites.
+- **Access to chase.com, americanexpress.com, online.citi.com, and web.secure / connect.secure.wellsfargo.com**: read and add offers on those pages (on Wells Fargo's account summary, only to go on to the Deals page after you sign in from PerkIt). Without the optional permission below, PerkIt runs on no other sites.
 - **favicon**: show bank and store logos from Chrome's icon cache.
 - **activeTab**: when you click the PerkIt icon, read that tab's address to show offers for that store. No access to any other tab or site, and none until you click.
 - **declarativeContent**: light up PerkIt's icon on store websites you have offers for. Chrome does the matching; PerkIt doesn't see your browsing.

@@ -255,7 +255,7 @@ async function maybeShowBox(tabId, url, now = false) {
   const best = (a, b) =>
     (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
     (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
-  const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi' };
+  const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi', wellsfargo: 'Wells Fargo' };
   // "Mark used" in the box sends back a random ref, never the offer's key (which names the card).
   // One ref per offer for as long as Chrome is open (so an older box keeps working), saved one
   // update at a time (two pages loading together don't overwrite each other's refs).

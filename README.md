@@ -9,8 +9,9 @@ Banks give you "card-linked offers" (for example *$10 back on $50 at a store*), 
 | Chase | ✅ | ✅ | ✅ |
 | American Express | ✅ | ✅ | ✅ |
 | Citi | ✅ | ✅ | ✅ |
+| Wells Fargo (Deals) | ✅ | ✅ | ✅ |
 
-More banks are planned (Bank of America, Capital One, Wells Fargo, U.S. Bank). Help is welcome: see [Adding a bank](#adding-a-bank).
+More banks are planned (Bank of America, Capital One, U.S. Bank). Help is welcome: see [Adding a bank](#adding-a-bank).
 
 ## Why PerkIt
 
@@ -18,7 +19,7 @@ More banks are planned (Bank of America, Capital One, Wells Fargo, U.S. Bank). H
 - **Fast mode (optional; Chase, Amex and Citi).** Adds each offer in about 2 seconds by sending the same request the bank's own "+" button sends, one at a time. Falls back to clicking if anything looks wrong. Your list is saved from the bank's own data where it has the whole list (no scrolling).
 - **Free and open.** No subscription, no paywall. Read every line of code.
 - **Gentle.** Adds offers one at a time with short random pauses, like a person clicking.
-- **Keeps working.** You can switch to other tabs while it runs, and run two banks at the same time. During a run it answers the bank's own "Your session is about to end" warning (Chase, Citi) or refreshes the page every few minutes (Amex), and if the bank still signs you out, it waits and continues after you sign in again.
+- **Keeps working.** You can switch to other tabs while it runs, and run two banks at the same time. During a run it answers the bank's own "Your session is about to end" warning (Chase, Citi, Wells Fargo) or refreshes the page every few minutes (Amex), and if the bank still signs you out, it waits and continues after you sign in again.
 
 ## Install
 
@@ -38,6 +39,7 @@ Works in Chrome and other Chromium browsers (Edge, Brave), version 111 or newer.
 1. Click the PerkIt icon and choose your bank. Sign in on the bank's page.
 2. On the bank's offers page, open PerkIt and tick the cards you want.
    - Amex usually lets an offer go on only one card: drag cards to set which gets first pick.
+   - Wells Fargo Deals belong to you, not to one card (they work with your eligible Wells Fargo cards), so PerkIt shows them as one "Wells Fargo card".
 3. Choose:
    - **Add offers**: adds every offer not yet added, then saves the list with each offer's terms (minimum spend, cap, exact expiry).
 
@@ -77,7 +79,7 @@ Developer notes and tests: [dev/README.md](dev/README.md).
 
 ## Disclaimer
 
-PerkIt is an independent project and is not affiliated with, endorsed by, or sponsored by JPMorgan Chase, American Express, Citi, or any other bank. Automated clicking may go against a bank's online terms, and a bank could limit your access. PerkIt only adds offers to the cards you choose, at a human pace, and never tries to get around an offer's rules, but use it at your own risk.
+PerkIt is an independent project and is not affiliated with, endorsed by, or sponsored by JPMorgan Chase, American Express, Citi, Wells Fargo, or any other bank. Automated clicking may go against a bank's online terms, and a bank could limit your access. PerkIt only adds offers to the cards you choose, at a human pace, and never tries to get around an offer's rules, but use it at your own risk.
 
 ## License
 

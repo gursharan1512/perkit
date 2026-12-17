@@ -18,7 +18,7 @@
 
 const PerkStore = {
   LATEST: 4,
-  KNOWN_BANKS: ['chase', 'amex', 'citi'],
+  KNOWN_BANKS: ['chase', 'amex', 'citi', 'wellsfargo'],
   MAX_PARALLEL: 2, // banks running at once (an 8 GB laptop is fine with two)
   SIGN_IN_WAIT_MS: 30 * 60 * 1000, // a signed-out run waits this long for you to sign in again
   key: {

@@ -20,6 +20,8 @@
 //   newOnCards(cards, api)          optional: [{label, ids}] offers not added yet on other cards, asked
 //                                   from the bank (Amex, Chase; only with Fast mode on), for the reminder
 //   listFromData(ctx, card, api, run) optional: the card's whole list from the bank's own data (no scrolling), or null
+//   liveData?                       the bank's data follows adds made by clicking (Wells Fargo), so the
+//                                   save step may still use listFromData after clicks
 //   offerElements()                 one element per offer
 //   offerId(el), readOffer(el)      facts from one offer (no card/bank fields)
 //   canAdd(el)                      not added yet, and has an add button
@@ -384,7 +386,7 @@ const PerkRunner = (() => {
   async function stepScan(ctx, card, run) {
     await report('running', `${ctx.prefix}Saving offer list…`);
     // The bank's own data, if it has the whole list (Chase, Citi, Amex): no scrolling. Else scroll and read the page.
-    const fromData = (!run.clickedHere && (await adapter.listFromData?.(ctx, card, api, run))) || null;
+    const fromData = ((!run.clickedHere || adapter.liveData) && (await adapter.listFromData?.(ctx, card, api, run))) || null;
     const load = fromData ? { complete: true } : await adapter.loadAll(ctx, card, api);
     await checkpoint(ctx, card);
     const records = (

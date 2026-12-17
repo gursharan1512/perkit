@@ -22,7 +22,7 @@ var PerkArt = {
     [/costco/i, ['#d9dde2', '#8a929c']],
     [/aadvantage/i, ['#8a97a8', '#3c4a5c']],
   ],
-  BANK: { amex: ['#2e7fcf', '#134a85'], chase: ['#2a6fd1', '#0d3b7a'], citi: ['#1f6fb5', '#0b3d6e'] },
+  BANK: { amex: ['#2e7fcf', '#134a85'], chase: ['#2a6fd1', '#0d3b7a'], citi: ['#1f6fb5', '#0b3d6e'], wellsfargo: ['#d71e28', '#8a1219'] },
 
   colors(name, bankId) {
     const hit = this.ART.find(([re]) => re.test(name || ''));

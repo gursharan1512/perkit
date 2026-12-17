@@ -26,6 +26,14 @@ const PerkBanks = {
     fast: true, // has Fast mode (src/banks/citi.js step_fastAdd)
     orderHint: '',
   },
+  wellsfargo: {
+    id: 'wellsfargo', // same id as the Wells Fargo entry in src/cards.js
+    name: 'Wells Fargo',
+    offersUrl: 'https://web.secure.wellsfargo.com/auth/deals-portal',
+    matches: (host) => host === 'web.secure.wellsfargo.com' || host === 'connect.secure.wellsfargo.com',
+    fast: false, // one click already activates a deal: nothing for Fast mode to speed up
+    orderHint: '',
+  },
 };
 
 PerkBanks.forUrl = (url) => {
