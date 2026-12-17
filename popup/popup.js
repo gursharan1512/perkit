@@ -167,34 +167,8 @@ TABS.forEach(([n, tab], i) => {
 
 // ---------- card art (generic colours by card name; no bank artwork) ----------
 
-const ART = [
-  [/platinum|delta/i, ['#e3e6ea', '#9aa3ad']],
-  [/gold/i, ['#e9c46a', '#b8862f']],
-  [/green/i, ['#5c9a78', '#2f5f46']],
-  [/blue cash|blue business|\bblue\b/i, ['#3d8bef', '#1b4fa3']],
-  [/hilton/i, ['#6b7f99', '#2e3b4e']],
-  [/marriott|bonvoy/i, ['#55555c', '#1f1f23']],
-  [/sapphire reserve/i, ['#2b3a5c', '#0c1424']],
-  [/sapphire/i, ['#3a63b0', '#162a55']],
-  [/freedom/i, ['#4a8ae0', '#1d4d9b']],
-  [/prime|amazon/i, ['#37475a', '#131a22']],
-  [/united/i, ['#2f5aa8', '#142a5c']],
-  [/southwest/i, ['#3d5fd0', '#1e2f80']],
-  [/\bink\b/i, ['#3b3f46', '#16181c']],
-  [/custom cash/i, ['#5fb3d9', '#1f6f9b']],
-  [/double cash/i, ['#4a4f57', '#1c1f24']],
-  [/strata|premier|prestige/i, ['#2a3550', '#0f1626']],
-  [/costco/i, ['#d9dde2', '#8a929c']],
-  [/aadvantage/i, ['#8a97a8', '#3c4a5c']],
-];
-const BANK_ART = { amex: ['#2e7fcf', '#134a85'], chase: ['#2a6fd1', '#0d3b7a'], citi: ['#1f6fb5', '#0b3d6e'] };
-
-function cardColors(name, bankId) {
-  const hit = ART.find(([re]) => re.test(name || ''));
-  return hit ? hit[1] : BANK_ART[bankId] || ['#8a94a3', '#4b5563'];
-}
 function paint(el, name, bankId) {
-  const [c1, c2] = cardColors(name, bankId);
+  const [c1, c2] = PerkArt.colors(name, bankId);
   el.style.setProperty('--c1', c1);
   el.style.setProperty('--c2', c2);
 }
@@ -516,7 +490,8 @@ function expiryText(o) {
   if (!date) return o.expiringSoon ? { day: 'Soon', left: '', soon: true } : { day: '', left: '', soon: false };
   const days = Math.round((new Date(date + 'T00:00') - new Date(PerkStore.ymd() + 'T00:00')) / 86400000);
   const shown = new Date(date + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const approx = o.expiry.source === 'exact' ? '' : '~';
+  // A date the bank only hinted at ("Ends soon") is a guess: say so in plain words.
+  const approx = o.expiry.source === 'exact' ? '' : 'about ';
   if (days <= 0) return { day: 'Today', left: 'last day', soon: true };
   return { day: approx + shown, left: days === 1 ? '1 day left' : `${days} days`, soon: days <= 7 };
 }
@@ -626,6 +601,18 @@ async function renderSite() {
   const best = (a, b) =>
     (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
     (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
+  const notThis = (k) => async () => {
+    await saveSiteTeach((t) => {
+      t.hidden[m.site] = [...new Set([...(t.hidden[m.site] || []), k])];
+      if (t.taught[m.site]) t.taught[m.site] = t.taught[m.site].filter((x) => x !== k);
+    });
+    renderSite();
+  };
+  // One "Not this store" for the whole list when it's all one store; else one per store.
+  const sureKeys = [...new Set(m.sure.map((o) => PerkSites.key(o.merchant)))];
+  const linked = new Set(sureKeys.length === 1 ? sureKeys : []);
+  $('siteWrong').hidden = sureKeys.length !== 1;
+  if (sureKeys.length === 1) $('siteWrong').onclick = notThis(sureKeys[0]);
   const row = (o, sure) => {
     const li = offerItem(o, cards);
     if (o.status !== 'added') {
@@ -633,15 +620,11 @@ async function renderSite() {
       li.querySelector('.deal').textContent += ` · not added yet: add it on ${PerkBanks[o.bank || cards[o.cardId]?.bank]?.name || 'your bank'} first`;
     }
     const k = PerkSites.key(o.merchant);
+    if (sure && linked.has(k)) return li;
+    if (sure) linked.add(k);
     li.querySelector('.grow').append(
       sure
-        ? rowButton('Not this store', async () => {
-            await saveSiteTeach((t) => {
-              t.hidden[m.site] = [...new Set([...(t.hidden[m.site] || []), k])];
-              if (t.taught[m.site]) t.taught[m.site] = t.taught[m.site].filter((x) => x !== k);
-            });
-            renderSite();
-          })
+        ? rowButton('Not this store', notThis(k))
         : askRow(
             rowButton(`Yes, it's this store`, async () => {
               await teach(m.site, k);
@@ -679,8 +662,7 @@ const ALL_SITES = { origins: ['https://*/*', 'http://*/*'] };
 let autoOn = false;
 function showAutoPref(on) {
   autoOn = on;
-  $('autoBox').textContent = `Offers on store sites: ${on ? 'on' : 'off'}`;
-  $('autoBox').setAttribute('aria-pressed', on);
+  $('autoBox').setAttribute('aria-checked', on);
   if (on) $('autoAsk').hidden = true;
 }
 async function setAuto(on) {
@@ -708,8 +690,7 @@ $('search').oninput = renderList;
 
 // New-offer reminders on bank pages (shown by src/core/runner.js). On unless turned off.
 function showReminderPref(on) {
-  $('reminders').textContent = `New-offer reminders: ${on ? 'on' : 'off'}`;
-  $('reminders').setAttribute('aria-pressed', on);
+  $('reminders').setAttribute('aria-checked', on);
 }
 $('reminders').onclick = async () => {
   const { prefs = {} } = await chrome.storage.local.get('prefs');

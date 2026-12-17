@@ -19,7 +19,8 @@
 
     <!-- Offers for the website you're on (only when PerkIt is opened on a store's site) -->
     <section id="siteBox" class="site-box" aria-labelledby="siteTitle" hidden>
-      <div class="site-head"><img id="siteIcon" class="site-icon" alt="" /><h2 id="siteTitle"></h2></div>
+      <div class="site-head"><img id="siteIcon" class="site-icon" alt="" /><h2 id="siteTitle" class="grow"></h2>
+        <button id="siteWrong" class="link row-link site-wrong" type="button" hidden>Not this store</button></div>
       <ul id="siteList" class="offer-list site-list"></ul>
       <p id="siteNote" class="note" hidden></p>
       <div id="autoAsk" class="auto-ask" hidden>
@@ -56,7 +57,7 @@
 
         <label id="fastRow" class="fast-row" hidden>
           <input type="checkbox" id="fastMode" />
-          <span class="grow"><strong>Fast mode</strong> <span class="muted">beta</span>
+          <span class="grow"><span class="fast-title"><strong>Fast mode</strong><span class="tag">Beta</span></span>
             <span class="fast-sub">Adds each offer in about 2 seconds, the way the bank's own button does. Turn off if anything looks wrong.</span></span>
         </label>
 
@@ -124,17 +125,16 @@
     </section>
 
     <footer>
-      Saved only on this computer ·
-      <button id="reminders" class="foot-link" type="button" aria-pressed="true"
-        title="A small box on your bank's offers page when offers aren't added yet">New-offer reminders: on</button>
-      ·
-      <button id="autoBox" class="foot-link" type="button" aria-pressed="false"
-        title="A small box on a store's website when you have an offer there">Offers on store sites: off</button>
+      <button id="reminders" class="switch" type="button" role="switch" aria-checked="true"
+        title="A small box on your bank's offers page when offers aren't added yet"><span class="track" aria-hidden="true"></span>New-offer reminders</button>
+      <button id="autoBox" class="switch" type="button" role="switch" aria-checked="false"
+        title="A small box on a store's website when you have an offer there"><span class="track" aria-hidden="true"></span>Offers on store sites</button>
     </footer>
 
     <script src="../src/storage.js"></script>
     <script src="../src/offers.js"></script>
     <script src="../src/sites.js"></script>
+    <script src="../src/cardart.js"></script>
     <script src="../src/cards.js"></script>
     <script src="../src/banks/index.js"></script>
     <script src="popup.js"></script>

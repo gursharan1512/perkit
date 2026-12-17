@@ -6,7 +6,7 @@
 // shadow root: the site can't style it or read it, and PerkIt doesn't read the site's page.
 // Everything it shows comes from `data`; it never sends anything anywhere.
 //
-// data = { site, open, logo, maybe, offers: [{ merchant, deal, card, expires, soon, added, bank }] }
+// data = { site, open, logo, maybe, offers: [{ merchant, deal, card, colors, expires, soon, added, bank }] }
 // open = true: the full box (first page on this site); false: just the small tab.
 // maybe = true: offers whose store has the same name as this site, but PerkIt isn't sure it's the
 // same store: the box asks "Same store?" Yes (remembered: a sure match from now on) / No (not again here).
@@ -25,59 +25,69 @@ function perkitShowBox(data) {
   :host { all: initial; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
+  /* Same look as PerkIt's boxes on bank pages (src/core/runner.js) and the popup's colours. */
   .box, .pill {
-    --bg: #ffffff; --fg: #14161a; --muted: #6b7280; --line: #e5e7eb; --accent: #0b7a72; --soft: #e2f3f1; --warn: #b45309;
-    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; color: var(--fg);
+    --bg: #ffffff; --fg: #14161a; --muted: #6b7280; --line: #e5e7eb; --soft: #f1f2f4;
+    --accent: #0b7a72; --accent-fg: #ffffff; --accent-soft: #e2f3f1; --warn: #b45309;
+    --shadow: 0 10px 30px rgba(16, 24, 40, 0.18);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--fg);
     -webkit-font-smoothing: antialiased;
   }
   @media (prefers-color-scheme: dark) {
-    .box, .pill { --bg: #1b1d21; --fg: #f3f4f6; --muted: #9ca3af; --line: #2a2d33; --accent: #2fbfae; --soft: #11302c; --warn: #fbbf24; }
+    .box, .pill { --bg: #1b1d21; --fg: #f3f4f6; --muted: #9ca3af; --line: #2a2d33; --soft: #2a2d33;
+      --accent: #2fbfae; --accent-fg: #04231f; --accent-soft: #11302c; --warn: #fbbf24; --shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
   }
   .box {
-    width: 320px; max-height: 70vh; display: flex; flex-direction: column; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.18);
-    overflow: hidden; animation: in .18s ease-out;
+    width: 312px; max-height: 70vh; display: flex; flex-direction: column; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden;
   }
+  @media (prefers-reduced-motion: no-preference) { .box { animation: in .18s ease-out; } }
   @keyframes in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-  .head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 14px; }
-  .head img { width: 20px; height: 20px; border-radius: 5px; }
-  .head .t { flex: 1; font-weight: 700; font-size: 13.5px; }
-  .head .t span { color: var(--muted); font-weight: 500; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
-  .x { color: var(--muted); text-align: center; }
-  .x:hover { background: var(--line); color: var(--fg); }
-  ul { list-style: none; margin: 0; padding: 0 8px; overflow-y: auto; }
-  li { display: flex; gap: 10px; padding: 9px 6px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .brand { display: flex; align-items: center; gap: 7px; padding: 12px 14px 0; font-weight: 700; font-size: 14px; }
+  .brand img { width: 18px; height: 18px; border-radius: 4px; }
+  .store { padding: 8px 14px 10px; }
+  .store h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
+  .store p { margin: 1px 0 0; color: var(--muted); font-size: 12px; }
+  ul { list-style: none; margin: 0 10px; padding: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+  li { display: grid; grid-template-columns: 30px 1fr auto; column-gap: 10px; padding: 10px 10px 10px 8px; align-items: start; }
   li + li { border-top: 1px solid var(--line); }
-  .g { flex: 1; min-width: 0; }
-  .m { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .card { margin-top: 2px; font-size: 12px; color: var(--muted); }
-  .card b { color: var(--fg); font-weight: 600; }
-  .not { color: var(--warn); font-size: 12px; }
-  .e { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .art {
+    width: 30px; height: 20px; margin-top: 1px; border-radius: 3.5px; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  }
+  .art::before { content: ""; position: absolute; left: 4px; top: 7px; width: 6px; height: 4.5px; border-radius: 1px; background: rgba(255, 220, 140, 0.85); }
+  .g { min-width: 0; }
+  .card { font-weight: 700; font-size: 13.5px; line-height: 1.3; }
+  .not .card { font-weight: 600; color: var(--muted); }
+  .d { margin-top: 1px; }
+  .m { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .warn { margin-top: 2px; color: var(--warn); font-size: 12px; }
+  .e { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; line-height: 1.6; }
   .e.soon { color: var(--warn); }
-  .foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px 11px; font-size: 11.5px; color: var(--muted); }
-  .hide { padding: 6px 12px; border-radius: 8px; background: var(--soft); color: var(--accent); font-weight: 650; font-size: 12.5px; }
-  .hide:hover { filter: brightness(0.96); }
-  .ask { display: flex; align-items: center; gap: 8px; margin: 2px 12px 4px; padding: 9px 10px; border-radius: 10px; background: var(--soft); }
+  .ask { display: flex; align-items: center; gap: 8px; margin: 10px 10px 0; padding: 9px 10px; border-radius: 10px; background: var(--accent-soft); }
   .ask span { flex: 1; font-weight: 600; font-size: 12.5px; }
-  .ask button { padding: 5px 12px; border-radius: 8px; font-weight: 650; font-size: 12.5px; }
-  .yes { background: var(--accent); color: var(--bg); }
-  .no { border: 1px solid var(--line); background: var(--bg); }
+  .btn { padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 13px; line-height: 1.2; }
+  .primary { background: var(--accent); color: var(--accent-fg); }
+  .secondary { background: var(--soft); color: var(--fg); }
+  .foot { display: flex; justify-content: flex-end; padding: 10px 10px 10px; }
   .pill {
     display: flex; align-items: center; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.16); font-weight: 600;
+    border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); font-weight: 600;
   }
   .open { display: flex; align-items: center; gap: 7px; padding: 7px 4px 7px 8px; }
-  .pill img { width: 18px; height: 18px; border-radius: 5px; }
+  .pill img { width: 18px; height: 18px; border-radius: 4px; }
   .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #16a34a; }
-  .pill .x { width: 24px; height: 24px; margin-right: 4px; font-size: 16px; line-height: 24px; border-radius: 50%; }
+  .x { width: 24px; height: 24px; margin-right: 4px; font-size: 16px; line-height: 24px; border-radius: 50%; color: var(--muted); text-align: center; }
+  .x:hover { background: var(--soft); color: var(--fg); }
 </style>
-<div class="box" hidden>
-  <div class="head"><img alt="" /><div class="t">Your offers <span></span></div></div>
+<div class="box" hidden role="dialog" aria-label="PerkIt offers for this store">
+  <div class="brand"><img alt="" />PerkIt</div>
+  <div class="store"><h2></h2><p></p></div>
   <ul></ul>
-  <div class="ask" hidden><span></span><button class="yes" type="button">Yes</button><button class="no" type="button">No</button></div>
-  <div class="foot"><span>Private · PerkIt</span><button class="hide" type="button">Hide for now</button></div>
+  <div class="ask" hidden><span></span><button class="btn primary yes" type="button">Yes</button><button class="btn secondary no" type="button">No</button></div>
+  <div class="foot"><button class="btn secondary hide" type="button">Hide for now</button></div>
 </div>
 <div class="pill" hidden>
   <button class="open" type="button" title="Show your PerkIt offers for this store"><img alt="" /><span class="dot"></span><span class="pt"></span></button>
@@ -88,29 +98,39 @@ function perkitShowBox(data) {
   const box = $('.box');
   const pill = $('.pill');
   root.querySelectorAll('img').forEach((i) => (i.src = data.logo));
+  // The store's name once, at the top (the shortest name the bank uses for it).
+  const store = data.offers.map((o) => o.merchant).sort((a, b) => a.length - b.length)[0] || data.site;
+  $('h2').textContent = store;
   const label = (maybe) => {
-    $('.t').firstChild.textContent = maybe ? 'Maybe your offers ' : 'Your offers ';
-    $('.t span').textContent = `for ${data.site}`;
+    $('.store p').textContent = maybe ? `Maybe for ${data.site}` : `${n === 1 ? '1 offer' : `${n} offers`} on ${data.site}`;
     $('.pt').textContent = (n === 1 ? '1 offer here' : `${n} offers here`) + (maybe ? '?' : '');
     $('.ask').hidden = !maybe;
   };
-  if (data.maybe) $('.ask span').textContent = `Is this ${data.offers[0]?.merchant || 'the store'}'s website?`;
+  if (data.maybe) $('.ask span').textContent = `Is this ${store}'s website?`;
   label(!!data.maybe);
 
+  // One row per offer, card first: which card to pay with is the point.
   for (const o of data.offers) {
     const li = document.createElement('li');
-    li.innerHTML = '<div class="g"><div class="m"></div><div class="d"></div><div class="card"></div></div><div class="e"></div>';
-    li.querySelector('.m').textContent = o.merchant;
+    if (!o.added) li.className = 'not';
+    li.innerHTML = '<span class="art"></span><div class="g"><div class="card"></div><div class="d"></div></div><div class="e"></div>';
+    const art = li.querySelector('.art');
+    art.style.setProperty('--c1', o.colors?.[0] || '#8a94a3');
+    art.style.setProperty('--c2', o.colors?.[1] || '#4b5563');
+    li.querySelector('.card').textContent = o.card;
     li.querySelector('.d').textContent = o.deal;
-    const card = li.querySelector('.card');
-    if (o.added) {
-      card.append('Use ');
-      const b = document.createElement('b');
-      b.textContent = o.card;
-      card.append(b);
-    } else {
-      card.className = 'not';
-      card.textContent = `Not added yet on ${o.card}: add it on ${o.bank} first`;
+    const g = li.querySelector('.g');
+    if (o.merchant !== store) {
+      const m = document.createElement('div');
+      m.className = 'm';
+      m.textContent = o.merchant;
+      g.append(m);
+    }
+    if (!o.added) {
+      const w = document.createElement('div');
+      w.className = 'warn';
+      w.textContent = `Not added yet: add it on ${o.bank} first`;
+      g.append(w);
     }
     const e = li.querySelector('.e');
     e.textContent = o.expires || '';

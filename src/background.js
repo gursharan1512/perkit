@@ -14,7 +14,7 @@
 //    page finishes loading, PerkIt checks its site name against your offers, on this computer.
 //    If you have an offer there, it shows a small box on that page (src/sitebox.js). Otherwise it
 //    does nothing. Site names are never saved (only, until Chrome closes, which stores showed the box).
-importScripts('sites.js', 'offers.js', 'sitebox.js');
+importScripts('sites.js', 'offers.js', 'cardart.js', 'sitebox.js');
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });
@@ -208,6 +208,7 @@ async function maybeShowBox(tabId, url) {
     merchant: o.merchant,
     deal: PerkOffers.describe(o),
     card: cardName(cards[o.cardId], o.cardId),
+    colors: PerkArt.colors(cards[o.cardId]?.product || cards[o.cardId]?.label, o.bank || cards[o.cardId]?.bank),
     added: o.status === 'added',
     bank: BANK[o.bank || cards[o.cardId]?.bank] || 'your bank',
     ...expiryText(o, today),

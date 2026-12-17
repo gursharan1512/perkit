@@ -26,6 +26,7 @@ node dev/tests/sites.test.js src/sites.js
 - `dev/tests/amexfast/page.html?m=ok|broken`: Amex Fast mode on a fake Amex page + offers service, served at the real Amex address by `dev/tests/amexfast/serve.py` (instructions inside; needs `--host-resolver-rules` and `--ignore-certificate-errors`).
 - `dev/tests/citifast/products-offers/merchantoffers/index.html?m=ok|broken|details`: Citi Fast mode on a fake Citi page + server: enroll requests carry Citi's headers, terms read, page reloads, all saved; `broken` = server errors, falls back to clicking. `details` = "Read full terms" on: offers added before get their terms by Fast mode, no pop-ups.
 - `dev/tests/session/finders.html`, `run.html`, `amex.html`: staying signed in during runs: the real Chase/Citi adapters find "Stay signed in"/"Continue Session"; it's pressed only during a run; Amex-style periodic reload continues the same run.
+- Card colours (`src/cardart.js`): the small card pictures, shared by the popup and the box on store sites.
 - Welcome page (`welcome/`): opened once by src/background.js on first install. Load PerkIt in a fresh test Chrome (see sitebox/run.mjs for how) to see it.
 - `dev/tests/sitebox/run.mjs`: the box on store sites, end to end in a throwaway Chrome (instructions inside): full box on the first page of a store you have an offer for, small tab on the next page, nothing on other sites. "Hide for now" folds the box into the tab; × on the tab closes it until Chrome restarts.
 - `dev/tests/signin/index.html`: runs the real runner with a fake bank that signs out after 3 adds;

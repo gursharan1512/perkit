@@ -94,7 +94,7 @@ window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='maybetest') re
   document.querySelector('#siteList .row-link').click(); await wait(400);
   res.push('buttons:'+[...document.querySelectorAll('#siteList .row-link')].map(b=>b.textContent).join('+'));
   res.push('after yes:'+$('siteTitle').textContent+' auto ask:'+!$('autoAsk').hidden+' saved:'+JSON.stringify(store.siteTeach));
-  document.querySelector('#siteList .row-link').click(); await wait(400);
+  $('siteWrong').click(); await wait(400);
   res.push('after not:'+(!$('siteBox').hidden)+' saved:'+JSON.stringify(store.siteTeach));
   document.title=res.join(' ;; ');
 },800));
