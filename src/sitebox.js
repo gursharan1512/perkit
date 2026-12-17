@@ -63,8 +63,8 @@ function perkitShowBox(data) {
   .d { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; line-height: 1.35; letter-spacing: -0.005em; }
   .e { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
   .e.soon { color: var(--warn); }
-  .u { flex: none; margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-  .u:hover { color: var(--fg); text-decoration: underline; }
+  .u { flex: none; align-self: center; margin-left: auto; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 16px; white-space: nowrap; cursor: pointer; }
+  .u:hover { color: var(--fg); border-color: var(--muted); background: var(--soft); }
   .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; color: var(--muted); font-size: 12px; }
   .pick button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .pick button.cancel { border: 0; padding: 3px 4px; color: var(--muted); font-weight: 500; text-decoration: underline; }
