@@ -19,6 +19,13 @@ importScripts('sites.js', 'offers.js', 'cardart.js', 'sitebox.js');
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });
   if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string') siteBoxChoice(msg.action, msg.site, sender.tab.url);
+  // From the popup ("Show it again"): open the box on that tab now, without a reload.
+  if (msg?.cmd === 'showSiteBox' && !sender.tab && Number.isInteger(msg.tabId)) {
+    chrome.tabs
+      .get(msg.tabId)
+      .then((tab) => tab?.url && maybeShowBox(tab.id, tab.url, true))
+      .catch(() => {});
+  }
 });
 
 // ---------- icon light-up ----------
@@ -169,7 +176,7 @@ function expiryText(o, today) {
   return { expires: days <= 0 ? 'Today' : days <= 7 ? `${shown} · ${days}d` : shown, soon: days <= 7 };
 }
 
-async function maybeShowBox(tabId, url) {
+async function maybeShowBox(tabId, url, now = false) {
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   if (!prefs.siteBox || !url) return;
   const h = PerkSites.host(url);
@@ -197,8 +204,8 @@ async function maybeShowBox(tabId, url) {
   // First page on this site since Chrome started: the full box. Later pages: the small tab.
   // Closed with ×: nothing until Chrome restarts. (Kept in session storage: gone when Chrome closes.)
   const { boxSeen = {} } = await chrome.storage.session.get('boxSeen');
-  if (boxSeen[site] === 'closed') return;
-  const open = !boxSeen[site];
+  if (boxSeen[site] === 'closed' && !now) return;
+  const open = now || !boxSeen[site]; // now: you asked for it from the popup
   boxSeen[site] = 'seen';
   await chrome.storage.session.set({ boxSeen });
 

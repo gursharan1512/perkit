@@ -599,7 +599,10 @@ async function renderSite() {
       const { siteBoxOff: off = {} } = await chrome.storage.local.get('siteBoxOff');
       delete off[here];
       await chrome.storage.local.set({ siteBoxOff: off });
+      // Show the box on the page right away (no reload needed), and get the popup out of its way.
+      await chrome.runtime.sendMessage({ cmd: 'showSiteBox', tabId }).catch(() => {});
       renderSite();
+      window.close();
     };
     $('boxOff').hidden = !autoOn;
   }

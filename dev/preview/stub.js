@@ -50,7 +50,7 @@ const amexCards = [
 const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
 window.chrome = {
   permissions: { contains: async () => sc === 'boxoff', request: async () => true, remove: async () => true },
-  runtime: { getManifest: () => ({ version: '0.6.0' }), getURL: (u) => u.includes('chase') ? 'https://secure.chase.com/favicon.ico' : 'https://www.americanexpress.com/favicon.ico' },
+  runtime: { sendMessage: async () => {}, getManifest: () => ({ version: '0.6.0' }), getURL: (u) => u.includes('chase') ? 'https://secure.chase.com/favicon.ico' : 'https://www.americanexpress.com/favicon.ico' },
   storage: { local: {
     get: async (keys) => { const ks = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {}); const r = {}; ks.forEach((k) => k in store && (r[k] = clone(store[k]))); return r; },
     set: async (o) => Object.assign(store, clone(o)), remove: async () => {},
