@@ -93,12 +93,21 @@ async function showBankList() {
   await renderBankTiles();
 }
 
+// Is this bank's last message still worth showing? A finished run's "Added 8 offers." for
+// 15 minutes, a stop or error for 6 hours; a run that's going (or waiting for sign-in) always.
+function fresh(status) {
+  if (!status?.text) return false;
+  if (status.state === 'running' || status.state === 'waiting') return true;
+  const age = Date.now() - (status.at || 0);
+  return age < (status.state === 'done' ? 15 * 60 * 1000 : 6 * 3600 * 1000);
+}
+
 // Back to the bank's own screen (cards, or the run's progress).
 async function showBankView() {
   listView = false;
   await checkTab();
   const status = await PerkStore.getStatus(viewing);
-  if (running || status?.state === 'waiting' || ready) showStatus(status);
+  if (running || status?.state === 'waiting' || (ready && fresh(status))) showStatus(status);
 }
 
 // Another bank's run (in another tab), picked from "All banks": its progress and Stop, here.
@@ -1112,8 +1121,8 @@ chrome.storage.onChanged.addListener((changes) => {
       status.text = `Your last ${name} run stopped before it finished. Press Add offers to continue; offers already added are skipped.`;
     }
   }
-  // This bank's last message (each bank keeps its own), on its own page.
-  if (running || status?.state === 'waiting' || ready) showStatus(status);
+  // This bank's last message (each bank keeps its own), on its own page, while it's recent.
+  if (running || status?.state === 'waiting' || (ready && fresh(status))) showStatus(status);
   await renderList();
   await renderSite();
   setTab('add');

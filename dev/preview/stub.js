@@ -47,7 +47,7 @@ const store = {
   cardSettings: { 'chase|4444': { hidden: true } },
   ...(sc === 'boxclosed' ? { prefs: { siteBox: true } } : {}),
   ...(sc === 'boxoff' ? { prefs: { siteBox: true }, siteBoxOff: { 'massageenvy.com': true } } : {}),
-  'status:amex': sc === 'run' ? { state: 'running', text: 'Platinum Card® …11001: adding offer 3 of 41…' } : sc === 'add' ? { state: 'done', text: 'Added 2 offers.' } : null,
+  'status:amex': sc === 'run' ? { state: 'running', text: 'Platinum Card® …11001: adding offer 3 of 41…' } : sc === 'add' ? { state: 'done', text: 'Added 2 offers.', at: Date.now() - 60000 } : sc === 'addold' ? { state: 'done', text: 'Added 8 offers.', at: Date.now() - 20 * 3600 * 1000 } : null,
 };
 const amexCards = [
   { label: 'Platinum Card® …11001', index: 0, token: 'a' },
