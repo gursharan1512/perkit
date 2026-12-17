@@ -6,6 +6,7 @@ const cards = {
   'amex-11001': { id: 'amex-11001', bank: 'amex', label: 'Platinum Card® …11001', product: 'Platinum Card®', last4: '11001' },
   'amex-22004': { id: 'amex-22004', bank: 'amex', label: 'Blue Cash Everyday® …22004', product: 'Blue Cash Everyday®', last4: '22004' },
   'chase-3333': { id: 'chase-3333', bank: 'chase', label: 'Freedom Unlimited …3333', product: 'Freedom Unlimited', last4: '3333' },
+  'chase-5555': { id: 'chase-5555', bank: 'chase', label: 'Prime Visa …5555', product: 'Prime Visa', last4: '5555' },
 };
 const off = (merchant, cardId, status, deal, minSpend, max, exp, est) => ({ merchant, cardId, status, deal, terms: { minSpend, maxReward: max }, expiry: { date: d(exp), source: est ? 'daysLeft' : 'exact' } });
 const offers = {};
@@ -21,6 +22,12 @@ const offers = {};
   // "Offers for this site" scenes (?s=site|maybe|nosite)
   { ...off('Massage Envy', 'chase-3333', 'available', '$20 cash back', 100, null, 30), bankSite: 'www.massageenvy.com' },
   off('Nike', 'chase-3333', 'added', '10% cash back', null, 20, 25), // no website known: "maybe" on nike.com
+  // the same offer on several cards: one row in My offers (3 cards: all shown; 4: two and "+2")
+  off('Nordstrom', 'amex-22004', 'added', 'Earn $50 back', 200, null, 60),
+  off('Nordstrom', 'chase-3333', 'added', 'Earn $50 back', 200, null, 60),
+  off('Levi\'s', 'amex-22004', 'added', 'Earn $35 back', 175, null, 80),
+  off('Levi\'s', 'chase-3333', 'added', 'Earn $35 back', 175, null, 80),
+  off('Levi\'s', 'chase-5555', 'added', 'Earn $35 back', 175, null, 80),
 ].forEach((o, i) => (offers['k' + i] = o));
 offers.k3.bankSite = 'massageenvy.com';
 // schema 4: one cards/offers list per bank

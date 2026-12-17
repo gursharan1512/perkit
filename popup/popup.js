@@ -503,8 +503,9 @@ const byExpiry = (a, b) =>
 // A steady colour per store (used for bank letter logos in My cards).
 const hue = (s) => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 
-// One offer: store, deal, which card, when it ends. Used by My offers and the site box.
-function offerItem(o, cards) {
+// One offer: store, deal, which card(s), when it ends. Used by My offers and the site box.
+// `also` = the same offer on your other cards (My offers shows it once, with every card).
+function offerItem(o, cards, also = []) {
   // Card name without digits ("Freedom Unlimited"); search still matches the full name.
   const full = cards[o.cardId]?.label || o.cardId;
   const card = cards[o.cardId];
@@ -518,6 +519,40 @@ function offerItem(o, cards) {
   li.querySelector('.deal').textContent = PerkOffers.describe(o);
   paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
   li.querySelector('.cn').textContent = PerkOffers.cardName(card?.product || PerkStore.parseCardLabel(full).product || full);
+  if (also.length) {
+    // Two cards, then "+N" (click for the rest): each offer stays one line of cards.
+    const row = document.createElement('span');
+    row.className = 'card-chips';
+    li.querySelector('.card-chip').replaceWith(row);
+    const chip = (x) => {
+      const c = cards[x.cardId];
+      const el = document.createElement('span');
+      el.className = 'card-chip';
+      el.innerHTML = '<span class="mini-art"></span><span class="cn"></span>';
+      paint(el.querySelector('.mini-art'), c?.product || c?.label, c?.bank);
+      const lab = c?.label || x.cardId;
+      el.querySelector('.cn').textContent = PerkOffers.cardName(c?.product || PerkStore.parseCardLabel(lab).product || lab);
+      return el;
+    };
+    const all = [o, ...also];
+    const few = all.length <= 3;
+    row.append(...(few ? all : all.slice(0, 2)).map(chip));
+    if (!few) {
+      row.classList.add('one-line');
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'more-cards';
+      more.textContent = `+${all.length - 2}`;
+      const names = all.slice(2).map((x) => chip(x).textContent);
+      more.title = `Also on ${names.join(', ')}`;
+      more.setAttribute('aria-label', `Show ${all.length - 2} more cards`);
+      more.onclick = () => {
+        row.classList.remove('one-line');
+        more.replaceWith(...all.slice(2).map(chip));
+      };
+      row.append(more);
+    }
+  }
 
   // "Jan 3", or "Dec 16 · 3 days" when it ends within a week.
   const exp = expiryText(o);
@@ -536,6 +571,18 @@ const rowButton = (text, onclick) => {
   return b;
 };
 
+// [[offer, same offer on another card, …], …]
+function groupOffers(offers) {
+  const by = new Map();
+  for (const o of offers) {
+    const k = [o.merchantKey || PerkOffers.merchantKey(o.merchant), PerkOffers.describe(o), o.expiry?.date || ''].join('|');
+    if (!by.has(k)) by.set(k, []);
+    const g = by.get(k);
+    if (!g.some((x) => x.cardId === o.cardId)) g.push(o);
+  }
+  return [...by.values()];
+}
+
 async function renderList() {
   const { cards, offers } = await PerkStore.getAll();
   const today = PerkStore.ymd();
@@ -543,15 +590,14 @@ async function renderList() {
 
   const fullName = (o) => cards[o.cardId]?.label || o.cardId;
   const live = Object.values(offers).filter((o) => PerkStore.isLive(o, today));
-  const list = live
-    .filter((o) => o.status === 'added') // My offers lists added offers only
-    .filter((o) => !q || [o.merchant, o.deal, PerkOffers.describe(o), fullName(o)].join(' ').toLowerCase().includes(q))
-    .sort(byExpiry);
+  // The same offer on several cards (same store, deal and end date) is one row with every card.
+  const groups = groupOffers(live.filter((o) => o.status === 'added')); // My offers lists added offers only
+  const list = groups
+    .filter((g) => !q || g.some((o) => [o.merchant, o.deal, PerkOffers.describe(o), fullName(o)].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => byExpiry(a[0], b[0]));
 
-  $('list').replaceChildren(
-    ...list.map((o) => offerItem(o, cards))
-  );
-  const added = live.filter((o) => o.status === 'added');
+  $('list').replaceChildren(...list.map(([o, ...also]) => offerItem(o, cards, also)));
+  const added = groups.map((g) => g[0]); // offers, not cards
   $('count').textContent = added.length || '';
   renderSummary(added);
   $('empty').hidden = list.length > 0;
