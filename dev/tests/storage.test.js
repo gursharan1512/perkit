@@ -182,4 +182,12 @@ function load(chrome) {
   assert.ok(d['cards:chase']['chase-4242'] && d['cards:chase']['chase-4242'].bank === 'chase', 'card without bank kept');
   assert.ok(d['offers:chase']['chase|chase-4242|A'] && d['offers:chase']['chase|chase-4242|B'], 'old and newer offers both kept');
   console.log('ok review fixes');
+
+  // Wells Fargo terms (whole) replace old ones, so a wrong min spend goes back to none.
+  {
+    const P = load(makeChrome({}));
+    assert.deepEqual(P.mergeTerms({ minSpend: 35, maxReward: 9, text: 'x' }, { minSpend: null, maxReward: 9, text: 'x', whole: true }), { minSpend: null, maxReward: 9, text: 'x' });
+    assert.deepEqual(P.mergeTerms({ minSpend: 35 }, { minSpend: null, maxReward: 9 }), { minSpend: 35, maxReward: 9 }); // others: unknown never replaces known
+  }
+  console.log('ok whole terms');
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

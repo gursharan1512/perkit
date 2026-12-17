@@ -257,8 +257,14 @@ const PerkStore = {
 
   // New facts win, but a known value is never replaced by "unknown" (e.g. the details
   // page's full terms text stays when Chase's list has no text for that offer).
+  // `whole` (Wells Fargo: the deal's full text, read fresh every time) replaces the old terms entirely,
+  // so a value read wrong before can go back to "none".
   mergeTerms(old, neu) {
     if (!neu) return old || undefined;
+    if (neu.whole) {
+      const { whole, ...rest } = neu;
+      return rest;
+    }
     if (!old) return neu;
     const out = { ...old };
     for (const [k, v] of Object.entries(neu)) if (v != null && v !== '') out[k] = v;

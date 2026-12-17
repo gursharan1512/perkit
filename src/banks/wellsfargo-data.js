@@ -123,7 +123,8 @@ var PerkWFData = {
       deal: this.dealText(o),
       expiry: date ? { date, source: 'exact', raw: o.end, seenAt: today } : null,
       category: o.category || null,
-      terms: o.text ? { ...t, place: null, text: o.text, from: 'details' } : t.channel ? { channel: t.channel } : null,
+      // The whole text every time: replaces what was saved before (PerkStore.mergeTerms).
+      terms: o.text ? { ...t, place: null, text: o.text, from: 'details', whole: true } : t.channel ? { channel: t.channel } : null,
     };
   },
 };
