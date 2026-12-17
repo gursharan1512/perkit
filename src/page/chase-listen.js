@@ -8,6 +8,9 @@
 // Fast mode (opt-in, see the bottom): on request, sends Chase the same "click" event its "+"
 // button sends (that event is what adds the offer), to Chase only. The offer tokens it needs
 // come from the same download and stay in this page's memory; they never reach PerkIt.
+// Also on request (new-offer reminder, Fast mode on): asks Chase for your OTHER cards' offer lists
+// the same way the page asks for the card on screen (read-only), and passes back only which offers
+// aren't added yet. The page's request headers it repeats stay in this page's memory.
 
 (() => {
   if (window.__perkitChaseListen) return;
@@ -50,15 +53,26 @@
   const XHR = XMLHttpRequest.prototype;
   const open = XHR.open;
   const sendXhr = XHR.send;
+  const setHeader = XHR.setRequestHeader;
   XHR.open = function (method, url) {
     try {
       this.__perkitUrl = absolute(url);
+      this.__perkitGet = String(method).toUpperCase() === 'GET';
     } catch {}
     return open.apply(this, arguments);
+  };
+  // The headers of the page's own offers request (for asking about your other cards). Only for
+  // that request; kept in this page's memory.
+  XHR.setRequestHeader = function (k, v) {
+    try {
+      if (wanted(this.__perkitUrl || '')) (this.__perkitHeaders ||= {})[k] = String(v);
+    } catch {}
+    return setHeader.apply(this, arguments);
   };
   XHR.send = function () {
     try {
       if (wanted(this.__perkitUrl || '')) {
+        noteListRequest(this);
         this.addEventListener('load', () => {
           try {
             if (this.status < 200 || this.status >= 300) return;
@@ -158,6 +172,50 @@
     });
   }
 
+  // ---------- your other cards' lists (new-offer reminder) ----------
+
+  // The page's latest request for ONE card's whole list: path-params names the card's account,
+  // e.g. {"...": "<customer>", "...": ["<account>"]}. Repeated with another account to ask about it.
+  let listRequest = null; // { url, headers, key }
+  function noteListRequest(x) {
+    const h = x.__perkitHeaders;
+    if (!x.__perkitGet || !h || !h['path-params'] || new URL(x.__perkitUrl).origin !== location.origin) return;
+    try {
+      const pp = JSON.parse(h['path-params']);
+      const key = Object.keys(pp).find((k) => Array.isArray(pp[k]) && pp[k].length === 1 && /^\d{1,20}$/.test(String(pp[k][0])));
+      if (key) listRequest = { url: x.__perkitUrl, headers: { ...h }, key };
+    } catch {}
+  }
+
+  function readList(account) {
+    const r = listRequest;
+    const pp = JSON.parse(r.headers['path-params']);
+    pp[r.key] = [account];
+    return new Promise((resolve) => {
+      const x = new XMLHttpRequest();
+      open.call(x, 'GET', r.url);
+      for (const [k, v] of Object.entries(r.headers)) {
+        if (k === 'path-params') setHeader.call(x, k, JSON.stringify(pp));
+        else if (/request-id/i.test(k)) setHeader.call(x, k, crypto.randomUUID());
+        else setHeader.call(x, k, v);
+      }
+      x.timeout = 20000;
+      x.onload = () => {
+        try {
+          if (x.status !== 200) return resolve(null);
+          const group = D.extract(JSON.parse(x.responseText)).find((g) => g.account === account);
+          // Only the whole list counts (as many offers as Chase says the card has).
+          if (!group || !(group.total > 0) || group.offers.length < group.total) return resolve(null);
+          resolve(group.offers.filter((o) => o.status && o.status !== 'ACTIVATED').map((o) => o.id));
+        } catch {
+          resolve(null);
+        }
+      };
+      x.onerror = x.ontimeout = () => resolve(null);
+      sendXhr.call(x); // the original send: this answer isn't passed on as the page's own list
+    });
+  }
+
   const reply = (id, result) => document.dispatchEvent(new CustomEvent(`${FAST}-result`, { detail: JSON.stringify({ id, ...result }) }));
 
   document.addEventListener(FAST, async (e) => {
@@ -168,6 +226,18 @@
       return;
     }
     const { id, cmd, account, offerId } = msg || {};
+    if (cmd === 'listReady') return reply(id, { ok: !!listRequest });
+    if (cmd === 'others') {
+      const accounts = Array.isArray(msg.accounts) ? msg.accounts.filter((a) => typeof a === 'string' && /^\d{1,20}$/.test(a)).slice(0, 8) : [];
+      if (!listRequest || !accounts.length) return reply(id, { ok: false });
+      const out = [];
+      for (const a of accounts) {
+        const ids = await readList(a);
+        if (ids) out.push({ account: a, ids });
+        await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
+      }
+      return reply(id, { ok: true, cards: out });
+    }
     const list = typeof account === 'string' ? tokens.get(account) : null;
     if (cmd === 'ready') return reply(id, { ok: !!eci && !!list?.size });
     if (cmd !== 'add') return;

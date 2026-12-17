@@ -70,8 +70,23 @@
       for (const o of offers) known.set(o.id, o);
       pageData.set(d.account, known);
       if (whole) fullList.add(d.account);
+      if (whole) rememberAccount(d.account);
     } catch {}
   });
+
+  // Which Chase account id each of your cards has (card name -> id), saved on your computer when a
+  // card's list is shown, so the new-offer reminder can ask Chase about your other cards.
+  async function rememberAccount(account) {
+    await sleep(300); // after this script has finished loading (currentCard is defined below)
+    const ok = await waitFor(() => accountIdFromUrl() === account && !!currentCard(), 5000);
+    const label = ok && currentCard();
+    if (!label || accountIdFromUrl() !== account) return;
+    const { accountIds = {} } = await chrome.storage.local.get('accountIds');
+    const mine = accountIds.chase || {};
+    if (mine[label] === account) return;
+    const next = Object.fromEntries([...Object.entries(mine).filter(([l, a]) => l !== label && a !== account), [label, account]].slice(-20));
+    await chrome.storage.local.set({ accountIds: { ...accountIds, chase: next } });
+  }
   document.dispatchEvent(new CustomEvent('perkit:chase-data-request')); // anything seen before PerkIt started
 
   const dataFor = (id) => {
@@ -485,6 +500,32 @@
 
   const FAST = 'perkit:chase-fast';
 
+  // For the new-offer reminder (Fast mode on): your other cards' offers not added yet, from Chase's
+  // own offers service, asked the same way the page asks for the card on screen (read-only, one
+  // request per card). Only cards whose account id PerkIt has seen. [{label, ids}] or null.
+  async function newOnCards(cards, api) {
+    const { accountIds = {} } = await chrome.storage.local.get('accountIds');
+    const known = accountIds.chase || {};
+    const shown = accountIdFromUrl();
+    const want = cards.map((c) => ({ label: c.label, account: known[c.label] })).filter((c) => c.account && c.account !== shown);
+    if (!want.length) return null;
+    let ready = false;
+    for (let i = 0; i < 10 && !ready; i++) {
+      ready = (await api.pageCall(FAST, 'listReady', {}, 3000)).ok;
+      if (!ready) await sleep(1000);
+    }
+    if (!ready) return null;
+    const r = await api.pageCall(FAST, 'others', { accounts: want.map((c) => c.account) }, 30000);
+    if (!r?.ok || !Array.isArray(r.cards)) return null;
+    return want
+      .map((c) => {
+        const hit = r.cards.find((x) => x.account === c.account);
+        // Prefixed by account: Chase offers are per card, so the same store on two cards counts twice.
+        return hit && Array.isArray(hit.ids) ? { label: c.label, ids: hit.ids.map((id) => `${c.account}|${id}`) } : null;
+      })
+      .filter(Boolean);
+  }
+
   async function step_fastAdd(ctx, card, api, run) {
     if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
     const account = accountIdFromUrl();
@@ -587,6 +628,7 @@
     step_details,
     loadAll,
     listFromData,
+    newOnCards,
     offerElements: allTiles,
     offerId,
     readOffer,

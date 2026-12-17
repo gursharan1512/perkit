@@ -18,7 +18,7 @@
 //                                  next step / this same step again
 //   loadAll(ctx, card, api)         make every offer visible; returns {complete, loaded?} (loaded: list stopped growing)
 //   newOnCards(cards, api)          optional: [{label, ids}] offers not added yet on other cards, asked
-//                                   from the bank (Amex; only with Fast mode on), for the reminder
+//                                   from the bank (Amex, Chase; only with Fast mode on), for the reminder
 //   listFromData(ctx, card, api, run) optional: the card's whole list from the bank's own data (no scrolling), or null
 //   offerElements()                 one element per offer
 //   offerId(el), readOffer(el)      facts from one offer (no card/bank fields)
@@ -782,7 +782,7 @@ const PerkRunner = (() => {
     // two cards counts once: adding it to one usually takes it off the other.
     let withNew = [];
     let more = 0;
-    if (adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.some((c) => c.token)) {
+    if (adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.length) {
       const found = (await newOnOtherCards(ticked)).filter((x) => x.ids.length);
       if (running || starting || reminder.el || adapter.currentCard() !== label) return false;
       withNew = found.map((x) => x.card);

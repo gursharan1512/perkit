@@ -3,7 +3,9 @@
      index.html?m=ok|ignored|broken|skip#/dashboard/merchantOffers/offer-hub?accountId=111
      ok: clicks events add the offers; ignored: Chase answers 200 but adds nothing (PerkIt must click);
      broken: Chase answers 500 (PerkIt must click); skip: offer F has no impression token
-     (PerkIt clicks it and saves why in fastLast). Result in <title>. -->
+     (PerkIt clicks it and saves why in fastLast); others: no run, every offer on this card is added, and the
+     new-offer reminder asks Chase (read-only, with the page's own request headers) about your other card
+     Prime …2222 (2 offers not added yet), whose account id PerkIt saw before. Result in <title>. -->
 <script>
 const mode = new URLSearchParams(location.search).get('m') || 'ok';
 // ---- storage + chrome stub, kept across the run's page reload (sessionStorage) ----
@@ -17,7 +19,9 @@ window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: {
 // ---- fake Chase servers ----
 const IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const oid = (x) => `CDLX:100${x.charCodeAt(0)}:100${x.charCodeAt(0)}-c`;
-const srv = JSON.parse(sessionStorage.srv || '{"enrolled":["A","B"],"reco":0,"bad":0,"loads":0,"session":0}');
+const srv = JSON.parse(sessionStorage.srv || (mode === 'others' ? '{"enrolled":["A","B","C","D","E","F"],"reco":0,"bad":0,"loads":0,"session":0}' : '{"enrolled":["A","B"],"reco":0,"bad":0,"loads":0,"session":0}'));
+if (mode === 'others' && srv.loads === 0) Object.assign(S, { prefs: { fast: { chase: true } }, accountIds: { chase: { 'Prime …2222': '222' } },
+  cardsCache: { chase: { cards: [{ label: 'Freedom …1234', index: 0 }, { label: 'Prime …2222', index: 1 }], at: 1 } } });
 srv.loads++; srv.session++; const saveSrv = () => (sessionStorage.srv = JSON.stringify(srv)); saveSrv();
 const SESSION = 'SESS/' + srv.session + '+x=';
 const listBody = () => ({
@@ -36,7 +40,14 @@ class FakeXHR {
   send() {
     setTimeout(() => {
       let out = ''; this.status = 200;
-      if (/customer-offers/.test(this.u)) out = JSON.stringify(listBody());
+      if (/customer-offers/.test(this.u)) {
+        // Which card: the account in the path-params header (like Chase). The page's own request names 111.
+        const acct = this.h['path-params'] ? JSON.parse(this.h['path-params']).accounts?.[0] : '111';
+        if (this.h['path-params'] && (this.h.Authorization !== 'Bearer PAGE' || this.h['x-jpmc-csrf-token'] !== 'CSRF')) srv.bad++;
+        if (acct === '222') { srv.others = (srv.others || 0) + 1; saveSrv(); }
+        out = JSON.stringify(acct === '222' ? { customerOffers: [{ digitalAccountIdentifier: 222, totalAvailableOfferCount: 3, offers: ['P', 'Q', 'R'].map((x, i) => ({ offerIdentifier: 'CDLX:2' + x, offerStatusName: i === 0 ? 'ACTIVATED' : 'NEW', merchantDetails: { merchantName: 'Store ' + x },
+          offerDetails: { offerEndTimestamp: '2027-01-31T04:59:59Z', offerOptions: [{ offerRewardTypeCode: 'DOLLAR', offerAmount: 5 }] } })) }] } : listBody());
+      }
       else if (this.u.startsWith('https://reco.chase.com/')) {
         srv.reco++;
         const q = new URL(this.u).searchParams; const x = IDS.find((i) => oid(i) === q.get('offer-identifier'));
@@ -58,6 +69,7 @@ window.XMLHttpRequest = FakeXHR;
 <script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
 <script src="../../../src/banks/chase-data.js"></script>
 <div id="tiles"></div>
+<script>if (mode === 'others') document.write('<button data-testid="select-credit-card-account">Freedom (...1234)</button>');</script>
 <script>
 // Count page scrolls: with Chase's whole list in its data, saving the list must not scroll.
 window.__scrolls = 0; { const real = window.scrollTo.bind(window); window.scrollTo = (...a) => { window.__scrolls++; return real(...a); }; }
@@ -75,12 +87,20 @@ function draw() {
   });
 }
 const x = new XMLHttpRequest(); x.open('GET', '/svc/gw/mkt/secure/gateway/ccb/marketing/offer-management/digital-customer-targeted-offers/v3/customer-offers?offer-count=&source-request-component-name=OFFERS_HUB_CAROUSELS');
+if (mode === 'others') { x.setRequestHeader('Authorization', 'Bearer PAGE'); x.setRequestHeader('x-jpmc-csrf-token', 'CSRF'); x.setRequestHeader('path-params', JSON.stringify({ p: 'ECI1', accounts: ['111'] })); }
 x.addEventListener('load', () => draw()); x.send();
 </script>
 <script src="../../../src/banks/chase.js"></script>
 <script>
-if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Freedom …1234', index: -1 }], details: false, fast: true }, {}, () => {}), 1500);
+if (mode === 'others') setTimeout(() => {
+  const box = [...document.querySelectorAll('[data-perkit]')].find((b) => /not added yet/.test(b.innerText));
+  const res = { mode, text: box?.innerText.replace(/\s+/g, ' ').replace(/^× /, ''), others: srv.others || 0, bad: srv.bad, learned: S.accountIds?.chase?.['Freedom …1234'] === '111', run: !!S['run:chase'] };
+  res.ok = /^PerkIt 2 offers not added yet on Prime\. Add them/.test(res.text || '') && res.others === 1 && res.bad === 0 && res.learned && !res.run;
+  document.title = JSON.stringify(res);
+}, 12000);
+else if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Freedom …1234', index: -1 }], details: false, fast: true }, {}, () => {}), 1500);
 setTimeout(() => {
+  if (mode === 'others') return; // its own result above
   const offers = Object.values(S['offers:chase'] || {});
   const added = offers.filter((o) => o.status === 'added');
   const res = { mode, pageLoads: srv.loads, recoCalls: srv.reco, badParams: srv.bad, clicks: window.__clicks || 0, serverEnrolled: srv.enrolled.length,

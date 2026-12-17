@@ -20,13 +20,13 @@ PerkIt never reads or stores your password, full card numbers, balances, transac
 
 ## Where it is stored
 
-In your browser's local extension storage (`chrome.storage.local`), on your computer only. If you add a card by hand, PerkIt saves only its name and last digits.
+In your browser's local extension storage (`chrome.storage.local`), on your computer only. If you add a card by hand, PerkIt saves only its name and last digits. For Chase it also saves the internal account number Chase's offers page uses for each card (shown in the page's address, not your card number), so the reminder can ask about your other cards.
 
 ## What PerkIt sends
 
 Nothing to anyone but your bank. PerkIt has no server, no account, no analytics, no ads, and no tracking. Your data is never sold, shared, or uploaded.
 
-Normally PerkIt only clicks the bank's own buttons on the bank's page. If you turn on **Fast mode** (optional, for banks that offer it), PerkIt sends your bank the same "add this offer" (and, on Citi, "show offer details") requests the bank's own page sends when you press its "+" button, from that page, one at a time. On Amex it also reads the card's offer lists the way Amex's own Offers and "Added to Card" pages do, so it can save your list without scrolling, and, when you open Amex's offers page with new-offer reminders on, which of your other cards have offers not added yet (one read-only request per card). On Chase that request is the "click" event Chase's page sends to Chase's own recommendation service (reco.chase.com). These go only to your bank, using your existing sign-in; the bank's security headers and offer tokens it reuses are kept only in that open page and are never saved.
+Normally PerkIt only clicks the bank's own buttons on the bank's page. If you turn on **Fast mode** (optional, for banks that offer it), PerkIt sends your bank the same "add this offer" (and, on Citi, "show offer details") requests the bank's own page sends when you press its "+" button, from that page, one at a time. On Amex it also reads the card's offer lists the way Amex's own Offers and "Added to Card" pages do, so it can save your list without scrolling, and, when you open Amex's offers page with new-offer reminders on, which of your other cards have offers not added yet (one read-only request per card). On Chase that request is the "click" event Chase's page sends to Chase's own recommendation service (reco.chase.com); and, when you open Chase's offers page with new-offer reminders on, PerkIt asks Chase for your other cards' offer lists the same way the page asks for the card on screen (one read-only request per card), to tell you which have offers not added yet. These go only to your bank, using your existing sign-in; the bank's security headers and offer tokens it reuses are kept only in that open page and are never saved.
 
 Bank logos in the popup come from your browser's own icon cache (Chrome's favicon service), not from PerkIt.
 
