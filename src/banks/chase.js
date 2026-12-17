@@ -56,17 +56,20 @@
   // (each download says which card it's for), and only to fill in details.
 
   const pageData = new Map(); // account -> Map(offer id -> offer)
+  const fullList = new Set(); // accounts whose latest download was the whole list
   document.addEventListener('perkit:chase-data', (e) => {
     try {
       if (typeof e.detail !== 'string' || e.detail.length > 2_000_000) return;
       const d = JSON.parse(e.detail);
       if (typeof d?.account !== 'string' || !/^\d{1,20}$/.test(d.account) || !Array.isArray(d.offers)) return;
       const offers = d.offers.slice(0, PerkChaseData.MAX_OFFERS).filter((o) => PerkChaseData.valid(o));
-      // Merge, don't replace: after each add Chase downloads a SHORT list (about 10 offers),
-      // which must not wipe out the full list we already have.
-      const known = pageData.get(d.account) || new Map();
+      // The whole list (as many offers as Chase says the card has): replaces what we had, so an
+      // offer that left Chase's list leaves ours. A SHORT list (about 10, after each add) is merged.
+      const whole = typeof d.total === 'number' && d.total > 0 && offers.length >= d.total;
+      const known = whole ? new Map() : pageData.get(d.account) || new Map();
       for (const o of offers) known.set(o.id, o);
       pageData.set(d.account, known);
+      if (whole) fullList.add(d.account);
     } catch {}
   });
   document.dispatchEvent(new CustomEvent('perkit:chase-data-request')); // anything seen before PerkIt started
@@ -154,6 +157,42 @@
       expiringSoon: TEXT.expiringSoon.test(all),
       rawText: label(tile).replace(TEXT.position, '').trim().slice(0, 300),
     };
+  }
+
+  // The card's whole offer list from Chase's own data, without scrolling the page: only when Chase
+  // sent the whole list for the card on screen and it has every offer the page counts ("1 of 161").
+  // Otherwise null, and the runner scrolls and reads the page as before.
+  const dealText = (o) => {
+    const n = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(2));
+    if (!(o.amount > 0)) return null;
+    return o.type === 'PERCENTAGE' ? `${n(o.amount)}% cash back` : o.type === 'DOLLAR' ? `$${n(o.amount)} cash back` : null;
+  };
+  async function listFromData(ctx, card, api) {
+    if (!allTiles().length) await waitFor(() => allTiles().length > 0 || signedOut(), 20000);
+    await api.checkpoint(ctx, card);
+    const account = accountIdFromUrl();
+    const list = account && fullList.has(account) ? pageData.get(account) : null;
+    const expected = expectedTotal();
+    if (!list || !expected || list.size < expected) return null;
+    const today = PerkStore.ymd();
+    const records = [];
+    for (const o of list.values()) {
+      if (!o.merchant) return null; // not what we expect: read the page instead
+      const f = PerkChaseData.fields(o, today);
+      const deal = dealText(o);
+      records.push({
+        bankOfferId: o.id,
+        merchant: o.merchant,
+        ...(deal && { deal }),
+        status: o.status === 'ACTIVATED' ? 'added' : 'available',
+        ...(f.reward && { reward: f.reward }),
+        ...(f.expiry && { expiry: f.expiry }),
+        ...(f.site && { bankSite: f.site }),
+        ...(f.category && { bankCategory: f.category }),
+        terms: f.terms,
+      });
+    }
+    return records;
   }
 
   // Scroll until every offer is on the page. complete = we saw as many as Chase says.
@@ -547,6 +586,7 @@
     step_select,
     step_details,
     loadAll,
+    listFromData,
     offerElements: allTiles,
     offerId,
     readOffer,

@@ -17,6 +17,7 @@
 //                                  'reloadNext' / 'reloadAgain': PerkIt reloads the page, then runs the
 //                                  next step / this same step again
 //   loadAll(ctx, card, api)         make every offer visible; returns {complete}
+//   listFromData(ctx, card, api)    optional: the card's whole list from the bank's own data (no scrolling), or null
 //   offerElements()                 one element per offer
 //   offerId(el), readOffer(el)      facts from one offer (no card/bank fields)
 //   canAdd(el)                      not added yet, and has an add button
@@ -324,6 +325,10 @@ const PerkRunner = (() => {
   async function stepAdd(ctx, card, run) {
     if (run.mode !== 'add') return;
     if (run.fastDone === card.label) return; // Fast mode already added this card's offers
+    // The bank's own data says every offer on this card is added (e.g. right after Fast mode):
+    // nothing to click, so no scrolling through the page to find that out.
+    const known = await adapter.listFromData?.(ctx, card, api);
+    if (known && known.every((r) => r.status === 'added')) return;
     await report('running', `${ctx.prefix}Loading offers…`);
     await adapter.loadAll(ctx, card, api);
 
@@ -347,6 +352,7 @@ const PerkRunner = (() => {
       el.scrollIntoView({ block: 'center' });
       await pause(ctx, card, pace('beforeClick'));
       await checkpoint(ctx, card);
+      run.clickedHere = true; // the page changed under the bank's data: save the list from the page
       const rec = await adapter.addOne(el, api);
 
       if (rec) {
@@ -366,11 +372,13 @@ const PerkRunner = (() => {
 
   async function stepScan(ctx, card, run) {
     await report('running', `${ctx.prefix}Saving offer list…`);
-    const load = await adapter.loadAll(ctx, card, api);
+    // The bank's own data, if it has the whole list (Chase): no scrolling. Else scroll and read the page.
+    const fromData = (!run.clickedHere && (await adapter.listFromData?.(ctx, card, api))) || null;
+    const load = fromData ? { complete: true } : await adapter.loadAll(ctx, card, api);
     await checkpoint(ctx, card);
-    const records = [...adapter.offerElements().map((e) => adapter.readOffer(e)), ...(adapter.extraRecords?.() || [])].map(
-      (r) => withCard(r, card)
-    );
+    const records = (
+      fromData || [...adapter.offerElements().map((e) => adapter.readOffer(e)), ...(adapter.extraRecords?.() || [])]
+    ).map((r) => withCard(r, card));
     if (!records.length) {
       run.cardNote ||= adapter.noOffersNote?.(card) || `No offers found on ${card.label}.`;
       run.skipRest = true;
@@ -601,7 +609,7 @@ const PerkRunner = (() => {
         const name = PerkOffers.cardName(PerkStore.parseCardLabel(card.label).product || card.label);
         if (run.cardNote) run.hadNote = true; // a problem worth showing even with one card
         run.lines.push(run.cardNote || (run.mode === 'add' ? `${name}: added ${run.addedHere || 0}` : `${name}: list updated`));
-        run.cardNote = run.addedHere = run.detailsRead = run.fastDone = run.fastOff = undefined;
+        run.cardNote = run.addedHere = run.detailsRead = run.fastDone = run.fastOff = run.clickedHere = undefined;
         run.skipRest = false;
 
         if (run.budget != null && run.budget <= 0) {

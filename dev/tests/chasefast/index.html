@@ -59,13 +59,16 @@ window.XMLHttpRequest = FakeXHR;
 <script src="../../../src/banks/chase-data.js"></script>
 <div id="tiles"></div>
 <script>
+// Count page scrolls: with Chase's whole list in its data, saving the list must not scroll.
+window.__scrolls = 0; { const real = window.scrollTo.bind(window); window.scrollTo = (...a) => { window.__scrolls++; return real(...a); }; }
 // ---- the "page": load the list like Chase's app, then draw tiles ----
 function draw() {
-  document.getElementById('tiles').innerHTML = IDS.map((x) => {
+  // Like Chase: tiles in the grid, labelled "N of M …" (M = how many offers the card has).
+  document.getElementById('tiles').innerHTML = '<div data-testid="grid-items-container">' + IDS.map((x, i) => {
     const on = srv.enrolled.includes(x);
-    return `<div data-testid="commerce-tile" id="carousel_0_${oid(x)}" aria-label="Store ${x} $5 cash back 30 days left" style="display:block;height:40px"><span>Store ${x}</span><span>$5 cash back</span><span>30 days left</span>` +
+    return `<div data-testid="commerce-tile" id="carousel_0_${oid(x)}" aria-label="${i + 1} of ${IDS.length} Store ${x} $5 cash back 30 days left" style="display:block;height:40px"><span>Store ${x}</span><span>$5 cash back</span><span>30 days left</span>` +
       (on ? '<span data-testid="commerce-tile-icon">✓</span>' : '<button data-testid="commerce-tile-button">+</button>') + '</div>';
-  }).join('');
+  }).join('') + '</div>';
   document.querySelectorAll('[data-testid="commerce-tile"]').forEach((t) => {
     const x = IDS.find((i) => t.id.endsWith(oid(i)));
     if (!srv.enrolled.includes(x)) t.onclick = () => { window.__clicks = (window.__clicks || 0) + 1; srv.enrolled.push(x); saveSrv(); setTimeout(draw, 100); };
@@ -82,9 +85,10 @@ setTimeout(() => {
   const added = offers.filter((o) => o.status === 'added');
   const res = { mode, pageLoads: srv.loads, recoCalls: srv.reco, badParams: srv.bad, clicks: window.__clicks || 0, serverEnrolled: srv.enrolled.length,
     saved: offers.length, savedAdded: added.length, withMinSpend: added.filter((o) => o.terms?.minSpend === 40).length,
-    byPerkIt: added.filter((o) => o.addedByPerkIt).length, final: S['status:chase']?.text, runLeft: !!S['run:chase'], fast: S.fastLast?.chase?.why };
+    byPerkIt: added.filter((o) => o.addedByPerkIt).length, final: S['status:chase']?.text, runLeft: !!S['run:chase'], fast: S.fastLast?.chase?.why,
+    scrolls: window.__scrolls, deals: [...new Set(offers.map((o) => o.deal))].join('|') };
   const common = res.serverEnrolled === 6 && res.saved === 6 && res.savedAdded === 6 && res.byPerkIt === 4 && /Added 4/.test(res.final || '') && !res.runLeft;
-  res.ok = common && (mode === 'ok' ? res.recoCalls === 4 && res.badParams === 0 && res.clicks === 0 && res.pageLoads === 2 && res.withMinSpend === 6
+  res.ok = common && res.deals === '$5 cash back' && (mode === 'ok' ? res.recoCalls === 4 && res.badParams === 0 && res.clicks === 0 && res.pageLoads === 2 && res.withMinSpend === 6 && res.scrolls === 0
     : mode === 'skip' ? res.recoCalls === 3 && res.badParams === 0 && res.clicks === 1 && res.pageLoads === 2 && res.fast === 'ok 3; left 1 impr none'
     : mode === 'ignored' ? res.recoCalls === 4 && res.clicks === 4 && res.pageLoads === 2
     : res.recoCalls === 3 && res.clicks === 4 && res.pageLoads === 1 && /^3 adds failed/.test(res.fast || ''));
