@@ -18,7 +18,7 @@ importScripts('sites.js', 'offers.js', 'cardart.js', 'sitebox.js');
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });
-  if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string') siteBoxChoice(msg.action, msg.site, sender.tab.url);
+  if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string') siteBoxChoice(msg.action, msg.site, sender.tab.url, msg.ref);
   // From the popup ("Show it again"): open the box on that tab now, without a reload.
   if (msg?.cmd === 'showSiteBox' && !sender.tab && Number.isInteger(msg.tabId)) {
     chrome.tabs
@@ -37,9 +37,12 @@ const ymd = (d = new Date()) =>
 async function offerCounts() {
   const all = await chrome.storage.local.get(null);
   const offers = PerkSites.withBankSites(
-    Object.keys(all)
-      .filter((k) => k.startsWith('offers:'))
-      .flatMap((k) => Object.values(all[k] || {})),
+    PerkSites.withoutUsed(
+      Object.keys(all)
+        .filter((k) => k.startsWith('offers:'))
+        .flatMap((k) => Object.values(all[k] || {})),
+      all.usedOffers
+    ),
     all.bankSites
   );
   const { taught = {}, hidden = {} } = all.siteTeach || {};
@@ -183,7 +186,7 @@ chrome.runtime.onStartup.addListener(() => {
   nextMidnight();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('offers:') || k === 'siteTeach' || k === 'bankSites')) {
+  if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('offers:') || k === 'siteTeach' || k === 'bankSites' || k === 'usedOffers')) {
     siteSet = null; // rebuilt on the next page load or icon update
     soon();
   }
@@ -228,7 +231,7 @@ async function maybeShowBox(tabId, url, now = false) {
 
   const all = await chrome.storage.local.get(null);
   const offers = PerkSites.withBankSites(
-    Object.keys(all).filter((k) => k.startsWith('offers:')).flatMap((k) => Object.values(all[k] || {})),
+    PerkSites.withoutUsed(Object.keys(all).filter((k) => k.startsWith('offers:')).flatMap((k) => Object.values(all[k] || {})), all.usedOffers),
     all.bankSites
   );
   const cards = Object.assign({}, ...Object.keys(all).filter((k) => k.startsWith('cards:')).map((k) => all[k] || {}));
@@ -251,7 +254,15 @@ async function maybeShowBox(tabId, url, now = false) {
     (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
     (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
   const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi' };
+  // "Used it" in the box sends back a random ref, never the offer's key (which names the card).
+  const { boxRefs = {} } = await chrome.storage.session.get('boxRefs');
+  const refOf = (o) => {
+    const r = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    boxRefs[r] = o.key;
+    return r;
+  };
   const rows = list.sort(best).slice(0, 40).map((o) => ({
+    ...(o.status === 'added' && typeof o.key === 'string' && { ref: refOf(o) }),
     merchant: o.merchant,
     deal: PerkOffers.describe(o),
     card: cardName(cards[o.cardId], o.cardId),
@@ -260,6 +271,9 @@ async function maybeShowBox(tabId, url, now = false) {
     bank: BANK[o.bank || cards[o.cardId]?.bank] || 'your bank',
     ...expiryText(o, today),
   }));
+  const refKeys = Object.keys(boxRefs);
+  for (const r of refKeys.slice(0, Math.max(0, refKeys.length - 500))) delete boxRefs[r]; // keep the newest 500
+  await chrome.storage.session.set({ boxRefs });
   try {
     await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
@@ -269,8 +283,25 @@ async function maybeShowBox(tabId, url, now = false) {
   } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
 }
 
-async function siteBoxChoice(action, site, tabUrl) {
+async function siteBoxChoice(action, site, tabUrl, ref) {
   if (PerkSites.base(site) !== site) return;
+  if (action === 'used') {
+    // "Used it" on one card's offer, from the box on this store's site.
+    const h = PerkSites.host(tabUrl);
+    if (!h || PerkSites.base(h) !== site || typeof ref !== 'string') return;
+    const { boxRefs = {} } = await chrome.storage.session.get('boxRefs');
+    const key = boxRefs[ref];
+    if (typeof key !== 'string') return;
+    const all = await chrome.storage.local.get(null);
+    const offer = Object.keys(all).filter((k) => k.startsWith('offers:')).map((k) => all[k]?.[key]).find(Boolean);
+    if (!offer || offer.status !== 'added') return;
+    // Only an offer this page's box shows (this store's site).
+    const [o] = PerkSites.withBankSites([offer], all.bankSites);
+    const m = PerkSites.match(tabUrl, [o], { today: ymd(), ...(all.siteTeach || {}) });
+    if (!m || ![...m.sure, ...m.possible].includes(o)) return;
+    await markUsed([key], { [key]: offer.expiry?.date || '' });
+    return;
+  }
   if (action === 'yes' || action === 'no') {
     // Only for the site of the tab that asked, and only for its "Maybe" offers.
     const h = PerkSites.host(tabUrl);
@@ -306,6 +337,13 @@ async function siteBoxChoice(action, site, tabUrl) {
     const { boxSeen = {} } = await chrome.storage.session.get('boxSeen');
     await chrome.storage.session.set({ boxSeen: { ...boxSeen, [site]: 'closed' } });
   }
+}
+
+// "Used it": { offer key: its end date } (the date lets PerkIt forget the mark once the offer ends).
+async function markUsed(keys, dates) {
+  const { usedOffers = {} } = await chrome.storage.local.get('usedOffers');
+  for (const k of keys) usedOffers[k] = dates[k] ?? '';
+  await chrome.storage.local.set({ usedOffers });
 }
 
 // Each finished page load in a normal tab (Chrome only tells PerkIt the address once you've allowed it).

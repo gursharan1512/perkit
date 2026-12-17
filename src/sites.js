@@ -196,6 +196,9 @@ var PerkSites = {
 
   // Rows for the box on a store's page, grouped: store -> offer (same deal and end date) -> the cards
   // it's on. rows = [{ merchant, deal, expires, soon, card, colors, added, bank }] (best first).
+  // Offers you marked "Used it" (usedOffers = { offer key: end date }) are left out everywhere.
+  withoutUsed: (offers, used) => (used ? offers.filter((o) => !(typeof o.key === 'string' && used[o.key])) : offers),
+
   group(rows) {
     const stores = new Map();
     for (const r of rows) {
@@ -206,7 +209,7 @@ var PerkSites = {
       const ok = `${r.deal}|${r.expires || ''}`;
       if (!offers.has(ok)) offers.set(ok, { deal: r.deal, expires: r.expires || '', soon: !!r.soon, cards: [] });
       const o = offers.get(ok);
-      if (!o.cards.some((c) => c.name === r.card)) o.cards.push({ name: r.card, colors: r.colors, added: !!r.added, bank: r.bank });
+      if (!o.cards.some((c) => c.name === r.card)) o.cards.push({ name: r.card, colors: r.colors, added: !!r.added, bank: r.bank, ...(r.ref && { ref: r.ref }) });
     }
     return [...stores.values()].map((s) => ({
       name: s.name,

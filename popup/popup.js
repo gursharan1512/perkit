@@ -505,7 +505,8 @@ const hue = (s) => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) 
 
 // One offer: store, deal, which card(s), when it ends. Used by My offers and the site box.
 // `also` = the same offer on your other cards (My offers shows it once, with every card).
-function offerItem(o, cards, also = []) {
+// mark: 'used' adds "Used it", 'unused' adds "Not used" (My offers only).
+function offerItem(o, cards, also = [], mark = null) {
   // Card name without digits ("Freedom Unlimited"); search still matches the full name.
   const full = cards[o.cardId]?.label || o.cardId;
   const card = cards[o.cardId];
@@ -514,7 +515,7 @@ function offerItem(o, cards, also = []) {
   li.innerHTML =
     '<span class="grow"><span class="offer-top"><span class="merchant"></span></span>' +
     '<span class="deal"></span><span class="card-chip"><span class="mini-art"></span><span class="cn"></span></span></span>' +
-    '<span class="exp"></span>';
+    '<span class="side"><span class="exp"></span></span>';
   li.querySelector('.merchant').textContent = o.merchant;
   li.querySelector('.deal').textContent = PerkOffers.describe(o);
   paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
@@ -559,8 +560,61 @@ function offerItem(o, cards, also = []) {
   const expEl = li.querySelector('.exp');
   expEl.textContent = exp.soon && exp.left ? `${exp.day} · ${exp.left}` : exp.day;
   if (exp.soon) expEl.classList.add('soon');
+  if (mark && typeof o.key === 'string') li.querySelector('.side').append(usedButton(li, [o, ...also], cards, mark));
   return li;
 }
+
+// ---------- "Used it" ----------
+// Most offers work once: after you use one, hide it on that card (the bank may list it a while longer).
+// Saved as usedOffers = { offer key: end date }; forgotten once the offer ends.
+const nameOf = (x, cards) => {
+  const c = cards[x.cardId];
+  const lab = c?.label || x.cardId;
+  return PerkOffers.cardName(c?.product || PerkStore.parseCardLabel(lab).product || lab);
+};
+async function setUsed(list, on, cards, undo = true) {
+  const { usedOffers = {} } = await chrome.storage.local.get('usedOffers');
+  for (const x of list) {
+    if (on) usedOffers[x.key] = x.expiry?.date || '';
+    else delete usedOffers[x.key];
+  }
+  await chrome.storage.local.set({ usedOffers });
+  if (!undo) return;
+  const names = list.map((x) => nameOf(x, cards)).join(', ');
+  showUndo(on ? `Marked as used on ${names}.` : `Back in My offers on ${names}.`, () => setUsed(list, !on, cards, false));
+}
+function usedButton(li, all, cards, mark) {
+  if (mark === 'unused') {
+    const b = rowButton('Not used', () => setUsed(all, false, cards));
+    b.className = 'used-btn';
+    b.setAttribute('aria-label', `Not used: show ${all[0].merchant} in My offers again`);
+    return b;
+  }
+  const b = rowButton('Used it', () => {
+    if (all.length === 1) return setUsed(all, true, cards);
+    // Several cards: which one did you use?
+    if (li.querySelector('.used-ask')) return;
+    const ask = document.createElement('div');
+    ask.className = 'ask-row used-ask';
+    const label = document.createElement('span');
+    label.textContent = 'Used on:';
+    ask.append(
+      label,
+      ...all.map((x) => {
+        const c = rowButton(nameOf(x, cards), () => setUsed([x], true, cards));
+        c.className = 'used-pick';
+        return c;
+      }),
+      Object.assign(rowButton('Cancel', () => ask.remove()), { className: 'link used-cancel' })
+    );
+    li.querySelector('.grow').append(ask);
+    ask.querySelector('button').focus();
+  });
+  b.className = 'used-btn';
+  b.setAttribute('aria-label', `Used it: hide ${all[0].merchant}`);
+  return b;
+}
+let showUsed = false;
 
 const rowButton = (text, onclick) => {
   const b = document.createElement('button');
@@ -590,17 +644,32 @@ async function renderList() {
 
   const fullName = (o) => cards[o.cardId]?.label || o.cardId;
   const live = Object.values(offers).filter((o) => PerkStore.isLive(o, today));
+  const { usedOffers: used = {} } = await chrome.storage.local.get('usedOffers');
+  const addedLive = live.filter((o) => o.status === 'added'); // My offers lists added offers only
+  const isUsed = (o) => typeof o.key === 'string' && !!used[o.key];
+  const usedList = addedLive.filter(isUsed);
   // The same offer on several cards (same store, deal and end date) is one row with every card.
-  const groups = groupOffers(live.filter((o) => o.status === 'added')); // My offers lists added offers only
-  const list = groups
-    .filter((g) => !q || g.some((o) => [o.merchant, o.deal, PerkOffers.describe(o), fullName(o)].join(' ').toLowerCase().includes(q)))
-    .sort((a, b) => byExpiry(a[0], b[0]));
+  const groups = groupOffers(addedLive.filter((o) => !isUsed(o)));
+  const hit = (g) => !q || g.some((o) => [o.merchant, o.deal, PerkOffers.describe(o), fullName(o)].join(' ').toLowerCase().includes(q));
+  const list = groups.filter(hit).sort((a, b) => byExpiry(a[0], b[0]));
+  const usedGroups = showUsed ? groupOffers(usedList).filter(hit).sort((a, b) => byExpiry(a[0], b[0])) : [];
 
-  $('list').replaceChildren(...list.map(([o, ...also]) => offerItem(o, cards, also)));
+  $('list').replaceChildren(
+    ...list.map(([o, ...also]) => offerItem(o, cards, also, 'used')),
+    ...usedGroups.map(([o, ...also]) => {
+      const li = offerItem(o, cards, also, 'unused');
+      li.classList.add('used');
+      return li;
+    })
+  );
+  $('usedLine').hidden = !usedList.length;
+  const nUsed = groupOffers(usedList).length;
+  $('usedText').textContent = `${nUsed} used ${nUsed === 1 ? 'offer' : 'offers'}${showUsed ? ' shown below, greyed.' : ' hidden.'}`;
+  $('usedToggle').textContent = showUsed ? 'Hide them' : 'Show';
   const added = groups.map((g) => g[0]); // offers, not cards
   $('count').textContent = added.length || '';
   renderSummary(added);
-  $('empty').hidden = list.length > 0;
+  $('empty').hidden = list.length + usedGroups.length > 0;
   $('empty').querySelector('p').textContent = q ? 'Nothing matches your search.' : 'No offers here yet.';
   return live.length;
 }
@@ -660,7 +729,8 @@ async function renderSite() {
   }
   const { cards, offers } = await PerkStore.getAll();
   const { bankSites } = await chrome.storage.local.get('bankSites');
-  const all = PerkSites.withBankSites(Object.values(offers), bankSites);
+  const { usedOffers } = await chrome.storage.local.get('usedOffers');
+  const all = PerkSites.withBankSites(PerkSites.withoutUsed(Object.values(offers), usedOffers), bankSites);
   const m = PerkSites.match(tabUrl, all, { today: PerkStore.ymd(), ...(await siteTeach()) });
   // With the box on store sites turned on, the page already shows its offers (and asks about
   // "Maybe" ones): the popup stays normal. Off: the popup shows them, with "Turn on".
@@ -792,6 +862,19 @@ async function loadPrefs() {
 // ---------- my cards ----------
 
 let showHidden = false;
+$('usedToggle').onclick = () => {
+  showUsed = !showUsed;
+  renderList();
+};
+// Forget "Used it" marks once their offer has ended or is gone.
+(async () => {
+  const { usedOffers } = await chrome.storage.local.get('usedOffers');
+  if (!usedOffers || !Object.keys(usedOffers).length) return;
+  const { offers } = await PerkStore.getAll();
+  const today = PerkStore.ymd();
+  const keep = Object.fromEntries(Object.entries(usedOffers).filter(([k, d]) => offers[k] && !(d && d < today)));
+  if (Object.keys(keep).length !== Object.keys(usedOffers).length) await chrome.storage.local.set({ usedOffers: keep });
+})();
 let undoTimer = null;
 
 function letterLogo(name) {
@@ -958,8 +1041,8 @@ chrome.storage.onChanged.addListener((changes) => {
   if (st) showStatus(st.newValue);
   else if (!$('connect').hidden && Object.keys(changes).some((k) => /^(status|lock|run):/.test(k))) renderBankTiles();
   const offersOrCards = PerkStore.changedOffers(changes) || PerkStore.changedCards(changes);
-  if (offersOrCards) renderList();
-  if (offersOrCards || changes.siteTeach || changes.bankSites || changes.siteBoxOff) renderSite();
+  if (offersOrCards || changes.usedOffers) renderList();
+  if (offersOrCards || changes.siteTeach || changes.bankSites || changes.siteBoxOff || changes.usedOffers) renderSite();
   if (offersOrCards || changes.cardsCache || changes.manualCards || changes.cardSettings) {
     if (!$('panelCards').hidden) renderMyCards();
     if (!$('connect').hidden) renderBankTiles();

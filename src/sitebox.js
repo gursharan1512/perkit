@@ -62,6 +62,11 @@ function perkitShowBox(data) {
   .d { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; line-height: 1.35; letter-spacing: -0.005em; }
   .e { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
   .e.soon { color: var(--warn); }
+  .u { flex: none; margin-left: auto; padding: 2px 7px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1.3; cursor: pointer; }
+  .u:hover { color: var(--fg); border-color: var(--muted); }
+  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; color: var(--muted); font-size: 12px; }
+  .pick button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .pick button.cancel { border: 0; padding: 3px 4px; color: var(--muted); font-weight: 500; text-decoration: underline; }
   .cards { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px 3px 4px; border-radius: 7px; background: var(--soft); font-size: 12px; font-weight: 600; line-height: 1.3; }
   .chip span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -148,8 +153,10 @@ function perkitShowBox(data) {
       top.append(e);
       li.append(top);
       const cards = el('div', 'cards');
+      const chipOf = new Map(); // card -> its chip (to take it away after "Used it")
       const chip = (c) => {
         const ch = el('span', c.added ? 'chip' : 'chip not');
+        chipOf.set(c, ch);
         const art = el('span', 'art');
         art.style.setProperty('--c1', c.colors?.[0] || '#8a94a3');
         art.style.setProperty('--c2', c.colors?.[1] || '#4b5563');
@@ -181,6 +188,40 @@ function perkitShowBox(data) {
         };
         cards.append(more);
       }
+      // "Used it": most offers work once. Hides it on that card (from the box, the icon and My offers;
+      // "Show" next to "used offers hidden" in the PerkIt popup brings it back).
+      const usable = o.cards.filter((c) => c.ref);
+      const usedOn = (c) => {
+        tell('used', c.ref);
+        usable.splice(usable.indexOf(c), 1);
+        chipOf.get(c)?.remove();
+        li.querySelector('.pick')?.remove();
+        if (!usable.length) li.remove();
+        if (!$('ul').children.length) host.remove();
+      };
+      if (usable.length) {
+        const u = el('button', 'u', 'Used it');
+        u.type = 'button';
+        u.title = 'Already used this offer? Hide it';
+        u.onclick = () => {
+          if (usable.length === 1) return usedOn(usable[0]);
+          if (li.querySelector('.pick')) return;
+          const pick = el('div', 'pick', 'Used on:');
+          for (const c of usable) {
+            const b = el('button', '', c.name);
+            b.type = 'button';
+            b.onclick = () => usedOn(c);
+            pick.append(b);
+          }
+          const cancel = el('button', 'cancel', 'Cancel');
+          cancel.type = 'button';
+          cancel.onclick = () => pick.remove();
+          pick.append(cancel);
+          li.append(pick);
+          pick.querySelector('button').focus();
+        };
+        cards.append(u);
+      }
       $('ul').append(li);
     });
   }
@@ -197,9 +238,9 @@ function perkitShowBox(data) {
   box.addEventListener('mouseleave', () => (timer = setTimeout(() => show(false), 10000)));
   $('.open').onclick = () => show(true);
   $('.hide').onclick = () => show(false); // just folds it into the small tab
-  const tell = (action) => {
+  const tell = (action, ref) => {
     try {
-      chrome.runtime.sendMessage({ cmd: 'siteBox', action, site: data.site });
+      chrome.runtime.sendMessage({ cmd: 'siteBox', action, site: data.site, ...(ref && { ref }) });
     } catch {}
   };
   $('.yes').onclick = () => {

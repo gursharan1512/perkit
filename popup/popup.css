@@ -271,6 +271,16 @@ input:focus-visible + .check { outline: 2px solid var(--accent); outline-offset:
   flex: none; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 17px;
 }
 .tag.not { background: var(--line); color: var(--muted); }
+.offer .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.used-btn { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 1px 7px; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 16px; }
+.used-btn:hover { color: var(--fg); border-color: var(--muted); }
+.used-ask { flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.used-pick { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 2px 8px; color: var(--fg); font-size: 11.5px; }
+.used-pick:hover { border-color: var(--accent); }
+.used-cancel { font-size: 11.5px; color: var(--muted); }
+.offer.used .merchant, .offer.used .deal, .offer.used .card-chip { opacity: .55; }
+.used-line { margin: 8px 2px 0; font-size: 11.5px; color: var(--muted); }
+.used-line .link { font-size: 11.5px; }
 .exp { flex: none; text-align: right; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .exp.soon { color: var(--warn); }
 

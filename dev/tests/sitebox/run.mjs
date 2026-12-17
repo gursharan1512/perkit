@@ -29,8 +29,8 @@ const ev = async (sid, expr) => (await send('Runtime.evaluate', { expression: ex
 await ev(s1, `chrome.storage.local.set({ prefs: { siteBox: true },
   'cards:chase': { 'chase-1': { id: 'chase-1', bank: 'chase', label: 'Freedom Unlimited …1234', product: 'Freedom Unlimited' } },
   'cards:amex': { 'amex-1': { id: 'amex-1', bank: 'amex', label: 'Gold Card …11001', product: 'Gold Card' } },
-  'offers:chase': { a: { merchant: 'Fred Meyer', bank: 'chase', cardId: 'chase-1', status: 'added', deal: '$10 cash back', terms: { minSpend: 50 }, bankSite: 'fredmeyer.com', expiry: { date: '2099-01-31' } } },
-  'offers:amex': { b: { merchant: 'Fred Meyer', bank: 'amex', cardId: 'amex-1', status: 'available', deal: 'Earn 5% back', terms: { maxReward: 20 }, bankSite: 'fredmeyer.com', expiry: { date: '2099-02-15' } } } }).then(() => 'set')`);
+  'offers:chase': { a: { key: 'a', merchant: 'Fred Meyer', bank: 'chase', cardId: 'chase-1', status: 'added', deal: '$10 cash back', terms: { minSpend: 50 }, bankSite: 'fredmeyer.com', expiry: { date: '2099-01-31' } } },
+  'offers:amex': { b: { key: 'b', merchant: 'Fred Meyer', bank: 'amex', cardId: 'amex-1', status: 'available', deal: 'Earn 5% back', terms: { maxReward: 20 }, bankSite: 'fredmeyer.com', expiry: { date: '2099-02-15' } } } }).then(() => 'set')`);
 await sleep(1500);
 const shot = async (url, file) => {
   const { targetId } = (await send('Target.createTarget', { url })).result;

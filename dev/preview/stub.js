@@ -28,7 +28,7 @@ const offers = {};
   off('Levi\'s', 'amex-22004', 'added', 'Earn $35 back', 175, null, 80),
   off('Levi\'s', 'chase-3333', 'added', 'Earn $35 back', 175, null, 80),
   off('Levi\'s', 'chase-5555', 'added', 'Earn $35 back', 175, null, 80),
-].forEach((o, i) => (offers['k' + i] = o));
+].forEach((o, i) => (offers['k' + i] = { ...o, key: 'k' + i }));
 offers.k3.bankSite = 'massageenvy.com';
 // schema 4: one cards/offers list per bank
 function split(cards, offers) {
@@ -55,6 +55,7 @@ const amexCards = [
   { label: 'Hilton Honors Card …33000', index: 2, token: 'c' },
   { label: 'Delta SkyMiles® Platinum Card …44444', index: 3, token: 'd' },
 ];
+const changeFns = [];
 const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
 const sessionBox = sc === 'boxclosed' ? { 'massageenvy.com': 'closed' } : {};
 window.chrome = {
@@ -62,8 +63,8 @@ window.chrome = {
   runtime: { sendMessage: async () => {}, getManifest: () => ({ version: '0.6.0' }), getURL: (u) => u.includes('chase') ? 'https://secure.chase.com/favicon.ico' : 'https://www.americanexpress.com/favicon.ico' },
   storage: { session: { get: async () => clone({ boxSeen: sessionBox }), set: async (o) => Object.assign(sessionBox, clone(o.boxSeen)) }, local: {
     get: async (keys) => { const ks = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {}); const r = {}; ks.forEach((k) => k in store && (r[k] = clone(store[k]))); return r; },
-    set: async (o) => Object.assign(store, clone(o)), remove: async () => {},
-  }, onChanged: { addListener() {} } },
+    set: async (o) => { Object.assign(store, clone(o)); const ch = Object.fromEntries(Object.keys(o).map((k) => [k, { newValue: clone(o[k]) }])); changeFns.forEach((f) => f(ch, 'local')); }, remove: async () => {},
+  }, onChanged: { addListener(f) { changeFns.push(f); } } },
   tabs: {
     query: async () => [{ id: 1, url: { empty: 'https://example.com', site: 'https://www.massageenvy.com/spa', boxoff: 'https://www.massageenvy.com/spa', boxclosed: 'https://www.massageenvy.com/spa', maybe: 'https://www.nike.com/t/x', maybetest: 'https://www.nike.com/t/x' }[sc] || 'https://global.americanexpress.com/offers/eligible' }],
     sendMessage: async (_, m) => m.cmd === 'ping' ? { ok: true, bank: 'amex', onOffersPage: true, running: sc === 'run', version: '0.6.0' } : m.cmd === 'listCards' ? { ok: true, cards: amexCards } : { ok: true },
