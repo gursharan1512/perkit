@@ -588,7 +588,21 @@ const askRow = (...buttons) => {
 };
 async function renderSite() {
   $('siteBox').hidden = true;
+  $('boxOff').hidden = true;
   if (!tabUrl || bank) return; // bank pages have their own screen
+  // You chose "Don't show on this site" in the box here: say so, with a way back.
+  const here = PerkSites.host(tabUrl) && PerkSites.base(PerkSites.host(tabUrl));
+  const { siteBoxOff = {} } = await chrome.storage.local.get('siteBoxOff');
+  if (here && siteBoxOff[here]) {
+    $('boxOffText').textContent = `The offers box is off on ${here}.`;
+    $('boxOn').onclick = async () => {
+      const { siteBoxOff: off = {} } = await chrome.storage.local.get('siteBoxOff');
+      delete off[here];
+      await chrome.storage.local.set({ siteBoxOff: off });
+      renderSite();
+    };
+    $('boxOff').hidden = !autoOn;
+  }
   const { cards, offers } = await PerkStore.getAll();
   const { bankSites } = await chrome.storage.local.get('bankSites');
   const all = PerkSites.withBankSites(Object.values(offers), bankSites);
@@ -884,7 +898,7 @@ chrome.storage.onChanged.addListener((changes) => {
   else if (!$('connect').hidden && Object.keys(changes).some((k) => /^(status|lock|run):/.test(k))) renderBankTiles();
   const offersOrCards = PerkStore.changedOffers(changes) || PerkStore.changedCards(changes);
   if (offersOrCards) renderList();
-  if (offersOrCards || changes.siteTeach || changes.bankSites) renderSite();
+  if (offersOrCards || changes.siteTeach || changes.bankSites || changes.siteBoxOff) renderSite();
   if (offersOrCards || changes.cardsCache || changes.manualCards || changes.cardSettings) {
     if (!$('panelCards').hidden) renderMyCards();
     if (!$('connect').hidden) renderBankTiles();

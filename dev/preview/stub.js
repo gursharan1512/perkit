@@ -38,6 +38,7 @@ const store = {
   cardsCache: { chase: { cards: [{ label: 'TOTAL CHECKING …4444', index: 0 }, { label: 'Prime Visa …5555', index: 1 }, { label: 'Freedom Unlimited …3333', index: 2 }] } },
   manualCards: { 'manual-x': { id: 'manual-x', bank: 'citi', product: 'Double Cash', ending: '7788' } },
   cardSettings: { 'chase|4444': { hidden: true } },
+  ...(sc === 'boxoff' ? { prefs: { siteBox: true }, siteBoxOff: { 'massageenvy.com': true } } : {}),
   'status:amex': sc === 'run' ? { state: 'running', text: 'Platinum Card® …11001: adding offer 3 of 41…' } : sc === 'add' ? { state: 'done', text: 'Added 2 offers.' } : null,
 };
 const amexCards = [
@@ -48,13 +49,14 @@ const amexCards = [
 ];
 const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
 window.chrome = {
+  permissions: { contains: async () => sc === 'boxoff', request: async () => true, remove: async () => true },
   runtime: { getManifest: () => ({ version: '0.6.0' }), getURL: (u) => u.includes('chase') ? 'https://secure.chase.com/favicon.ico' : 'https://www.americanexpress.com/favicon.ico' },
   storage: { local: {
     get: async (keys) => { const ks = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {}); const r = {}; ks.forEach((k) => k in store && (r[k] = clone(store[k]))); return r; },
     set: async (o) => Object.assign(store, clone(o)), remove: async () => {},
   }, onChanged: { addListener() {} } },
   tabs: {
-    query: async () => [{ id: 1, url: { empty: 'https://example.com', site: 'https://www.massageenvy.com/spa', maybe: 'https://www.nike.com/t/x', maybetest: 'https://www.nike.com/t/x' }[sc] || 'https://global.americanexpress.com/offers/eligible' }],
+    query: async () => [{ id: 1, url: { empty: 'https://example.com', site: 'https://www.massageenvy.com/spa', boxoff: 'https://www.massageenvy.com/spa', maybe: 'https://www.nike.com/t/x', maybetest: 'https://www.nike.com/t/x' }[sc] || 'https://global.americanexpress.com/offers/eligible' }],
     sendMessage: async (_, m) => m.cmd === 'ping' ? { ok: true, bank: 'amex', onOffersPage: true, running: sc === 'run', version: '0.6.0' } : m.cmd === 'listCards' ? { ok: true, cards: amexCards } : { ok: true },
     create: async () => {},
   },
@@ -97,4 +99,11 @@ window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='maybetest') re
   $('siteWrong').click(); await wait(400);
   res.push('after not:'+(!$('siteBox').hidden)+' saved:'+JSON.stringify(store.siteTeach));
   document.title=res.join(' ;; ');
+},800));
+
+// ?s=boxoff: "Don't show on this site" was chosen on massageenvy.com: the popup offers "Show it again"
+window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='boxoff') return;
+  const $=(i)=>document.getElementById(i); const res=['shown:'+!$('boxOff').hidden+' '+$('boxOffText').textContent];
+  $('boxOn').click(); await new Promise(r=>setTimeout(r,400));
+  res.push('after:'+!$('boxOff').hidden+' saved:'+JSON.stringify(store.siteBoxOff)); document.title=res.join(' ;; ');
 },800));

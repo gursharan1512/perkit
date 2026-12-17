@@ -175,6 +175,8 @@ async function maybeShowBox(tabId, url) {
   const h = PerkSites.host(url);
   const site = h && PerkSites.base(h);
   if (!site || PerkSites.NOT_STORE.has(site)) return;
+  const { siteBoxOff = {} } = await chrome.storage.local.get('siteBoxOff');
+  if (siteBoxOff[site]) return; // "Don't show on this site"
   if (!siteSet) siteSet = new Set((await offerCounts()).keys());
   if (!siteSet.has(site) && !nameOnly.has(PerkSites.label(site))) return; // most pages stop here: no offer for this store
   if (!(await chrome.permissions.contains(ALL_SITES))) return;
@@ -245,6 +247,14 @@ async function siteBoxChoice(action, site, tabUrl) {
     if (from[site]) from[site] = from[site].filter((k) => !keys.includes(k));
     for (const o of [taught, hidden]) for (const s of Object.keys(o)) if (!o[s].length) delete o[s];
     await chrome.storage.local.set({ siteTeach: { taught, hidden } });
+    return;
+  }
+  if (action === 'off') {
+    // "Don't show on this site": only for the site of the tab that asked. Undo: the popup on that site.
+    const h = PerkSites.host(tabUrl);
+    if (!h || PerkSites.base(h) !== site) return;
+    const { siteBoxOff = {} } = await chrome.storage.local.get('siteBoxOff');
+    await chrome.storage.local.set({ siteBoxOff: { ...siteBoxOff, [site]: true } });
     return;
   }
   if (action === 'closed') {

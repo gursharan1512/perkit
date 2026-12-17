@@ -43,7 +43,7 @@ functions without the extension (stubs PerkRunner/PerkStore). Never call addOne 
 
 ## Popup preview
 `dev/preview/stub.js`: fake chrome.* API + sample data. Build an index.html from popup/popup.html with
-stub.js loaded first and screenshot with headless Chrome (`?s=add|list|empty|run|back|order|cards|tapcard|form|site|maybe|maybetest`; site/maybe = PerkIt opened on a store's website with the box on store sites turned off).
+stub.js loaded first and screenshot with headless Chrome (`?s=add|list|empty|run|back|order|cards|tapcard|form|site|maybe|maybetest|boxoff`; site/maybe = PerkIt opened on a store's website with the box on store sites turned off).
 
 ## Quick check on a real bank
 Option/Alt-click **Add offers** in the popup to add just 2 offers (the old "Test: add 2").

@@ -38,7 +38,7 @@ function perkitShowBox(data) {
       --accent: #2fbfae; --accent-fg: #04231f; --accent-soft: #11302c; --warn: #fbbf24; --shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
   }
   .box {
-    width: 312px; max-height: 70vh; display: flex; flex-direction: column; background: var(--bg);
+    width: 312px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg);
     border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden;
   }
   @media (prefers-reduced-motion: no-preference) { .box { animation: in .18s ease-out; } }
@@ -50,7 +50,7 @@ function perkitShowBox(data) {
   .store { padding: 8px 14px 10px; }
   .store h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
   .store p { margin: 1px 0 0; color: var(--muted); font-size: 12px; }
-  ul { list-style: none; margin: 0 10px; padding: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+  ul { list-style: none; margin: 0 10px; padding: 0; overflow-y: auto; flex-shrink: 0; max-height: 46vh; min-height: 64px; border: 1px solid var(--line); border-radius: 10px; }
   li { display: grid; grid-template-columns: 30px 1fr auto; column-gap: 10px; padding: 10px 10px 10px 8px; align-items: start; }
   li + li { border-top: 1px solid var(--line); }
   .art {
@@ -71,7 +71,9 @@ function perkitShowBox(data) {
   .btn { padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 13px; line-height: 1.2; }
   .primary { background: var(--accent); color: var(--accent-fg); }
   .secondary { background: var(--soft); color: var(--fg); }
-  .foot { display: flex; justify-content: flex-end; padding: 10px 10px 10px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; }
+  .off { color: var(--muted); font-size: 12px; text-decoration: underline; }
+  .off:hover { color: var(--fg); }
   .pill {
     display: flex; align-items: center; background: var(--bg);
     border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); font-weight: 600;
@@ -87,7 +89,7 @@ function perkitShowBox(data) {
   <div class="store"><h2></h2><p></p></div>
   <ul></ul>
   <div class="ask" hidden><span></span><button class="btn primary yes" type="button">Yes</button><button class="btn secondary no" type="button">No</button></div>
-  <div class="foot"><button class="btn secondary hide" type="button">Hide for now</button></div>
+  <div class="foot"><button class="off" type="button">Don't show on this site</button><button class="btn secondary hide" type="button">Hide for now</button></div>
 </div>
 <div class="pill" hidden>
   <button class="open" type="button" title="Show your PerkIt offers for this store"><img alt="" /><span class="dot"></span><span class="pt"></span></button>
@@ -162,6 +164,10 @@ function perkitShowBox(data) {
   $('.no').onclick = () => {
     host.remove();
     tell('no'); // not this store: never shown here again
+  };
+  $('.off').onclick = () => {
+    host.remove();
+    tell('off'); // never on this site (turn it back on from the PerkIt popup on this site)
   };
   $('.x').onclick = () => {
     host.remove();

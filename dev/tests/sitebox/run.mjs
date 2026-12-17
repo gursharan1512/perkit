@@ -8,6 +8,7 @@
 // Expect: first page box true, second page box true (small tab), other site box false; screenshots in /tmp.
 // "Maybe" stores (same name as the site, no known website) get the box too, asking Yes / No (remembered in siteTeach).
 // Buttons: "Hide for now" folds the box into the small tab; × on the tab closes it on that store until Chrome restarts.
+// "Don't show on this site" turns it off there for good (siteBoxOff); the popup on that site offers "Show it again".
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
