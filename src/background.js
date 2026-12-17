@@ -18,7 +18,9 @@ importScripts('sites.js', 'offers.js', 'cardart.js', 'sitebox.js');
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });
-  if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string') siteBoxChoice(msg.action, msg.site, sender.tab.url, msg.ref);
+  // One at a time, in order ("Mark used" then a quick "Undo" must end as not used).
+  if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string')
+    boxQueue = boxQueue.then(() => siteBoxChoice(msg.action, msg.site, sender.tab.url, msg.ref)).catch(() => {});
   // From the popup ("Show it again"): open the box on that tab now, without a reload.
   if (msg?.cmd === 'showSiteBox' && !sender.tab && Number.isInteger(msg.tabId)) {
     chrome.tabs
@@ -283,10 +285,11 @@ async function maybeShowBox(tabId, url, now = false) {
   } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
 }
 
+let boxQueue = Promise.resolve();
 async function siteBoxChoice(action, site, tabUrl, ref) {
   if (PerkSites.base(site) !== site) return;
-  if (action === 'used') {
-    // "Used it" on one card's offer, from the box on this store's site.
+  if (action === 'used' || action === 'unused') {
+    // "Mark used" (or its Undo) on one card's offer, from the box on this store's site.
     const h = PerkSites.host(tabUrl);
     if (!h || PerkSites.base(h) !== site || typeof ref !== 'string') return;
     const { boxRefs = {} } = await chrome.storage.session.get('boxRefs');
@@ -295,6 +298,14 @@ async function siteBoxChoice(action, site, tabUrl, ref) {
     const all = await chrome.storage.local.get(null);
     const offer = Object.keys(all).filter((k) => k.startsWith('offers:')).map((k) => all[k]?.[key]).find(Boolean);
     if (!offer || offer.status !== 'added') return;
+    if (action === 'unused') {
+      const { usedOffers = {} } = await chrome.storage.local.get('usedOffers');
+      if (key in usedOffers) {
+        delete usedOffers[key];
+        await chrome.storage.local.set({ usedOffers });
+      }
+      return;
+    }
     // Only an offer this page's box shows (this store's site).
     const [o] = PerkSites.withBankSites([offer], all.bankSites);
     const m = PerkSites.match(tabUrl, [o], { today: ymd(), ...(all.siteTeach || {}) });

@@ -560,7 +560,7 @@ function offerItem(o, cards, also = [], mark = null) {
   const expEl = li.querySelector('.exp');
   expEl.textContent = exp.soon && exp.left ? `${exp.day} · ${exp.left}` : exp.day;
   if (exp.soon) expEl.classList.add('soon');
-  if (mark && typeof o.key === 'string') li.querySelector('.side').append(usedButton(li, [o, ...also], cards, mark));
+  if (mark && typeof o.key === 'string') li.querySelector('.offer-top').append(usedButton(li, [o, ...also], cards, mark)); // on the store's line
   return li;
 }
 
@@ -583,35 +583,75 @@ async function setUsed(list, on, cards, undo = true) {
   const names = list.map((x) => nameOf(x, cards)).join(', ');
   showUndo(on ? `Marked as used on ${names}.` : `Back in My offers on ${names}.`, () => setUsed(list, !on, cards, false));
 }
+const CHECK_SVG =
+  '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function usedButton(li, all, cards, mark) {
   if (mark === 'unused') {
     const b = rowButton('Not used', () => setUsed(all, false, cards));
-    b.className = 'used-btn';
+    b.className = 'used-btn plain';
     b.setAttribute('aria-label', `Not used: show ${all[0].merchant} in My offers again`);
     return b;
   }
-  const b = rowButton('Used it', () => {
-    if (all.length === 1) return setUsed(all, true, cards);
-    // Several cards: which one did you use?
-    if (li.querySelector('.used-ask')) return;
-    const ask = document.createElement('div');
-    ask.className = 'ask-row used-ask';
-    const label = document.createElement('span');
-    label.textContent = 'Used on:';
-    ask.append(
-      label,
-      ...all.map((x) => {
-        const c = rowButton(nameOf(x, cards), () => setUsed([x], true, cards));
-        c.className = 'used-pick';
-        return c;
-      }),
-      Object.assign(rowButton('Cancel', () => ask.remove()), { className: 'link used-cancel' })
-    );
-    li.querySelector('.grow').append(ask);
-    ask.querySelector('button').focus();
-  });
+  const b = document.createElement('button');
+  b.type = 'button';
   b.className = 'used-btn';
-  b.setAttribute('aria-label', `Used it: hide ${all[0].merchant}`);
+  b.innerHTML = CHECK_SVG;
+  b.append('Mark used');
+  b.title = all.length === 1 ? `Already used it? Hide it on ${nameOf(all[0], cards)}` : 'Already used it? Pick the card';
+  b.onclick = (ev) => {
+    if (all.length === 1) return setUsed(all, true, cards);
+    // Several cards: the row's cards become tick boxes.
+    if (li.querySelector('.used-ask')) return;
+    const picked = new Set();
+    const ask = document.createElement('div');
+    ask.className = 'used-ask';
+    const q = document.createElement('p');
+    q.className = 'used-q';
+    q.textContent = 'Which card did you use?';
+    const row = document.createElement('div');
+    row.className = 'card-chips';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'used-ok';
+    const label = () => {
+      ok.disabled = !picked.size;
+      ok.textContent = picked.size ? `Mark used on ${picked.size === 1 ? '1 card' : `${picked.size} cards`}` : 'Mark used';
+    };
+    for (const x of all) {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'card-chip tick';
+      t.setAttribute('role', 'checkbox');
+      t.setAttribute('aria-checked', 'false');
+      t.innerHTML = `<span class="box">${CHECK_SVG}</span><span class="mini-art"></span><span class="cn"></span>`;
+      const c = cards[x.cardId];
+      paint(t.querySelector('.mini-art'), c?.product || c?.label, c?.bank);
+      t.querySelector('.cn').textContent = nameOf(x, cards);
+      t.onclick = () => {
+        picked.has(x) ? picked.delete(x) : picked.add(x);
+        t.classList.toggle('on', picked.has(x));
+        t.setAttribute('aria-checked', picked.has(x));
+        label();
+      };
+      row.append(t);
+    }
+    ok.onclick = () => setUsed(all.filter((x) => picked.has(x)), true, cards);
+    const cancel = Object.assign(rowButton('Cancel', () => {
+      ask.remove();
+      chips.hidden = false;
+      b.hidden = false;
+    }), { className: 'link used-cancel' });
+    const acts = document.createElement('div');
+    acts.className = 'used-acts';
+    acts.append(ok, cancel);
+    label();
+    ask.append(q, row, acts);
+    const chips = li.querySelector('.card-chips, .card-chip');
+    chips.hidden = true;
+    b.hidden = true;
+    li.querySelector('.grow').append(ask);
+    if (ev.detail === 0) row.querySelector('button').focus(); // keyboard: move into the cards
+  };
   return b;
 }
 let showUsed = false;

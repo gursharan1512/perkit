@@ -63,11 +63,22 @@ function perkitShowBox(data) {
   .d { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; line-height: 1.35; letter-spacing: -0.005em; }
   .e { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
   .e.soon { color: var(--warn); }
-  .u { flex: none; align-self: center; margin-left: auto; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 16px; white-space: nowrap; cursor: pointer; }
-  .u:hover { color: var(--fg); border-color: var(--muted); background: var(--soft); }
-  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; color: var(--muted); font-size: 12px; }
-  .pick button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-  .pick button.cancel { border: 0; padding: 3px 4px; color: var(--muted); font-weight: 500; text-decoration: underline; }
+  .u { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 9px 2px 7px; border: 0; border-radius: 999px; background: var(--soft); color: var(--fg); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; cursor: pointer; }
+  .u svg { color: var(--accent); }
+  .u:hover { background: var(--accent-soft); }
+  .q { margin-top: 8px; color: var(--fg); font-size: 12px; font-weight: 600; }
+  .chip.tick { gap: 6px; padding-left: 5px; border: 0; color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); background: none; }
+  .chip.tick .box { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--muted); color: transparent; }
+  .chip.tick.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .chip.tick.on .box { background: var(--accent); box-shadow: none; color: var(--accent-fg); }
+  .acts { display: flex; align-items: center; gap: 12px; margin-top: 9px; }
+  .acts .ok { padding: 4px 11px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .acts .ok:disabled { background: var(--soft); color: var(--muted); cursor: default; }
+  .acts .cancel { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .acts .cancel:hover { color: var(--fg); text-decoration: underline; }
+  .done { display: flex; align-items: center; gap: 10px; margin-top: 7px; color: var(--muted); font-size: 12px; }
+  .done .undo { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  li.is-done .d { color: var(--muted); }
   .cards { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px 3px 4px; border-radius: 7px; background: var(--soft); font-size: 12px; font-weight: 600; line-height: 1.3; }
   .chip span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -143,91 +154,158 @@ function perkitShowBox(data) {
     return e;
   };
   // One row per offer: the deal and when it ends, then every card it's on (the cards to pay with).
+  // "Mark used" (most offers work once) hides it on the card you used: one card, right away;
+  // several, you tick the card(s) on the row itself. Then "Hidden on … · Undo" for a few seconds.
+  const CHECK = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const button = (cls, text) => {
+    const b = el('button', cls, text);
+    b.type = 'button';
+    return b;
+  };
+  const both = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
   for (const st of stores) {
     st.offers.forEach((o, i) => {
       const li = el('li');
-      if (names.length > 1 && i === 0) {
-        const sn = el('div', 'sn');
-        sn.append(el('span', 'snt', st.name));
-        li.append(sn);
-      }
-      const top = el('div', 'top');
-      top.append(el('div', 'd', o.deal));
-      const e = el('div', 'e', o.expires || '');
-      if (o.soon) e.classList.add('soon');
-      top.append(e);
-      li.append(top);
-      const cards = el('div', 'cards');
-      const chipOf = new Map(); // card -> its chip (to take it away after "Used it")
+      const used = new Set(); // cards marked used in this box
+      let mode = 'normal'; // normal | pick | done
+      let picked = new Set();
+      let undoTimer = null;
+      const art = (c) => {
+        const a = el('span', 'art');
+        a.style.setProperty('--c1', c.colors?.[0] || '#8a94a3');
+        a.style.setProperty('--c2', c.colors?.[1] || '#4b5563');
+        return a;
+      };
       const chip = (c) => {
         const ch = el('span', c.added ? 'chip' : 'chip not');
-        chipOf.set(c, ch);
-        const art = el('span', 'art');
-        art.style.setProperty('--c1', c.colors?.[0] || '#8a94a3');
-        art.style.setProperty('--c2', c.colors?.[1] || '#4b5563');
-        ch.append(art, el('span', '', c.name));
+        ch.append(art(c), el('span', '', c.name));
         return ch;
       };
-      // Cards the offer isn't added to yet, by bank: "Not added yet on Gold Card: add it on Amex first"
-      const notes = [];
-      const byBank = new Map();
-      for (const c of o.cards.filter((c) => !c.added)) byBank.set(c.bank, [...(byBank.get(c.bank) || []), c.name]);
-      for (const [bank, cs] of byBank) notes.push(el('div', 'warn', `Not added yet on ${cs.join(' and ')}: add it on ${bank} first`));
-      // Many cards with the same offer: the first 2 (added ones first) and "+N", so each offer
-      // stays two lines. Any of them works; the rest (and what isn't added yet) one click away.
-      const anyAdded = o.cards.some((c) => c.added);
-      const few = o.cards.length <= 3;
-      cards.append(...(few ? o.cards : o.cards.slice(0, 2)).map(chip));
-      li.append(cards);
-      if (few || !anyAdded) li.append(...notes);
-      if (!few) {
-        cards.classList.add('one-line'); // the 2 names shorten with "…" if needed: "+N" always fits
-        const more = el('button', 'chip more', `+${o.cards.length - 2}`);
-        more.type = 'button';
-        more.title = `Also on ${o.cards.slice(2).map((c) => c.name).join(', ')}`;
-        more.setAttribute('aria-label', `Show ${o.cards.length - 2} more cards`);
-        more.onclick = () => {
-          cards.classList.remove('one-line');
-          more.replaceWith(...o.cards.slice(2).map(chip));
-          if (anyAdded) li.append(...notes);
-        };
-        cards.append(more);
-      }
-      // "Used it": most offers work once. Hides it on that card (from the box, the icon and My offers;
-      // "Show" next to "used offers hidden" in the PerkIt popup brings it back).
-      const usable = o.cards.filter((c) => c.ref);
-      const usedOn = (c) => {
-        tell('used', c.ref);
-        usable.splice(usable.indexOf(c), 1);
-        chipOf.get(c)?.remove();
-        li.querySelector('.pick')?.remove();
-        if (!usable.length) li.remove();
-        if (!$('ul').children.length) host.remove();
+      const markUsed = (list) => {
+        clearTimeout(undoTimer);
+        for (const c of list) {
+          used.add(c);
+          tell('used', c.ref);
+        }
+        mode = 'done';
+        draw(list);
+        undoTimer = setTimeout(() => {
+          mode = 'normal';
+          if (!o.cards.some((c) => !used.has(c))) li.remove();
+          else draw();
+          if (!$('ul').children.length) host.remove();
+        }, 6000);
       };
-      if (usable.length) {
-        const u = el('button', 'u', 'Used it');
-        u.type = 'button';
-        u.title = 'Already used this offer? Hide it';
-        u.onclick = () => {
-          if (usable.length === 1) return usedOn(usable[0]);
-          if (li.querySelector('.pick')) return;
-          const pick = el('div', 'pick', 'Used on:');
+      const draw = (justUsed = []) => {
+        li.replaceChildren();
+        const left = o.cards.filter((c) => !used.has(c));
+        const usable = left.filter((c) => c.ref);
+        if (names.length > 1 && i === 0) {
+          const sn = el('div', 'sn');
+          sn.append(el('span', 'snt', st.name));
+          li.append(sn);
+        }
+        const top = el('div', 'top');
+        top.append(el('div', 'd', o.deal));
+        const e = el('div', 'e', o.expires || '');
+        if (o.soon) e.classList.add('soon');
+        top.append(e);
+        li.append(top);
+        const firstLine = li.querySelector('.sn') || top;
+
+        if (mode === 'done') {
+          // "Hidden on Prime Visa · Undo"
+          li.classList.add('is-done');
+          const done = el('div', 'done');
+          done.append(el('span', '', `Hidden on ${both(justUsed.map((c) => c.name))}`));
+          const undo = button('undo', 'Undo');
+          undo.onclick = () => {
+            clearTimeout(undoTimer);
+            for (const c of justUsed) {
+              used.delete(c);
+              tell('unused', c.ref);
+            }
+            mode = 'normal';
+            li.classList.remove('is-done');
+            draw();
+          };
+          done.append(undo);
+          li.append(done);
+          return;
+        }
+        li.classList.remove('is-done');
+
+        if (mode === 'pick') {
+          // The row's own cards become tick boxes.
+          const q = el('div', 'q', 'Which card did you use?');
+          const cards = el('div', 'cards');
           for (const c of usable) {
-            const b = el('button', '', c.name);
-            b.type = 'button';
-            b.onclick = () => usedOn(c);
-            pick.append(b);
+            const b = button(picked.has(c) ? 'chip tick on' : 'chip tick', null);
+            b.setAttribute('role', 'checkbox');
+            b.setAttribute('aria-checked', picked.has(c));
+            const box = el('span', 'box');
+            box.innerHTML = CHECK;
+            b.append(box, art(c), el('span', '', c.name));
+            b.onclick = (ev) => {
+              picked.has(c) ? picked.delete(c) : picked.add(c);
+              draw();
+              if (ev.detail === 0) li.querySelectorAll('.tick')[usable.indexOf(c)]?.focus(); // keyboard: stay on it
+            };
+            cards.append(b);
           }
-          const cancel = el('button', 'cancel', 'Cancel');
-          cancel.type = 'button';
-          cancel.onclick = () => pick.remove();
-          pick.append(cancel);
-          li.append(pick);
-          pick.querySelector('button').focus();
-        };
-        // On the first line: the store name's line if there is one, else after the date.
-        (li.querySelector('.sn') || top).append(u);
-      }
+          const acts = el('div', 'acts');
+          const ok = button('ok', picked.size ? `Mark used on ${picked.size === 1 ? '1 card' : `${picked.size} cards`}` : 'Mark used');
+          ok.disabled = !picked.size;
+          ok.onclick = () => markUsed(usable.filter((c) => picked.has(c)));
+          const cancel = button('cancel', 'Cancel');
+          cancel.onclick = () => {
+            mode = 'normal';
+            draw();
+          };
+          acts.append(ok, cancel);
+          li.append(q, cards, acts);
+          return;
+        }
+
+        // Normal: the cards, "+N" when there are many, and the "not added yet" notes.
+        const cards = el('div', 'cards');
+        const notes = [];
+        const byBank = new Map();
+        for (const c of left.filter((c) => !c.added)) byBank.set(c.bank, [...(byBank.get(c.bank) || []), c.name]);
+        for (const [bank, cs] of byBank) notes.push(el('div', 'warn', `Not added yet on ${cs.join(' and ')}: add it on ${bank} first`));
+        const anyAdded = left.some((c) => c.added);
+        const few = left.length <= 3;
+        cards.append(...(few ? left : left.slice(0, 2)).map(chip));
+        li.append(cards);
+        if (few || !anyAdded) li.append(...notes);
+        if (!few) {
+          cards.classList.add('one-line'); // the 2 names shorten with "…" if needed: "+N" always fits
+          const more = button('chip more', `+${left.length - 2}`);
+          more.title = `Also on ${left.slice(2).map((c) => c.name).join(', ')}`;
+          more.setAttribute('aria-label', `Show ${left.length - 2} more cards`);
+          more.onclick = () => {
+            cards.classList.remove('one-line');
+            more.replaceWith(...left.slice(2).map(chip));
+            if (anyAdded) li.append(...notes);
+          };
+          cards.append(more);
+        }
+        if (usable.length) {
+          const u = button('u', null);
+          u.innerHTML = CHECK;
+          u.append(document.createTextNode('Mark used'));
+          u.title = usable.length === 1 ? `Already used it? Hide it on ${usable[0].name}` : 'Already used it? Pick the card';
+          u.onclick = (ev) => {
+            if (usable.length === 1) return markUsed(usable);
+            mode = 'pick';
+            picked = new Set();
+            draw();
+            if (ev.detail === 0) li.querySelector('.tick')?.focus(); // keyboard: move into the cards
+          };
+          firstLine.append(u); // the store name's line if there is one, else after the date
+        }
+      };
+      draw();
       $('ul').append(li);
     });
   }

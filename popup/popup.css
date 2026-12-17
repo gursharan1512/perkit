@@ -272,12 +272,23 @@ input:focus-visible + .check { outline: 2px solid var(--accent); outline-offset:
 }
 .tag.not { background: var(--line); color: var(--muted); }
 .offer .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.used-btn { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 1px 7px; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 16px; }
-.used-btn:hover { color: var(--fg); border-color: var(--muted); }
-.used-ask { flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
-.used-pick { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 2px 8px; color: var(--fg); font-size: 11.5px; }
-.used-pick:hover { border-color: var(--accent); }
-.used-cancel { font-size: 11.5px; color: var(--muted); }
+.offer-top .used-btn { margin-left: auto; }
+.offer-top .merchant { min-width: 0; }
+.used-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 999px; padding: 2px 9px 2px 7px; background: var(--line); color: var(--fg); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.used-btn svg { color: var(--accent); }
+.used-btn:hover { background: var(--accent-soft); }
+.used-btn.plain { background: none; border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
+.used-ask { margin-top: 4px; }
+.used-q { margin: 2px 0 6px; font-size: 12px; font-weight: 600; color: var(--fg); }
+.card-chip.tick { border: 0; background: none; border-radius: 6px; padding: 3px 7px 3px 5px; box-shadow: inset 0 0 0 1px var(--line); color: var(--fg); font-size: 11.5px; cursor: pointer; }
+.card-chip.tick .box { display: grid; place-items: center; width: 13px; height: 13px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--muted); color: transparent; }
+.card-chip.tick.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.card-chip.tick.on .box { background: var(--accent); box-shadow: none; color: var(--accent-fg); }
+.card-chips:has(.tick) { gap: 6px; }
+.used-acts { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.used-ok { border: 0; border-radius: 8px; padding: 4px 11px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 600; }
+.used-ok:disabled { background: var(--line); color: var(--muted); }
+.used-cancel { font-size: 12px; color: var(--muted); font-weight: 500; }
 .offer.used .merchant, .offer.used .deal, .offer.used .card-chip { opacity: .55; }
 .used-line { margin: 8px 2px 0; font-size: 11.5px; color: var(--muted); }
 .used-line .link { font-size: 11.5px; }
