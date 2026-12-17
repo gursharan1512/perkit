@@ -1033,7 +1033,15 @@ function showUndo(text, undo) {
     $('undoBar').hidden = true;
     await undo();
   };
-  undoTimer = setTimeout(() => ($('undoBar').hidden = true), 7000);
+  // 10 seconds, and never while the mouse is on it or Undo has keyboard focus.
+  const bar = $('undoBar');
+  const later = () => {
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => (bar.matches(':hover') || bar.contains(document.activeElement) ? later() : (bar.hidden = true)), 10000);
+  };
+  bar.onmouseenter = bar.onfocusin = () => clearTimeout(undoTimer);
+  bar.onmouseleave = bar.onfocusout = later;
+  later();
 }
 
 $('toggleHidden').onclick = () => {

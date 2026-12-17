@@ -189,12 +189,22 @@ function perkitShowBox(data) {
         }
         mode = 'done';
         draw(list);
-        undoTimer = setTimeout(() => {
+        // "Hidden on … · Undo" for 10 seconds, held while the mouse is on the row.
+        const finish = () => {
+          if (li.matches(':hover')) return later(); // still pointing at it (the click left the mouse there)
+          li.onmouseenter = li.onmouseleave = null;
           mode = 'normal';
           if (!o.cards.some((c) => !used.has(c))) li.remove();
           else draw();
           if (!$('ul').children.length) host.remove();
-        }, 6000);
+        };
+        const later = () => {
+          clearTimeout(undoTimer);
+          undoTimer = setTimeout(finish, 10000);
+        };
+        li.onmouseenter = () => clearTimeout(undoTimer);
+        li.onmouseleave = later;
+        later();
       };
       const draw = (justUsed = []) => {
         li.replaceChildren();
@@ -221,6 +231,7 @@ function perkitShowBox(data) {
           const undo = button('undo', 'Undo');
           undo.onclick = () => {
             clearTimeout(undoTimer);
+            li.onmouseenter = li.onmouseleave = null;
             for (const c of justUsed) {
               used.delete(c);
               tell('unused', c.ref);
