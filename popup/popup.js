@@ -618,8 +618,9 @@ async function renderSite() {
   const { bankSites } = await chrome.storage.local.get('bankSites');
   const all = PerkSites.withBankSites(Object.values(offers), bankSites);
   const m = PerkSites.match(tabUrl, all, { today: PerkStore.ymd(), ...(await siteTeach()) });
-  // With the box on store sites turned on, the page already shows its offers: the popup stays normal.
-  if (!m || (autoOn && m.sure.length) || (!m.sure.length && !m.possible.length)) return;
+  // With the box on store sites turned on, the page already shows its offers (and asks about
+  // "Maybe" ones): the popup stays normal. Off: the popup shows them, with "Turn on".
+  if (!m || autoOn || (!m.sure.length && !m.possible.length)) return;
 
   // Added offers first (ready to use), then the best deal on a $100 order.
   const best = (a, b) =>
