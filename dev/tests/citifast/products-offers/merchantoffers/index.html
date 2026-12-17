@@ -44,6 +44,8 @@ window.XMLHttpRequest = FakeXHR;
 <button id="card-selector-cds-dropdown" aria-label="Citi Custom Cash® Card - 1234" aria-expanded="false">Citi Custom Cash® Card - 1234</button>
 <div id="tiles"></div>
 <script>
+// Count page scrolls: with Citi's whole list in its download, saving the list must not scroll.
+window.__scrolls = 0; { const real = window.scrollTo.bind(window); window.scrollTo = (...a) => { window.__scrolls++; return real(...a); }; }
 // ---- the "page": load offers like Citi's app (with its headers), then draw tiles ----
 function draw() {
   document.getElementById('tiles').innerHTML = OFFERS.map((o) => {
@@ -66,11 +68,12 @@ setTimeout(() => {
   const added = offers.filter((o) => o.status === 'added');
   const res = { mode, pageLoads: srv.loads, enrollCalls: srv.enrollCalls, badHeaders: srv.badHeaders, clicks: window.__clicks || 0,
     serverEnrolled: srv.enrolled.length, savedAdded: added.length, withMinSpend: added.filter((o) => o.terms?.minSpend === 40).length,
-    final: S['status:citi']?.text, runLeft: !!S['run:citi'], detailCalls: srv.detailCalls, popups: window.__popups || 0 };
+    final: S['status:citi']?.text, runLeft: !!S['run:citi'], detailCalls: srv.detailCalls, popups: window.__popups || 0,
+    scrolls: window.__scrolls, saved: offers.length, deals: [...new Set(offers.map((o) => o.deal))].join('|'), statuses: offers.map((o) => o.status).sort().join(',') };
   res.ok = mode === 'details'
     ? res.enrollCalls === 4 && res.clicks === 0 && res.savedAdded === 6 && res.withMinSpend === 6 && res.detailCalls === 6 && res.popups === 0 && /Added 4/.test(res.final || '') && !res.runLeft
     : mode === 'ok'
-    ? res.enrollCalls === 4 && res.badHeaders === 0 && res.clicks === 0 && res.pageLoads === 2 && res.serverEnrolled === 6 && res.savedAdded === 6 && res.withMinSpend === 4 && /Added 4/.test(res.final || '') && !res.runLeft
+    ? res.enrollCalls === 4 && res.badHeaders === 0 && res.clicks === 0 && res.pageLoads === 2 && res.serverEnrolled === 6 && res.savedAdded === 6 && res.withMinSpend === 4 && /Added 4/.test(res.final || '') && !res.runLeft && res.scrolls === 0
     : res.enrollCalls === 3 && res.clicks === 4 && res.serverEnrolled === 6 && /Added 4/.test(res.final || '') && !res.runLeft;
   document.title = JSON.stringify(res);
 }, srv.loads === 1 ? 60000 : 30000);

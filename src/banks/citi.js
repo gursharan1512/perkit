@@ -117,6 +117,35 @@
     };
   }
 
+  // The card's whole offer list from Citi's own download (made once when the page loads, and again
+  // for each card picked), without scrolling. Only when that list has every offer the page already
+  // shows, and only known statuses; otherwise null, and the runner scrolls and reads the page.
+  async function listFromData(ctx, card, api) {
+    if (!allTiles().length) await waitFor(() => allTiles().length > 0 || signedOut(), 20000);
+    if (!pageData.size) await waitFor(() => pageData.size > 0, 8000);
+    await api.checkpoint(ctx, card);
+    if (!pageData.size || (card.index >= 0 && currentCard() !== card.label)) return null; // data for another card
+    if (!allTiles().every((t) => pageData.has(offerId(t)))) return null; // the page shows offers the data doesn't have
+    const today = PerkStore.ymd();
+    const records = [];
+    for (const o of pageData.values()) {
+      const status = { ENROLLED: 'added', AVAILABLE: 'available' }[o.status];
+      if (!status || !o.merchant) return null; // not what we expect: read the page instead
+      const f = PerkCitiData.fields(o, today);
+      records.push({
+        bankOfferId: o.id,
+        merchant: o.merchant,
+        ...(o.title && { deal: o.title }), // "$10 Back", as on the tile
+        status,
+        ...(f.expiry && { expiry: f.expiry }),
+        ...(f.category && { bankCategory: f.category }),
+        // Only what the list knows: no `from`, so the min spend read from the details is kept.
+        ...(f.channel && { terms: { channel: f.channel } }),
+      });
+    }
+    return records;
+  }
+
   // Scroll until no new offers appear for a few rounds.
   // "Complete" (so offers not seen can be marked missing) only when every offer in Citi's own
   // list for this card is on screen. Without that list, never claim complete.
@@ -470,6 +499,7 @@
     step_details,
     step_fastAdd,
     loadAll,
+    listFromData,
     offerElements: allTiles,
     offerId,
     readOffer,
