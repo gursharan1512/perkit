@@ -6,6 +6,7 @@
 //   (cd dev/tests/sitebox/site && python3 -m http.server 8767 --bind 127.0.0.1 &)
 //   node dev/tests/sitebox/run.mjs /tmp/pk /tmp
 // Expect: first page box true, second page box true (small tab), other site box false; screenshots in /tmp.
+// "Maybe" stores (same name as the site, no known website) get the box too, asking Yes / No (remembered in siteTeach).
 // Buttons: "Hide for now" folds the box into the small tab; × on the tab closes it on that store until Chrome restarts.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';

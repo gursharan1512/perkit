@@ -605,6 +605,12 @@ const teach = (site, key) =>
     t.hidden[site] = (t.hidden[site] || []).filter((x) => x !== key);
   });
 
+const askRow = (...buttons) => {
+  const div = document.createElement('div');
+  div.className = 'ask-row';
+  div.append(...buttons);
+  return div;
+};
 async function renderSite() {
   $('siteBox').hidden = true;
   if (!tabUrl || bank) return; // bank pages have their own screen
@@ -635,10 +641,18 @@ async function renderSite() {
             });
             renderSite();
           })
-        : rowButton(`Yes, it's this store`, async () => {
-            await teach(m.site, k);
-            renderSite();
-          })
+        : askRow(
+            rowButton(`Yes, it's this store`, async () => {
+              await teach(m.site, k);
+              renderSite();
+            }),
+            rowButton('No', async () => {
+              await saveSiteTeach((t) => {
+                t.hidden[m.site] = [...new Set([...(t.hidden[m.site] || []), k])];
+              });
+              renderSite();
+            })
+          )
     );
     return li;
   };

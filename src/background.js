@@ -18,7 +18,7 @@ importScripts('sites.js', 'offers.js', 'sitebox.js');
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });
-  if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string') siteBoxChoice(msg.action, msg.site);
+  if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string') siteBoxChoice(msg.action, msg.site, sender.tab.url);
 });
 
 // ---------- icon light-up ----------
@@ -50,6 +50,9 @@ async function offerCounts() {
   for (const [site, ks] of Object.entries(taught)) {
     if (PerkSites.base(site) === site) for (const k of ks) for (const o of byKey.get(k) || []) add(site, o);
   }
+  // Store names with no known website (a site with the same name is a "Maybe").
+  nameOnly = new Set();
+  for (const [k, os] of byKey) if (os.some((o) => !PerkSites.siteOf(o))) nameOnly.add(k);
   const counts = new Map();
   for (const [site, set] of bySite) {
     const n = [...set].filter((o) => !(hidden[site] || []).includes(PerkSites.key(o.merchant))).length;
@@ -96,6 +99,7 @@ const call = (fn) => new Promise((resolve) => fn(() => resolve(chrome.runtime.la
 
 let lastSig = null;
 let siteSet = null; // sites with offers, for a quick check on each page load (rebuilt when offers change)
+let nameOnly = new Set(); // store keys with no known website: "Maybe" on a site with the same name
 async function updateIconRules() {
   const counts = await offerCounts();
   siteSet = new Set(counts.keys());
@@ -172,7 +176,7 @@ async function maybeShowBox(tabId, url) {
   const site = h && PerkSites.base(h);
   if (!site || PerkSites.NOT_STORE.has(site)) return;
   if (!siteSet) siteSet = new Set((await offerCounts()).keys());
-  if (!siteSet.has(site)) return; // most pages stop here: no offer for this store
+  if (!siteSet.has(site) && !nameOnly.has(PerkSites.label(site))) return; // most pages stop here: no offer for this store
   if (!(await chrome.permissions.contains(ALL_SITES))) return;
 
   const all = await chrome.storage.local.get(null);
@@ -183,7 +187,10 @@ async function maybeShowBox(tabId, url) {
   const cards = Object.assign({}, ...Object.keys(all).filter((k) => k.startsWith('cards:')).map((k) => all[k] || {}));
   const today = ymd();
   const m = PerkSites.match(url, offers, { today, ...(all.siteTeach || {}) });
-  if (!m?.sure.length) return; // only sure matches; "Maybe" stays in the popup
+  if (!m) return;
+  const maybe = !m.sure.length; // only "Maybe" offers: the box asks if it's the same store
+  const list = maybe ? m.possible : m.sure;
+  if (!list.length) return;
 
   // First page on this site since Chrome started: the full box. Later pages: the small tab.
   // Closed with ×: nothing until Chrome restarts. (Kept in session storage: gone when Chrome closes.)
@@ -197,7 +204,7 @@ async function maybeShowBox(tabId, url) {
     (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
     (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
   const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi' };
-  const rows = m.sure.sort(best).slice(0, 8).map((o) => ({
+  const rows = list.sort(best).slice(0, 8).map((o) => ({
     merchant: o.merchant,
     deal: PerkOffers.describe(o),
     card: cardName(cards[o.cardId], o.cardId),
@@ -209,13 +216,36 @@ async function maybeShowBox(tabId, url) {
     await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
       func: perkitShowBox,
-      args: [{ site: m.site, open, logo: await logo(), offers: rows }],
+      args: [{ site: m.site, open, logo: await logo(), maybe, offers: rows }],
     });
   } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
 }
 
-async function siteBoxChoice(action, site) {
+async function siteBoxChoice(action, site, tabUrl) {
   if (PerkSites.base(site) !== site) return;
+  if (action === 'yes' || action === 'no') {
+    // Only for the site of the tab that asked, and only for its "Maybe" offers.
+    const h = PerkSites.host(tabUrl);
+    if (!h || PerkSites.base(h) !== site) return;
+    const all = await chrome.storage.local.get(null);
+    const offers = PerkSites.withBankSites(
+      Object.keys(all).filter((k) => k.startsWith('offers:')).flatMap((k) => Object.values(all[k] || {})),
+      all.bankSites
+    );
+    const t = all.siteTeach || {};
+    const m = PerkSites.match(tabUrl, offers, { today: ymd(), ...t });
+    const keys = [...new Set((m?.possible || []).map((o) => PerkSites.key(o.merchant)))];
+    if (!keys.length) return;
+    const taught = { ...(t.taught || {}) };
+    const hidden = { ...(t.hidden || {}) };
+    const into = action === 'yes' ? taught : hidden;
+    const from = action === 'yes' ? hidden : taught;
+    into[site] = [...new Set([...(into[site] || []), ...keys])];
+    if (from[site]) from[site] = from[site].filter((k) => !keys.includes(k));
+    for (const o of [taught, hidden]) for (const s of Object.keys(o)) if (!o[s].length) delete o[s];
+    await chrome.storage.local.set({ siteTeach: { taught, hidden } });
+    return;
+  }
   if (action === 'closed') {
     const { boxSeen = {} } = await chrome.storage.session.get('boxSeen');
     await chrome.storage.session.set({ boxSeen: { ...boxSeen, [site]: 'closed' } });

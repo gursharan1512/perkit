@@ -6,8 +6,10 @@
 // shadow root: the site can't style it or read it, and PerkIt doesn't read the site's page.
 // Everything it shows comes from `data`; it never sends anything anywhere.
 //
-// data = { site, open, logo, offers: [{ merchant, deal, card, expires, soon, added, bank }] }
+// data = { site, open, logo, maybe, offers: [{ merchant, deal, card, expires, soon, added, bank }] }
 // open = true: the full box (first page on this site); false: just the small tab.
+// maybe = true: offers whose store has the same name as this site, but PerkIt isn't sure it's the
+// same store: the box asks "Same store?" Yes (remembered: a sure match from now on) / No (not again here).
 
 function perkitShowBox(data) {
   const ID = 'perkit-site-box';
@@ -57,6 +59,11 @@ function perkitShowBox(data) {
   .foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px 11px; font-size: 11.5px; color: var(--muted); }
   .hide { padding: 6px 12px; border-radius: 8px; background: var(--soft); color: var(--accent); font-weight: 650; font-size: 12.5px; }
   .hide:hover { filter: brightness(0.96); }
+  .ask { display: flex; align-items: center; gap: 8px; margin: 2px 12px 4px; padding: 9px 10px; border-radius: 10px; background: var(--soft); }
+  .ask span { flex: 1; font-weight: 600; font-size: 12.5px; }
+  .ask button { padding: 5px 12px; border-radius: 8px; font-weight: 650; font-size: 12.5px; }
+  .yes { background: var(--accent); color: var(--bg); }
+  .no { border: 1px solid var(--line); background: var(--bg); }
   .pill {
     display: flex; align-items: center; background: var(--bg);
     border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.16); font-weight: 600;
@@ -69,6 +76,7 @@ function perkitShowBox(data) {
 <div class="box" hidden>
   <div class="head"><img alt="" /><div class="t">Your offers <span></span></div></div>
   <ul></ul>
+  <div class="ask" hidden><span></span><button class="yes" type="button">Yes</button><button class="no" type="button">No</button></div>
   <div class="foot"><span>Private · PerkIt</span><button class="hide" type="button">Hide for now</button></div>
 </div>
 <div class="pill" hidden>
@@ -80,8 +88,14 @@ function perkitShowBox(data) {
   const box = $('.box');
   const pill = $('.pill');
   root.querySelectorAll('img').forEach((i) => (i.src = data.logo));
-  $('.t span').textContent = `for ${data.site}`;
-  $('.pt').textContent = n === 1 ? '1 offer here' : `${n} offers here`;
+  const label = (maybe) => {
+    $('.t').firstChild.textContent = maybe ? 'Maybe your offers ' : 'Your offers ';
+    $('.t span').textContent = `for ${data.site}`;
+    $('.pt').textContent = (n === 1 ? '1 offer here' : `${n} offers here`) + (maybe ? '?' : '');
+    $('.ask').hidden = !maybe;
+  };
+  if (data.maybe) $('.ask span').textContent = `Is this ${data.offers[0]?.merchant || 'the store'}'s website?`;
+  label(!!data.maybe);
 
   for (const o of data.offers) {
     const li = document.createElement('li');
@@ -120,6 +134,14 @@ function perkitShowBox(data) {
     try {
       chrome.runtime.sendMessage({ cmd: 'siteBox', action, site: data.site });
     } catch {}
+  };
+  $('.yes').onclick = () => {
+    tell('yes'); // remembered: shows like any other offer from now on
+    label(false);
+  };
+  $('.no').onclick = () => {
+    host.remove();
+    tell('no'); // not this store: never shown here again
   };
   $('.x').onclick = () => {
     host.remove();
