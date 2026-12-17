@@ -5,6 +5,7 @@
 //
 // On request from PerkIt's content script (src/banks/amex.js), one at a time:
 //   - list:   reads the card's offer list (the same request the Offers page makes)
+//   - added:  reads the card's whole "Added to Card" list (the same request its "View All" page makes)
 //   - enroll: adds one offer (the same request Amex's "+" button sends)
 // Both go only to Amex, with your existing sign-in. Only offer fields are passed back to
 // PerkIt; nothing is logged or stored by this script.
@@ -176,6 +177,16 @@
           .filter((o) => o.id && o.type === 'MERCHANT' && o.status !== 'ENROLLED')
           .slice(0, 1000);
         return reply(id, { ok: true, offers });
+      }
+      if (cmd === 'added') {
+        const r = await post(LIST, { accountNumberProxy: proxy, locale, offerPage: 'page1', requestType: 'ADDEDTOCARD_LANDING' });
+        const j = r.json;
+        const box = j?.addedToCardViewAll;
+        if (r.status !== 200 || j?.status?.purpose !== 'SUCCESS' || !box) return reply(id, { ok: false, status: r.status });
+        // "Added to Card (213)": how many Amex says there are, to check the list is whole.
+        const total = Number(String(box.title || '').match(/\((\d{1,4})\)/)?.[1] ?? NaN);
+        const offers = allPages(box.offersList).map(slim).filter((o) => o.id).slice(0, 2000);
+        return reply(id, { ok: true, offers, total: Number.isFinite(total) ? total : null });
       }
       if (cmd === 'enroll') {
         if (typeof offerId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(offerId)) return reply(id, { ok: false, error: 'bad id' });

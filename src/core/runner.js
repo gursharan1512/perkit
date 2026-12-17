@@ -17,7 +17,7 @@
 //                                  'reloadNext' / 'reloadAgain': PerkIt reloads the page, then runs the
 //                                  next step / this same step again
 //   loadAll(ctx, card, api)         make every offer visible; returns {complete, loaded?} (loaded: list stopped growing)
-//   listFromData(ctx, card, api)    optional: the card's whole list from the bank's own data (no scrolling), or null
+//   listFromData(ctx, card, api, run) optional: the card's whole list from the bank's own data (no scrolling), or null
 //   offerElements()                 one element per offer
 //   offerId(el), readOffer(el)      facts from one offer (no card/bank fields)
 //   canAdd(el)                      not added yet, and has an add button
@@ -328,7 +328,7 @@ const PerkRunner = (() => {
     if (run.fastDone === card.label) return; // Fast mode already added this card's offers
     // The bank's own data says every offer on this card is added (e.g. right after Fast mode):
     // nothing to click, so no scrolling through the page to find that out.
-    const known = await adapter.listFromData?.(ctx, card, api);
+    const known = await adapter.listFromData?.(ctx, card, api, run);
     if (known && known.every((r) => r.status === 'added')) return;
     await report('running', `${ctx.prefix}Loading offers…`);
     await adapter.loadAll(ctx, card, api);
@@ -373,8 +373,8 @@ const PerkRunner = (() => {
 
   async function stepScan(ctx, card, run) {
     await report('running', `${ctx.prefix}Saving offer list…`);
-    // The bank's own data, if it has the whole list (Chase): no scrolling. Else scroll and read the page.
-    const fromData = (!run.clickedHere && (await adapter.listFromData?.(ctx, card, api))) || null;
+    // The bank's own data, if it has the whole list (Chase, Citi, Amex): no scrolling. Else scroll and read the page.
+    const fromData = (!run.clickedHere && (await adapter.listFromData?.(ctx, card, api, run))) || null;
     const load = fromData ? { complete: true } : await adapter.loadAll(ctx, card, api);
     await checkpoint(ctx, card);
     const records = (

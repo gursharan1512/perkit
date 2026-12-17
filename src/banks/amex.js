@@ -336,6 +336,34 @@
     };
   }
 
+  // The card's whole list from Amex's offers service, without scrolling: the offers to add (the
+  // request Fast mode uses) and every added offer (the request the "Added to Card" View All page
+  // makes). Read-only, and only with Fast mode on. Null if anything is off (a request fails, or the
+  // added list is shorter than Amex's own "Added to Card (N)"): then PerkIt scrolls the page.
+  async function listFromData(ctx, card, api, run) {
+    if (!run?.fast) return null;
+    const token = card.token || tokenFromUrl();
+    if (!token) return null;
+    const call = (cmd, timeout) => api.pageCall(FAST, cmd, { token }, timeout);
+    let ready = false;
+    for (let i = 0; i < 10 && !ready; i++) {
+      await api.checkpoint(ctx, card);
+      ready = (await call('ready', 3000)).ok;
+      if (!ready) await sleep(1000);
+    }
+    if (!ready) return null;
+    const toAdd = await call('list');
+    const added = await call('added');
+    if (!toAdd?.ok || !Array.isArray(toAdd.offers) || !added?.ok || !Array.isArray(added.offers)) return null;
+    if (added.total == null || added.offers.length < added.total) return null;
+    const records = [
+      ...added.offers.filter((o) => o.type === 'MERCHANT').map((o) => ({ ...fastRecord(o), status: 'added' })),
+      ...toAdd.offers.map((o) => ({ ...fastRecord(o), status: 'available' })),
+    ];
+    if (records.some((r) => !r.merchant)) return null;
+    return records;
+  }
+
   async function step_fastAdd(ctx, card, api, run) {
     if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
     const token = card.token || tokenFromUrl();
@@ -405,6 +433,7 @@
     step_enrolled,
     step_readEnrolled,
     loadAll,
+    listFromData,
     offerElements: () => (onEligible() ? rows() : []),
     offerId,
     readOffer,

@@ -15,7 +15,7 @@ More banks are planned (Bank of America, Capital One, Wells Fargo, U.S. Bank). H
 ## Why PerkIt
 
 - **Private.** PerkIt runs inside your own signed-in browser tab. It never asks for or sees your password, has no server, no account, no analytics, and talks to no one but your bank. See [PRIVACY.md](PRIVACY.md).
-- **Fast mode (optional; Chase, Amex and Citi).** Adds each offer in about 2 seconds by sending the same request the bank's own "+" button sends, one at a time. Falls back to clicking if anything looks wrong.
+- **Fast mode (optional; Chase, Amex and Citi).** Adds each offer in about 2 seconds by sending the same request the bank's own "+" button sends, one at a time. Falls back to clicking if anything looks wrong. Your list is saved from the bank's own data where it has the whole list (no scrolling).
 - **Free and open.** No subscription, no paywall. Read every line of code.
 - **Gentle.** Adds offers one at a time with short random pauses, like a person clicking.
 - **Keeps working.** You can switch to other tabs while it runs, and run two banks at the same time. During a run it answers the bank's own "Your session is about to end" warning (Chase, Citi) or refreshes the page every few minutes (Amex), and if the bank still signs you out, it waits and continues after you sign in again.
