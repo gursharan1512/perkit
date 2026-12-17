@@ -91,8 +91,29 @@
         if (typeof x?.title !== 'string' || typeof x?.site !== 'string' || !/^[a-z0-9.-]{3,100}$/.test(x.site)) continue;
         siteByStore.set(PerkOffers.merchantKey(plain(x.title)), x.site);
       }
+      saveSites();
     } catch {}
   });
+  // Also kept on their own (not inside the offers), so offers saved earlier get their website too,
+  // e.g. the "View All" added-offers list, where PerkIt saves no offers. Only Amex tabs write this.
+  async function saveSites() {
+    try {
+      const { bankSites = {} } = await chrome.storage.local.get('bankSites');
+      const mine = { ...(bankSites.amex || {}) };
+      let changed = false;
+      for (const [k, s] of siteByStore) {
+        if (mine[k] !== s) {
+          delete mine[k]; // re-add at the end: newest last
+          mine[k] = s;
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      const keys = Object.keys(mine);
+      for (const k of keys.slice(0, Math.max(0, keys.length - 3000))) delete mine[k];
+      await chrome.storage.local.set({ bankSites: { ...bankSites, amex: mine } });
+    } catch {}
+  }
   document.dispatchEvent(new CustomEvent('perkit:amex-sites-request')); // anything seen before PerkIt started
   const withSite = (rec) => {
     const site = siteByStore.get(PerkOffers.merchantKey(rec.merchant));

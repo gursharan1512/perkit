@@ -77,4 +77,14 @@ assert.deepEqual(S.allSites(offers, { today }), ['adidas.com', 'nike.com']);
 assert.deepEqual(S.allSites([offer('Nike')], { today }), []); // a guess never lights the icon
 assert.deepEqual(S.allSites([offer('Adidas')], { today, taught: { 'adidas.com': ['adidas'] } }), ['adidas.com']);
 
+// --- store websites Amex sent apart from the offers (bankSites) ---
+const saved = [offer('Meowtel - In-home cat sitting', { bank: 'amex', merchantKey: 'meowtel' }), offer('NoSite', { bank: 'amex', merchantKey: 'nosite' })];
+const filled = S.withBankSites(saved, { amex: { meowtel: 'meowtel.com' }, chase: { nosite: 'x.com' } });
+assert.equal(filled[0].bankSite, 'meowtel.com');
+assert.equal(filled[1].bankSite, undefined); // another bank's list doesn't count
+assert.equal(saved[0].bankSite, undefined); // the saved offers aren't changed
+assert.equal(S.withBankSites([offer('A', { bank: 'amex', merchantKey: 'a', bankSite: 'own.com' })], { amex: { a: 'other.com' } })[0].bankSite, 'own.com');
+assert.equal(S.withBankSites(saved, undefined), saved);
+assert.equal(S.match('https://meowtel.com/book', filled, { today }).sure.length, 1);
+
 console.log('sites ok');

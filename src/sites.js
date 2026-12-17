@@ -170,6 +170,16 @@ var PerkSites = {
     return null;
   },
 
+  // Store websites a bank sent apart from its offers (saved as bankSites = { amex: { <merchantKey>: "nike.com" } }):
+  // fills in bankSite on offers that don't have one.
+  withBankSites(offers, bankSites) {
+    if (!bankSites || typeof bankSites !== 'object') return offers;
+    return offers.map((o) => {
+      const s = !o.bankSite && o.merchantKey && bankSites[o.bank]?.[o.merchantKey];
+      return typeof s === 'string' ? { ...o, bankSite: s } : o;
+    });
+  },
+
   // Offers worth showing on a website: still running, and not in-store only.
   usable(o, today) {
     if (o.status !== 'added' && o.status !== 'available') return false;

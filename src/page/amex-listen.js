@@ -54,7 +54,9 @@
   }
   function noteSites(j) {
     let added = 0;
-    for (const list of [j?.recommendedOffers?.offersList, j?.addedToCard?.offersList]) {
+    // Every list in the reply: recommendedOffers, addedToCard, addedToCardViewAll (the "View All" page)…
+    const lists = Object.values(j && typeof j === 'object' ? j : {}).map((v) => v?.offersList).filter(Boolean);
+    for (const list of lists) {
       for (const o of allPages(list)) {
         const site = o?.offerType === 'MERCHANT' ? siteOf(o) : null;
         const title = s(o?.title, 200);

@@ -29,9 +29,12 @@ const ymd = (d = new Date()) =>
 // Sites you have offers for -> how many (offers you marked "Not this store" don't count).
 async function offerCounts() {
   const all = await chrome.storage.local.get(null);
-  const offers = Object.keys(all)
-    .filter((k) => k.startsWith('offers:'))
-    .flatMap((k) => Object.values(all[k] || {}));
+  const offers = PerkSites.withBankSites(
+    Object.keys(all)
+      .filter((k) => k.startsWith('offers:'))
+      .flatMap((k) => Object.values(all[k] || {})),
+    all.bankSites
+  );
   const { taught = {}, hidden = {} } = all.siteTeach || {};
   const today = ymd();
   const bySite = new Map(); // site -> offers there
@@ -135,7 +138,7 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 chrome.runtime.onStartup.addListener(() => soon(500));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('offers:') || k === 'siteTeach')) {
+  if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('offers:') || k === 'siteTeach' || k === 'bankSites')) {
     siteSet = null; // rebuilt on the next page load or icon update
     soon();
   }
@@ -173,7 +176,10 @@ async function maybeShowBox(tabId, url) {
   if (!(await chrome.permissions.contains(ALL_SITES))) return;
 
   const all = await chrome.storage.local.get(null);
-  const offers = Object.keys(all).filter((k) => k.startsWith('offers:')).flatMap((k) => Object.values(all[k] || {}));
+  const offers = PerkSites.withBankSites(
+    Object.keys(all).filter((k) => k.startsWith('offers:')).flatMap((k) => Object.values(all[k] || {})),
+    all.bankSites
+  );
   const cards = Object.assign({}, ...Object.keys(all).filter((k) => k.startsWith('cards:')).map((k) => all[k] || {}));
   const today = ymd();
   const m = PerkSites.match(url, offers, { today, ...(all.siteTeach || {}) });

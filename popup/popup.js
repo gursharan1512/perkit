@@ -609,7 +609,9 @@ async function renderSite() {
   $('siteBox').hidden = true;
   if (!tabUrl || bank) return; // bank pages have their own screen
   const { cards, offers } = await PerkStore.getAll();
-  const m = PerkSites.match(tabUrl, Object.values(offers), { today: PerkStore.ymd(), ...(await siteTeach()) });
+  const { bankSites } = await chrome.storage.local.get('bankSites');
+  const all = PerkSites.withBankSites(Object.values(offers), bankSites);
+  const m = PerkSites.match(tabUrl, all, { today: PerkStore.ymd(), ...(await siteTeach()) });
   // With the box on store sites turned on, the page already shows its offers: the popup stays normal.
   if (!m || (autoOn && m.sure.length) || (!m.sure.length && !m.possible.length)) return;
 
@@ -886,7 +888,7 @@ chrome.storage.onChanged.addListener((changes) => {
   else if (!$('connect').hidden && Object.keys(changes).some((k) => /^(status|lock|run):/.test(k))) renderBankTiles();
   const offersOrCards = PerkStore.changedOffers(changes) || PerkStore.changedCards(changes);
   if (offersOrCards) renderList();
-  if (offersOrCards || changes.siteTeach) renderSite();
+  if (offersOrCards || changes.siteTeach || changes.bankSites) renderSite();
   if (offersOrCards || changes.cardsCache || changes.manualCards || changes.cardSettings) {
     if (!$('panelCards').hidden) renderMyCards();
     if (!$('connect').hidden) renderBankTiles();
