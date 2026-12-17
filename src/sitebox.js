@@ -57,13 +57,14 @@ function perkitShowBox(data) {
   ul { list-style: none; margin: 0 10px; padding: 0; overflow-y: auto; flex-shrink: 0; max-height: 52vh; min-height: 64px; border: 1px solid var(--line); border-radius: 10px; }
   li { padding: 10px 10px 11px 12px; }
   li + li { border-top: 1px solid var(--line); }
-  .sn { margin-bottom: 3px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sn { display: flex; align-items: baseline; gap: 10px; margin-bottom: 3px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .snt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .top { display: flex; align-items: baseline; gap: 10px; }
   .d { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; line-height: 1.35; letter-spacing: -0.005em; }
   .e { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
   .e.soon { color: var(--warn); }
-  .u { flex: none; margin-left: auto; padding: 2px 7px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1.3; cursor: pointer; }
-  .u:hover { color: var(--fg); border-color: var(--muted); }
+  .u { flex: none; margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .u:hover { color: var(--fg); text-decoration: underline; }
   .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; color: var(--muted); font-size: 12px; }
   .pick button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .pick button.cancel { border: 0; padding: 3px 4px; color: var(--muted); font-weight: 500; text-decoration: underline; }
@@ -145,7 +146,11 @@ function perkitShowBox(data) {
   for (const st of stores) {
     st.offers.forEach((o, i) => {
       const li = el('li');
-      if (names.length > 1 && i === 0) li.append(el('div', 'sn', st.name));
+      if (names.length > 1 && i === 0) {
+        const sn = el('div', 'sn');
+        sn.append(el('span', 'snt', st.name));
+        li.append(sn);
+      }
       const top = el('div', 'top');
       top.append(el('div', 'd', o.deal));
       const e = el('div', 'e', o.expires || '');
@@ -220,7 +225,8 @@ function perkitShowBox(data) {
           li.append(pick);
           pick.querySelector('button').focus();
         };
-        cards.append(u);
+        // On the first line: the store name's line if there is one, else after the date.
+        (li.querySelector('.sn') || top).append(u);
       }
       $('ul').append(li);
     });
