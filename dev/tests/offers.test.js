@@ -68,5 +68,14 @@ assert.equal(P.category({ merchant: 'Hot Dog Stand', bankCategory: 'FOOD' }), 'd
 assert.equal(P.category({ merchant: 'Hilton Hotels' }), 'travel');
 assert.equal(P.category({ merchant: 'Massage Envy', bankCategory: 'OTHER' }), 'other');
 assert.equal(P.category({ merchant: 'Acme' }), 'other');
+// Gas and coffee chains filed elsewhere by the bank (Citi)
+assert.equal(P.category({ merchant: 'Shell', bankCategory: 'Travel' }), 'gas');
+assert.equal(P.category({ merchant: 'BP', bankCategory: 'LifeStyleOffers' }), 'gas');
+assert.equal(P.category({ merchant: 'Starbucks', bankCategory: 'LifeStyleOffers' }), 'dining');
+assert.equal(P.category({ merchant: 'marathonsports.com', bankCategory: 'Shopping' }), 'shopping');
+assert.equal(P.category({ merchant: 'Mobile Pixels', bankCategory: 'Shopping' }), 'shopping');
+assert.equal(P.category({ merchant: 'Shelly Cove', bankCategory: 'Shopping' }), 'shopping');
+assert.equal(P.category({ merchant: 'Lucky Pizza', bankCategory: 'LifeStyleOffers' }), 'dining');
+assert.equal(P.category({ merchant: 'Yoga Studio', bankCategory: 'LifeStyleOffers' }), 'other');
 assert.ok(P.CATEGORIES.includes(P.category({ merchant: 'x', bankCategory: 'TRAVEL' })));
 console.log('AMEX WORDING TESTS PASSED');

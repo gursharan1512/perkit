@@ -102,7 +102,14 @@ const PerkOffers = {
     const fromBank = b ? BANK.find(([re]) => re.test(b))?.[1] || 'other' : null;
     // Pet stores are "Shopping" or "Home" at the banks: their name wins, except over food ("Hot Dog …").
     if (petWords && fromBank !== 'dining' && fromBank !== 'groceries') return 'pets';
-    if (fromBank) return fromBank;
+    // Gas and coffee chains the banks file elsewhere (Citi: Shell under Travel, BP and Starbucks
+    // under "LifeStyleOffers"): the store's name wins.
+    const GAS = /^(shell|bp|exxon|exxonmobil|mobil|chevron|texaco|sunoco|speedway|circle k|arco|valero|citgo|phillips 66|conoco|76|wawa|sheetz|quiktrip|racetrac|casey'?s)\b/i;
+    const COFFEE = /^(starbucks|dunkin'?|peet'?s|tim hortons|dutch bros|caribou coffee|philz)\b/i;
+    if (GAS.test(name.trim())) return 'gas';
+    if (COFFEE.test(name.trim())) return 'dining';
+    // A bank's catch-all group ("Other", "LifeStyleOffers") says little: try the store's name first.
+    if (fromBank && fromBank !== 'other') return fromBank;
     const WORDS = [
       [/restaurant|pizza|grill|burger|cafe|coffee|bakery|kitchen|taco|sushi|steakhouse|bbq|doordash|grubhub|uber ?eats/i, 'dining'],
       [/hotel|resort|\binn\b|airlines?|airways|cruise|vacation|expedia|hilton|marriott|hyatt|rental car|hertz|avis/i, 'travel'],
@@ -111,7 +118,7 @@ const PerkOffers = {
       [/spotify|netflix|hulu|disney\+|youtube|paramount|peacock|theat(er|re)|cinema|tickets?/i, 'entertainment'],
     ];
     for (const [re, c] of WORDS) if (re.test(name)) return c;
-    return 'other';
+    return fromBank || 'other';
   },
 
   merchantKey(name) {
