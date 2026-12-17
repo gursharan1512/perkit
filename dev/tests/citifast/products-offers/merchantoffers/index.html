@@ -45,10 +45,12 @@ window.XMLHttpRequest = FakeXHR;
 <div id="tiles"></div>
 <script>
 // Count page scrolls: with Citi's whole list in its download, saving the list must not scroll.
-window.__scrolls = 0; { const real = window.scrollTo.bind(window); window.scrollTo = (...a) => { window.__scrolls++; return real(...a); }; }
+window.__scrolls = 0; { const real = window.scrollTo.bind(window); window.scrollTo = (...a) => { window.__scrolls++; drawn += 2; draw(); return real(...a); }; }
+// Like Citi, offers are drawn as you scroll: 2 at first, 2 more per scroll; the 2 added before come last.
+let drawn = 2;
 // ---- the "page": load offers like Citi's app (with its headers), then draw tiles ----
 function draw() {
-  document.getElementById('tiles').innerHTML = OFFERS.map((o) => {
+  document.getElementById('tiles').innerHTML = OFFERS.slice().reverse().slice(0, drawn).map((o) => {
     const on = srv.enrolled.includes(o.offerId);
     return `<app-shared-offer-tile style="display:block;height:40px"><span id="${o.offerId}-Shopping-offer-title">Store ${o.offerId}</span> <span>$5 Back</span> <span>for Store ${o.offerId}</span> <span>30d left</span>` +
       (on ? `<span aria-label="Enrolled in Store ${o.offerId}">✓</span>` : `<button id="${o.offerId}-Shopping-oneclick" aria-label="Enroll in Offer for Store ${o.offerId}">+</button>`) + '</app-shared-offer-tile>';

@@ -239,21 +239,27 @@
         .filter((o) => o.bank === 'citi' && o.cardId === card.id && o.terms?.text)
         .map((o) => o.bankOfferId)
     );
-    let todo = allTiles().filter((t) => isAdded(t) && !done.has(offerId(t)));
+    // Added offers without terms yet: from Citi's own list too, since Citi draws offers only as you
+    // scroll (the list may have been saved without scrolling), plus any added on screen just now.
+    const added = new Set([
+      ...[...pageData.values()].filter((o) => o.status === 'ENROLLED').map((o) => o.id),
+      ...allTiles().filter(isAdded).map(offerId),
+    ]);
+    let ids = [...added].filter((id) => id && !done.has(id));
+    const nameOf = (id) => pageData.get(id)?.merchant || 'offer';
     // Fast mode: ask Citi for the terms directly (the same request its details pop-up makes),
     // no pop-ups. Anything this can't read is opened the normal way below.
     let fastRead = 0;
-    if (run.fast && run.fastOff !== card.label && todo.length && (await fastCall('ready', { card: card.label }, 5000)).ok) {
+    if (run.fast && run.fastOff !== card.label && ids.length && (await fastCall('ready', { card: card.label }, 5000)).ok) {
       const left = [];
       let failsInRow = 0;
-      for (const [i, tile] of todo.entries()) {
+      for (const [i, id] of ids.entries()) {
         if (failsInRow >= 3) {
-          left.push(tile); // something's off: pop-ups for the rest
+          left.push(id); // something's off: pop-ups for the rest
           continue;
         }
         await api.checkpoint(ctx, card);
-        const id = offerId(tile);
-        await api.report('running', `${ctx.prefix}Fast mode: reading details ${i + 1} of ${todo.length}: ${readOfferFromScreen(tile).merchant}`);
+        await api.report('running', `${ctx.prefix}Fast mode: reading details ${i + 1} of ${ids.length}: ${nameOf(id)}`);
         const r = await fastCall('details', { offerId: id, card: card.label });
         const det = r.ok ? PerkCitiData.details(r.text) : null;
         if (det?.expiry) det.expiry.seenAt = PerkStore.ymd();
@@ -261,13 +267,17 @@
           fastRead++;
           failsInRow = 0;
         } else {
-          left.push(tile);
+          left.push(id);
           failsInRow++;
         }
         await api.pause(ctx, card, 400 + Math.random() * 400);
       }
-      todo = left;
+      ids = left;
     }
+    // Pop-ups need the offers on screen: scroll to draw them all if some aren't yet.
+    const want = new Set(ids);
+    if (ids.length && allTiles().filter((t) => want.has(offerId(t))).length < ids.length) await loadAll(ctx, card, api);
+    const todo = allTiles().filter((t) => want.has(offerId(t)));
     let read = 0;
     let fails = 0;
     for (const tile of todo) {

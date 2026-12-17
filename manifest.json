@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PerkIt",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "description": "Adds all your Chase, Amex and Citi card offers for you and keeps track of them. Everything stays on your computer.",
   "permissions": [
     "storage",
