@@ -376,11 +376,6 @@ const PerkRunner = (() => {
   async function stepAdd(ctx, card, run) {
     if (run.mode !== 'add') return;
     if (run.fastDone === card.label) return; // Fast mode already added this card's offers
-    // Test setting "Don't click if Fast mode fails": what Fast mode didn't add stays for the next try.
-    if (run.fastOnly) {
-      if (run.fastOff === card.label) run.cardNote = `${card.label}: Fast mode didn't work, so nothing was added (clicking is off for this test).`;
-      return;
-    }
     // The bank's own data says every offer on this card is added (e.g. right after Fast mode):
     // nothing to click, so no scrolling through the page to find that out.
     const known = await adapter.listFromData?.(ctx, card, api, run);
@@ -521,7 +516,6 @@ const PerkRunner = (() => {
       mode: opts.mode,
       details: !!opts.details,
       fast: !!opts.fast && !!adapter.step_fastAdd, // opt-in, only banks that have it
-      fastOnly: !!opts.fast && !!opts.fastOnly && !!adapter.step_fastAdd, // test setting: never click to add
       limit: opts.limit || null,
       budget: opts.limit || null, // null = no limit
       cards: valid.length ? valid : [{ label: adapter.currentCard() || `${adapter.name} card`, index: -1 }],
@@ -1044,8 +1038,7 @@ const PerkRunner = (() => {
       // Same Fast mode setting as the popup's "Add offers" (set per bank in the popup).
       const { prefs = {} } = await chrome.storage.local.get('prefs');
       const fast = !!prefs.fast?.[adapter.bank];
-      const fastOnly = !!prefs.fastOnly?.[adapter.bank]; // the popup's test setting applies here too
-      const r = await start({ mode: 'add', cards, details: true, fast, fastOnly }).catch((e) => ({ ok: false, error: e.message }));
+      const r = await start({ mode: 'add', cards, details: true, fast }).catch((e) => ({ ok: false, error: e.message }));
       if (!r.ok) {
         starting = false;
         banner.update(r.error || 'Could not start.', true);
