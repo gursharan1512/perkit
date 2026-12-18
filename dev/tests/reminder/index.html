@@ -64,16 +64,16 @@ setTimeout(async () => {
   }
   if (mode === 'stale' || mode === 'live' || mode === 'other') res.runLeft = !!(S['run:fake'] || S['run:amex']);
   if (mode === 'others') res.ok = res.asked === 'Silver …2222' && /^× PerkIt 2 offers not added yet on Silver\. Add them/.test(res.text) && res.startedOn === 'Silver …2222';
-  if (mode === 'both') res.ok = /3 offers not added yet on Gold, and 1 on Silver\. Add for all cards/.test(res.text || '');
+  if (mode === 'both') res.ok = /3 offers not added yet on Gold, and 1 more on your other card\. Add for all cards/.test(res.text || '');
   if (mode === 'nofast') res.ok = !res.shown && !res.asked;
   if (mode === 'afterfail') res.ok = /3 offers not added yet on Gold/.test(res.text || '');
   if (mode === 'afterok') res.ok = !res.shown;
   if (mode === 'switch') res.ok = /3 offers not added yet on Silver/.test(res.text || '') && res.asked === 'Gold …1111';
-  if (mode === 'retry') res.ok = asks >= 2 && /3 offers not added yet on Gold, and 2 on Silver/.test(res.text || '');
+  if (mode === 'retry') res.ok = asks >= 2 && /3 offers not added yet on Gold, and 2 more on your other card/.test(res.text || '');
   // Other cards answer slowly: this card's box shows right away, then adds their count.
-  if (mode === 'slowothers') res.ok = res.shownAfterMs < 3000 && /3 offers not added yet on Gold, and 2 on Silver\. Add for all cards/.test(res.text || '');
+  if (mode === 'slowothers') res.ok = res.shownAfterMs < 3000 && /3 offers not added yet on Gold, and 2 more on your other card\. Add for all cards/.test(res.text || '');
   if (mode === 'afterold') res.ok = /3 offers not added yet on Gold/.test(res.text || '');
-  if (mode === 'late') res.ok = /3 offers not added yet on Gold, and 2 on Silver\. Add for all cards/.test(res.text || '');
+  if (mode === 'late') res.ok = /3 offers not added yet on Gold, and 2 more on your other card\. Add for all cards/.test(res.text || '');
   document.title = JSON.stringify(res);
 }, mode === 'slowothers' ? 12000 : mode === 'switch' ? 8000 : mode === 'retry' ? 24000 : 5000);
 </script></body>

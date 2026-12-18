@@ -1022,7 +1022,7 @@ const PerkRunner = (() => {
     reminder.setCount = (count) =>
       (el.querySelector('[data-t]').textContent =
         count && more
-          ? `${offers(count)} not added yet on ${label}, and ${more} on ${names}.`
+          ? `${offers(count)} not added yet on ${label}, and ${more} more on your other card${moreNames.length === 1 ? '' : 's'}.`
           : count
             ? `${offers(count)} not added yet on ${label}.`
             : `${offers(more)} not added yet on ${names}.`);
