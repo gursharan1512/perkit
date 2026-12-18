@@ -303,6 +303,7 @@
       await api.humanPause(ctx, card);
     }
     run.detailsRead = read + fastRead;
+    api.logDetails(read, fails); // health log: some offers' terms couldn't be read
   }
 
   // ---------- cards ----------

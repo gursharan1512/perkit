@@ -919,6 +919,18 @@ const HEALTH_LABELS = {
   'scan.odd': 'A saved offer list looked odd',
   'card.note': 'A card had a problem during a run',
   'run.pageProblem': 'A run stopped because of something on the page',
+  'details.fail': "Some offers' full terms couldn't be read",
+  'page.parse': "The bank's offer data came in a shape PerkIt doesn't know (it read the page instead)",
+  'page.unknown': "The bank's offer data came in a shape PerkIt doesn't know (it read the page instead)",
+  'page.noStore': "Wells Fargo's Deals page data wasn't found",
+  'cards.none': 'No cards found on the offers page',
+  'cards.fail': "Couldn't read your cards",
+  'reminder.others': "The reminder couldn't ask about your other cards",
+  'reminder.fail': 'The new-offer reminder hit a problem',
+  'silentSave.fail': "Saving the offers you looked at didn't work",
+  'storage.readOnly': "A newer PerkIt saved your data, so this one can't save anything. Update PerkIt.",
+  'icon.rules': "Couldn't update the store list for PerkIt's icon",
+  'box.ref': "A \"Mark used\" click on a store's site didn't find its offer",
 };
 const healthLabel = (code) => HEALTH_LABELS[code] || (code.startsWith('crash.') ? `PerkIt hit an error (${code.slice(6)})` : code);
 const RESULT_TEXT = { done: 'finished', stopped: 'stopped by you', 'signed-out': 'signed out', 'page-problem': 'stopped on a page problem', crash: 'stopped by an error', 'cut-off': 'cut off', 'signin-timeout': 'not signed back in' };
@@ -1254,6 +1266,7 @@ chrome.storage.onChanged.addListener((changes) => {
 
 (async () => {
   await PerkStore.ready();
+  $('readOnlyNote').hidden = !PerkStore.readOnly; // saving is off: say so, or runs would look fine and save nothing
   await loadPrefs();
   await checkTab();
   const status = viewing ? await PerkStore.getStatus(viewing) : null;

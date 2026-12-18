@@ -144,7 +144,10 @@ async function updateIconRules() {
   }
   const err1 = rules.length ? await call((done) => dc.onPageChanged.addRules(rules, done)) : null;
   if (!err0 && !err1) lastSig = sig;
-  else console.warn('PerkIt: icon rules', err0 || err1);
+  else {
+    console.warn('PerkIt: icon rules', err0 || err1);
+    PerkLog.daily(null, 'warn', 'icon.rules', (err0 || err1)?.message || String(err0 || err1)); // health log
+  }
 }
 
 // Offers change in bursts while a bank run adds them: wait for a quiet moment.
@@ -152,7 +155,12 @@ let timer = null;
 // One update at a time: a newer one waits for the one in progress (two at once would clash on rule ids).
 let iconRun = Promise.resolve();
 const queueIconRules = () =>
-  (iconRun = iconRun.then(() => updateIconRules().catch((e) => console.warn('PerkIt: icon rules', e))));
+  (iconRun = iconRun.then(() =>
+    updateIconRules().catch((e) => {
+      console.warn('PerkIt: icon rules', e);
+      PerkLog.daily(null, 'warn', 'icon.rules', e?.message);
+    })
+  ));
 function soon(ms = 4000) {
   clearTimeout(timer);
   timer = setTimeout(queueIconRules, ms);
@@ -328,10 +336,12 @@ async function siteBoxChoice(action, site, tabUrl, ref) {
     if (!h || PerkSites.base(h) !== site || typeof ref !== 'string') return;
     const { boxRefs = {} } = await chrome.storage.session.get('boxRefs');
     const key = boxRefs[ref];
-    if (typeof key !== 'string') return;
+    // A click the box made that PerkIt can't match to an offer (e.g. after Chrome restarted): nothing
+    // happens on screen, so note it in the health log.
+    if (typeof key !== 'string') return PerkLog.daily(null, 'warn', 'box.ref', 'Mark used: offer not found (box older than this Chrome session?)');
     const all = await chrome.storage.local.get(null);
     const offer = Object.keys(all).filter((k) => k.startsWith('offers:')).map((k) => all[k]?.[key]).find(Boolean);
-    if (!offer || offer.status !== 'added') return;
+    if (!offer || offer.status !== 'added') return PerkLog.daily(null, 'warn', 'box.ref', 'Mark used: offer gone or not added');
     if (action === 'unused') {
       const { usedOffers = {} } = await chrome.storage.local.get('usedOffers');
       if (key in usedOffers) {

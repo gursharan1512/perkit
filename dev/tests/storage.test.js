@@ -207,4 +207,16 @@ function load(chrome) {
     assert.equal(c3._data()['offers:citi']['citi|citi-1|d'].addedVia, 'fast', 'a later save keeps how it was added');
   }
   console.log('ok scan stats');
+
+  // Data from a newer PerkIt: read-only, and the health log says so
+  {
+    const calls = []; globalThis.PerkLog = { daily: (...a) => calls.push(a) };
+    const c4 = makeChrome({ meta: { schemaVersion: 99, banks: [] } }); const P = load(c4);
+    await P.ready();
+    assert.equal(P.readOnly, true);
+    assert.equal(calls[0][2], 'storage.readOnly');
+    assert.equal(await P.applyScan({ bank: 'citi', cardId: 'c', records: [], complete: true }), null);
+    delete globalThis.PerkLog;
+  }
+  console.log('ok read-only logged');
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

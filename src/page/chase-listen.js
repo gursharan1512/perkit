@@ -20,6 +20,15 @@
   const EVENT = 'perkit:chase-data';
   const latest = new Map(); // account -> last message (kept so PerkIt can ask for it after it starts)
 
+  // Data in a shape PerkIt doesn't know: say so (a short code only) to PerkIt's health log
+  // (src/log.js, this computer only). Kept so PerkIt can ask after it starts.
+  const problems = new Set();
+  const health = (code) => {
+    problems.add(code);
+    document.dispatchEvent(new CustomEvent('perkit:page-health', { detail: code }));
+  };
+  document.addEventListener('perkit:page-health-request', () => problems.forEach((c) => document.dispatchEvent(new CustomEvent('perkit:page-health', { detail: c }))));
+
   const absolute = (u) => {
     try {
       return new URL(String(u), location.href).href;
@@ -42,7 +51,7 @@
         send(msg);
       }
     } catch {
-      // Not the format we know: PerkIt falls back to reading the screen.
+      health('parse'); // not the format we know: PerkIt falls back to reading the screen
     }
   }
 

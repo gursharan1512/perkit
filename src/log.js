@@ -52,13 +52,19 @@ const PerkLog = {
   },
 
   // level: 'info' | 'warn' (something PerkIt worked around) | 'error' (something failed)
-  event(bank, level, code, detail) {
+  // daily: something that may repeat on every page load: counted each time, but listed at most once a day.
+  DAY: 24 * 60 * 60 * 1000,
+  event(bank, level, code, detail, daily = false) {
     const c = this.code(code);
     const lv = ['info', 'warn', 'error'].includes(level) ? level : 'info';
     return this._edit(bank, (h) => {
-      h.events.push({ at: Date.now(), level: lv, code: c, ...(detail != null && detail !== '' && { d: this.clean(detail) }) });
       h.counts[c] = (h.counts[c] || 0) + 1;
+      if (daily && h.events.some((e) => e.code === c && Date.now() - e.at < this.DAY)) return;
+      h.events.push({ at: Date.now(), level: lv, code: c, ...(detail != null && detail !== '' && { d: this.clean(detail) }) });
     });
+  },
+  daily(bank, level, code, detail) {
+    return this.event(bank, level, code, detail, true);
   },
   info(bank, code, detail) {
     return this.event(bank, 'info', code, detail);

@@ -11,6 +11,7 @@
      ?m=fast    Fast mode: 3 activate requests (page's token + headers), page reloads, real list saved, no clicks
      ?m=fastbroken  the activate service fails: after 3, PerkIt clicks instead (all 3 added)
      ?m=fastlimit   Fast mode with "add 2" (Option-click): 2 requests
+     ?m=badshape    the page's state can't be read (Wells Fargo changed it): nothing clicked, page.parse logged
      Result in <title>. -->
 <script>
 const mode = new URLSearchParams(location.search).get('m') || 'ok';
@@ -62,7 +63,7 @@ class FakeXHR {
 }
 window.XMLHttpRequest = FakeXHR;
 const subs = [];
-const store = { getState: () => state, subscribe: (f) => (subs.push(f), () => {}), dispatch() {} };
+const store = { getState: () => (mode === 'badshape' ? { domain: { get content() { throw new Error('changed'); } } } : state), subscribe: (f) => (subs.push(f), () => {}), dispatch() {} };
 const setState = (fn) => { const c = JSON.parse(JSON.stringify(state.domain.content)); fn(c); state = { domain: { content: c } }; subs.forEach((f) => f()); draw(); };
 window.__clicks = {}; window.__stay = 0;
 </script>
@@ -137,7 +138,7 @@ setTimeout(() => {
   const fastAdded = res.added === 'A1,B2,C3,D1' && res.picker === 'available' && res.saved === 5 && facts && res.scans.split(',').includes('true') && !res.runLeft;
   // The health log (src/log.js): how the run went and who did the adding.
   const r = res.run || {};
-  const logged = mode === 'remind' || mode === 'nodata' ? true
+  const logged = mode === 'remind' || mode === 'nodata' || mode === 'badshape' ? true
     : mode === 'fail' ? r.result === 'done' && r.added === 0 && r.notes === 1
     : mode === 'fast' ? r.result === 'done' && r.fast === 3 && r.click === 0 && r.fastTried && !r.fastWhy && res.via === 'fast' && /^Added 3 offers with Fast mode\.$/.test(res.final || '')
     : mode === 'fastbroken' ? r.fast === 0 && r.click === 3 && /3 adds failed/.test(r.fastWhy || '') && res.via === 'click' && /Fast mode didn't work this time, so PerkIt added them by clicking/.test(res.final || '')
@@ -149,6 +150,7 @@ setTimeout(() => {
     : mode === 'fastbroken' ? fastAdded && res.calls === 3 && Object.keys(res.clicks).join(',') === 'A1,B2,C3' && /^Added 3 offers/.test(res.final || '') && /3 adds failed/.test(res.fastLast || '')
     : mode === 'fastlimit' ? res.calls === 2 && res.bad === 0 && !Object.keys(res.clicks).length && /^Added 2 offers/.test(res.final || '') && !res.runLeft
     : mode === 'remind' ? /3 offers not added yet on Wells Fargo card/.test(res.reminder || '') && res.saved >= 4 && !Object.keys(res.clicks).length
+    : mode === 'badshape' ? !Object.keys(res.clicks).length && res.counts?.['page.parse'] >= 1 && res.counts?.['card.note'] === 1 && !res.runLeft
     : mode === 'nodata' ? !Object.keys(res.clicks).length && /Couldn't read Wells Fargo's deal list/.test(res.final || '') && !res.runLeft
     : mode === 'fail' ? Object.keys(res.clicks).length === 3 && /Added 0/.test(res.final || '') && /in a row/.test(res.final || '') && !res.runLeft
     : addedAll && facts && res.scans.split(",").includes("true") && /^Added 3 offers/.test(res.final || '') && !res.runLeft && !res.popup && res.closed === 3 && (mode !== 'timeout' || res.stay === 1));

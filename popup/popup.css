@@ -422,6 +422,7 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .auto-ask .primary.small { flex: none; padding: 6px 12px; font-size: 12.5px; }
 
 /* ---------- health (footer button + dialog) ---------- */
+.read-only-note { margin: 0 16px 10px; color: var(--warn); border-color: var(--warn); }
 .fast-last { font-size: 11px; color: var(--fg); }
 .fast-last.warn { color: var(--warn); }
 .health-btn { margin-left: auto; margin-right: 10px; border: 0; background: none; padding: 2px 0; color: var(--muted); font-size: 12px; font-weight: 600; }

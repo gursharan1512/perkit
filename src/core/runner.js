@@ -331,7 +331,13 @@ const PerkRunner = (() => {
     await report('running', `${ctx.prefix}Fast mode didn't work here, so adding by clicking…`);
   }
 
-  const api = { sleep, waitFor, pause, humanPause, checkpoint, report, visible, pageCall, dueForRefresh, fastNote };
+  // "Read full terms": how many offers' terms were read, and a warning if some couldn't be.
+  function logDetails(read, fails) {
+    if (read) PerkLog.count(adapter.bank, 'details.read', read);
+    if (fails) return PerkLog.warn(adapter.bank, 'details.fail', `${fails} of ${read + fails} not read`);
+  }
+
+  const api = { sleep, waitFor, pause, humanPause, checkpoint, report, visible, pageCall, dueForRefresh, fastNote, logDetails };
 
   // ---------- built-in steps ----------
 
@@ -405,6 +411,7 @@ const PerkRunner = (() => {
       PerkLog.count(adapter.bank, fromData ? 'data.used' : !tryData ? 'data.skip.clicked' : `data.miss.${adapter.dataMiss?.() || 'unknown'}`);
     }
     const load = fromData ? { complete: true } : await adapter.loadAll(ctx, card, api);
+    if (!load.complete && !load.loaded) PerkLog.count(adapter.bank, 'load.incomplete'); // the page's list never settled
     await checkpoint(ctx, card);
     const records = (
       fromData || [...adapter.offerElements().map((e) => adapter.readOffer(e)), ...(adapter.extraRecords?.() || [])]
@@ -692,9 +699,12 @@ const PerkRunner = (() => {
             ? "Fast mode didn't work this time, so PerkIt added them by clicking."
             : "Fast mode didn't work this time."
           : null;
+      // Saving is off (a newer PerkIt wrote the data): the adds happened at the bank, but say the list wasn't saved.
+      const saveLine = PerkStore.readOnly ? "PerkIt couldn't save your list: a newer version of PerkIt saved your data. Update PerkIt." : null;
+      const extra = [fastLine, saveLine].filter(Boolean);
       // One card: the head says it all. Several: one short line per card.
       result = 'done';
-      await report('done', [head, ...(fastLine ? [fastLine] : []), ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote && !fastLine);
+      await report('done', [head, ...extra, ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote && !extra.length);
     } catch (err) {
       result = err instanceof Stop ? 'stopped' : err instanceof SignedOut ? 'signed-out' : err instanceof PageProblem ? 'page-problem' : 'crash';
       if (err instanceof PageProblem) PerkLog.warn(adapter.bank, 'run.pageProblem', noteCode(err.message, run));
@@ -835,7 +845,8 @@ const PerkRunner = (() => {
   async function newOnOtherCards(cards) {
     const todo = cards.filter((c) => !otherNew.has(c.label));
     if (todo.length) {
-      const all = adapter.newOnCards(todo, api).catch(() => null);
+      // A failure here means the reminder counts only this card (the adapter logs failed requests).
+      const all = adapter.newOnCards(todo, api).catch((e) => (PerkLog.daily(adapter.bank, 'warn', 'reminder.others', e?.message), null));
       for (const c of todo) otherNew.set(c.label, all.then((r) => r?.find((x) => x.label === c.label)?.ids || null));
     }
     return Promise.all(cards.map(async (c) => ({ card: c, ids: (await otherNew.get(c.label)) || [] })));
@@ -979,7 +990,8 @@ const PerkRunner = (() => {
       wasOnOffers = onOffers;
       try {
         if (onOffers && (await maybeRemind())) return keepCountFresh();
-      } catch {
+      } catch (e) {
+        PerkLog.daily(adapter.bank, 'warn', 'reminder.fail', e?.message);
         return;
       }
       // Card name seen once: look again quickly to confirm it (it must be the same twice in a row).
@@ -1053,10 +1065,11 @@ const PerkRunner = (() => {
         if (await liveRun()) continue; // this bank's run (in another tab) is saving it already
         await sleep(1500); // let late details (bank data) arrive
         if (running || starting || adapter.currentCard() !== label) continue;
-        await silentSave(label);
+        if (await silentSave(label)) PerkLog.count(adapter.bank, 'silentSave.ok');
         saved = label;
-      } catch {
-        // Reading failed (page changed?): try again on the next look.
+      } catch (e) {
+        // Reading failed (page changed?): try again on the next look. Logged (listed once a day).
+        PerkLog.daily(adapter.bank, 'warn', 'silentSave.fail', e?.message);
       }
     }
   }
@@ -1098,8 +1111,15 @@ const PerkRunner = (() => {
       }
       if (msg.cmd === 'listCards') {
         adapter.listCards(api).then(
-          (cards) => reply({ ok: true, cards }),
-          () => reply({ ok: false, error: "Couldn't read your cards." })
+          (cards) => {
+            // On the offers page with no cards found: the bank's card menu may have changed.
+            if (!cards?.length && adapter.isOffersPage() && !adapter.signedOut()) PerkLog.daily(adapter.bank, 'warn', 'cards.none');
+            reply({ ok: true, cards });
+          },
+          (e) => {
+            PerkLog.daily(adapter.bank, 'warn', 'cards.fail', e?.message);
+            reply({ ok: false, error: "Couldn't read your cards." });
+          }
         );
         return true; // reply comes later
       }
@@ -1124,6 +1144,16 @@ const PerkRunner = (() => {
     register(a) {
       adapter = a;
       listen();
+      // The bank page script (src/page/*-listen.js) saw data it can't read: a short code, logged
+      // once per page (and listed once a day).
+      const pageSeen = new Set();
+      document.addEventListener('perkit:page-health', (e) => {
+        const code = typeof e.detail === 'string' ? e.detail : '';
+        if (!/^[a-zA-Z]{2,20}$/.test(code) || pageSeen.has(code)) return;
+        pageSeen.add(code);
+        PerkLog.daily(a.bank, 'warn', `page.${code}`);
+      });
+      document.dispatchEvent(new CustomEvent('perkit:page-health-request'));
       // These keep going on their own; a crash in one is logged (src/log.js), not shown.
       const logged = (where) => (e) => PerkLog.crash(a.bank, where, e);
       resume()

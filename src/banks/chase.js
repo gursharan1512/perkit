@@ -477,6 +477,7 @@
       await api.humanPause(ctx, card);
     }
     run.detailsRead = read;
+    api.logDetails(read, fails); // health log: some offers' terms couldn't be read
   }
 
   // ---------- session time-out ----------
@@ -524,7 +525,10 @@
     }
     if (!ready) return null;
     const r = await api.pageCall(FAST, 'others', { accounts: want.map((c) => c.account) }, 30000);
-    if (!r?.ok || !Array.isArray(r.cards)) return null;
+    if (!r?.ok || !Array.isArray(r.cards)) {
+      PerkLog.daily('chase', 'warn', 'reminder.others', `asking about other cards failed ${r?.status || r?.error || ''}`); // health log
+      return null;
+    }
     return want
       .map((c) => {
         const hit = r.cards.find((x) => x.account === c.account);

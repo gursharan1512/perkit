@@ -20,6 +20,15 @@
   let store = null;
   let latest = null; // last message (kept so PerkIt can ask for it after it starts)
 
+  // Data in a shape PerkIt doesn't know: say so (a short code only) to PerkIt's health log
+  // (src/log.js, this computer only). Kept so PerkIt can ask after it starts.
+  const problems = new Set();
+  const health = (code) => {
+    problems.add(code);
+    document.dispatchEvent(new CustomEvent('perkit:page-health', { detail: code }));
+  };
+  document.addEventListener('perkit:page-health-request', () => problems.forEach((c) => document.dispatchEvent(new CustomEvent('perkit:page-health', { detail: c }))));
+
   // The page's app state lives in its React root. Find it by walking the page's own component tree
   // from #root (read-only), the way browser developer tools do.
   function findStore() {
@@ -61,6 +70,7 @@
       const open = c.sortedAvailableDeals.filter((d) => d && d.isActivated !== true).length;
       return { deals: out, available: c.sortedAvailableDeals.length, open, tab };
     } catch {
+      health('parse');
       return null; // not the format we know: PerkIt reads the screen instead
     }
   }
@@ -185,5 +195,6 @@
       return;
     }
     if (++tries < 240) setTimeout(look, 500);
+    else if (/\/deals-portal/.test(location.pathname)) health('noStore'); // the Deals page's app state wasn't found
   })();
 })();

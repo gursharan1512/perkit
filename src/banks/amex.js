@@ -390,6 +390,7 @@
       if (typeof c.token !== 'string') continue;
       const r = await api.pageCall(FAST, 'list', { token: c.token }, 10000);
       if (r?.ok && Array.isArray(r.offers)) out.push({ label: c.label, ids: r.offers.map((o) => fastRecord(o).bankOfferId) });
+      else PerkLog.daily('amex', 'warn', 'reminder.others', `asking about another card failed ${r?.status || r?.error || ''}`); // health log
       await sleep(400 + Math.random() * 400);
     }
     return out;

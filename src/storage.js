@@ -64,6 +64,8 @@ const PerkStore = {
     const from = all.meta?.schemaVersion ?? all.schema ?? (all.offers ? 1 : this.LATEST);
     if (from > this.LATEST) {
       this.readOnly = true; // a newer PerkIt wrote this; don't touch it
+      // Nothing PerkIt reads from the banks can be saved now: say so in the health log (src/log.js).
+      globalThis.PerkLog?.daily(null, 'error', 'storage.readOnly', `saved by a newer PerkIt (data version ${from}); update PerkIt`);
       this._banks = [...new Set([...this.KNOWN_BANKS, ...(all.meta?.banks || [])])];
       return;
     }

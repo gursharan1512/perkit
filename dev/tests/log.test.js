@@ -66,6 +66,11 @@ const L = new Function('chrome', fs.readFileSync(process.argv[2], 'utf8') + '\nr
   assert.ok(text.includes('## wellsfargo') && text.includes('fast 3, click 0') && text.includes('warn') && text.includes('fast.fallback'));
   assert.ok(!/\d{5,}/.test(text.replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, '')), 'no long numbers in the report');
 
+  // daily: counted every time, listed once a day
+  await L.daily('amex', 'warn', 'page.parse', 'a'); await L.daily('amex', 'warn', 'page.parse', 'b');
+  assert.equal(data['health:amex'].counts['page.parse'], 2);
+  assert.equal(data['health:amex'].events.filter((e) => e.code === 'page.parse').length, 1);
+
   // storage failing never throws into the caller
   const bad = new Function('chrome', fs.readFileSync(process.argv[2], 'utf8') + '\nreturn PerkLog;')({ storage: { local: { get: async () => { throw new Error('x'); }, set: async () => {} } } });
   await bad.warn('chase', 'x');
