@@ -171,11 +171,30 @@ const PerkLog = {
     return { last, streak, runs: runs.length };
   },
 
-  // Warnings and errors newer than `since` (for the dot on the popup's Health button).
+  // A run with nothing to look at: finished, no card notes, Fast mode (if on) did all the adding.
+  cleanRun: (r) => r.result === 'done' && !r.notes && !r.fastWhy && !(r.fastTried && r.click > 0),
+
+  // Every warning and error, newest first, each marked `fixed` once that bank had a clean run after
+  // it (for Fast mode problems: a clean Fast mode run). Not tied to a bank: fixed after 7 days.
+  problems(health) {
+    const out = [];
+    for (const [bank, h] of Object.entries(health)) {
+      const runs = h.runs || [];
+      for (const e of h.events || []) {
+        if (e.level === 'info') continue;
+        const fixed =
+          bank === 'app'
+            ? Date.now() - e.at > 7 * this.DAY
+            : runs.some((r) => r.at > e.at && this.cleanRun(r) && (e.code !== 'fast.fallback' || r.fastTried));
+        out.push({ ...e, bank, fixed });
+      }
+    }
+    return out.sort((a, b) => b.at - a.at);
+  },
+
+  // Problems still open and newer than `since` (the dot on the popup's Activity button).
   newWarnings(health, since) {
-    return Object.values(health)
-      .flatMap((h) => h.events || [])
-      .filter((e) => e.level !== 'info' && e.at > since).length;
+    return this.problems(health).filter((e) => !e.fixed && e.at > since).length;
   },
 
   // Plain text for a bug report (codes, counts, times: nothing personal).

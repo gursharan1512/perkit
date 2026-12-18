@@ -429,21 +429,51 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .health-btn:hover { color: var(--fg); }
 .health-dot { display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.health { width: 356px; max-height: 540px; padding: 14px 14px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
+.health { width: 356px; max-height: 560px; padding: 0 14px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
 .health::backdrop { background: rgba(0, 0, 0, .25); }
-.health-head { display: flex; align-items: center; margin-bottom: 2px; }
+.health-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; padding: 14px 0 8px; background: var(--bg); }
 .health-head h2 { font-size: 15px; }
-.health-sub { font-size: 11.5px; color: var(--muted); margin: 0 0 10px; }
-.health-bank { padding: 9px 11px; margin-bottom: 8px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
-.health-bank h3 { font-size: 13px; margin: 0 0 3px; display: flex; gap: 6px; align-items: center; }
-.health-bank p { font-size: 12px; color: var(--muted); }
-.health-bank p.warn { color: var(--warn); }
-.health-bank p.ok { color: var(--fg); }
-.health-h3 { font-size: 12px; margin: 12px 0 4px; color: var(--muted); font-weight: 600; }
-.health-warnings { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-.health-warnings li { padding: 5px 0; border-top: 1px solid var(--line); }
-.health-warnings li:first-child { border-top: 0; }
-.health-warnings .when { color: var(--muted); font-size: 11px; }
-.health-warnings .d { color: var(--muted); font-size: 11px; display: block; overflow-wrap: anywhere; }
-.health-actions { justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.health-actions .primary.small, .health-actions .ghost { flex: none; width: auto; padding: 7px 14px; font-size: 12.5px; }
+.health-head h2:focus { outline: none; }
+/* The answer first: all good, or how many things to look at. */
+.verdict { display: flex; gap: 11px; align-items: center; padding: 12px; margin-bottom: 12px; border-radius: 10px; background: var(--accent-soft); }
+.verdict-mark { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); font-size: 14px; font-weight: 800; line-height: 1; }
+.verdict-mark::after { content: "✓"; }
+.verdict-title { font-size: 14px; font-weight: 700; }
+.verdict-sub { font-size: 12px; color: var(--muted); }
+.verdict.warn { background: var(--warn-soft); }
+.verdict.warn .verdict-mark { background: var(--warn); }
+.verdict.warn .verdict-mark { color: var(--bg); }
+.verdict.warn .verdict-mark::after { content: "!"; }
+.verdict.none { background: var(--surface); border: 1px dashed var(--line-strong); }
+.verdict.none .verdict-mark { display: none; }
+/* One row per bank; only a problem gets colour. */
+.health-banks { list-style: none; margin: 0; padding: 0 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.health-banks:empty { display: none; }
+.health-banks li { padding: 9px 0; border-top: 1px solid var(--line); }
+.health-banks li:first-child { border-top: 0; }
+.bank-line { display: flex; align-items: baseline; gap: 8px; }
+.bank-line strong { font-size: 13px; }
+.bank-state { margin-left: auto; font-size: 11.5px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.bank-state.warn { color: var(--warn); }
+.bank-sub { font-size: 12px; color: var(--muted); }
+.bank-sub .warn { color: var(--warn); }
+.health-h3 { font-size: 12px; margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
+.health-problems { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.health-problems li { padding: 7px 0 7px 10px; border-left: 2px solid var(--warn); margin-bottom: 6px; }
+.health-problems .what { font-weight: 600; }
+.health-problems .todo { color: var(--fg); font-size: 12px; }
+.health-problems .when { color: var(--muted); font-size: 11px; }
+.health-problems.fixed li { border-left-color: var(--line-strong); color: var(--muted); padding-top: 3px; padding-bottom: 3px; }
+.health-problems.fixed .what { font-weight: 500; }
+.health-details { margin-top: 12px; font-size: 12px; color: var(--muted); }
+.health-details summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+.health-details summary:hover { color: var(--fg); }
+.health-details p { margin-top: 4px; overflow-wrap: anywhere; }
+.health-details h4 { margin: 8px 0 0; font-size: 12px; color: var(--fg); }
+.health-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.health-actions .primary.small { flex: none; width: auto; margin-left: auto; padding: 7px 14px; font-size: 12.5px; }
+.link.quiet { color: var(--muted); font-weight: 500; text-decoration: underline; }
+.link.quiet:hover { color: var(--fg); }
+.health-note { font-size: 12px; color: var(--accent); font-weight: 600; margin-left: auto; }
+.health-note:not([hidden]) + .primary.small { margin-left: 0; }
+.health-foot { font-size: 11px; color: var(--muted); margin-top: 10px; }

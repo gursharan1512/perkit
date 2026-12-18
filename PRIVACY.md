@@ -23,7 +23,7 @@ PerkIt never reads or stores your password, full card numbers, balances, transac
 
 In your browser's local extension storage (`chrome.storage.local`), on your computer only. If you add a card by hand, PerkIt saves only its name and last digits. For Chase it also saves the internal account number Chase's offers page uses for each card (shown in the page's address, not your card number), so the reminder can ask about your other cards.
 
-**Health log.** PerkIt also keeps a small record of how its runs went (the popup's "Health"): when each run ended and how, how many offers it added with Fast mode or by clicking, and short codes for anything it had to work around (for example "Fast mode fell back to clicking", "saved the list by scrolling: count not found"). It holds counts, times and short codes only: no store names, card names or digits, amounts, page text or web addresses. It stays on your computer like everything else. "Copy report" copies it to your clipboard so you can paste it into a bug report if you choose; PerkIt never sends it. "Clear" deletes it.
+**Health log.** PerkIt also keeps a small record of how its runs went (the popup's "Activity"): when each run ended and how, how many offers it added with Fast mode or by clicking, and short codes for anything it had to work around (for example "Fast mode fell back to clicking", "saved the list by scrolling: count not found"). It holds counts, times and short codes only: no store names, card names or digits, amounts, page text or web addresses. It stays on your computer like everything else. "Copy report" copies it to your clipboard so you can paste it into a bug report if you choose; PerkIt never sends it. "Clear activity" deletes it.
 
 ## What PerkIt sends
 

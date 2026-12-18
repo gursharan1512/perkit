@@ -45,7 +45,7 @@ node dev/tests/log.test.js src/log.js
 functions without the extension (stubs PerkRunner/PerkStore). Never call addOne from a harness.
 
 ## Popup preview
-`dev/preview/stub.js`: fake chrome.* API + sample data (`s=health` opens the Health view; `s=fastfell` shows a Fast mode fallback under the switch). Build an index.html from popup/popup.html with
+`dev/preview/stub.js`: fake chrome.* API + sample data (`s=health` opens the Activity view with one open problem, `s=healthok` with none; `s=fastfell` shows a Fast mode fallback under the switch). Build an index.html from popup/popup.html with
 stub.js loaded first and screenshot with headless Chrome (`?s=add|list|empty|run|back|order|cards|tapcard|form|site|maybe|maybetest|boxoff|boxclosed|add|addold`; site/maybe = PerkIt opened on a store's website with the box on store sites turned off).
 
 ## Quick check on a real bank
@@ -55,8 +55,8 @@ Shift-click **Add offers** to update the list of every ticked card without addin
 ## Health log (src/log.js)
 Every page that runs PerkIt sends its lines to the background (`perkitLog` message, one writer, so tabs never overwrite each other; a page writes itself only if the background can't answer), which keeps `health:<bank>` (and `health:app` for the background/popup) in storage:
 the last 10 runs (result, added by Fast mode / by clicking, Fast mode's fallback reason), the last 100
-warnings/events, and counters. Read it on a real profile with dev/readdb.py, or in the popup (Health,
-"Copy report"). Codes: `fast.fallback`, `fast.ok`, `data.used`, `data.miss.<why>` (each bank's dataMiss),
+warnings/events, and counters. Read it on a real profile with dev/readdb.py, or in the popup (Activity,
+"Copy report"). A warning counts as fixed once that bank has a clean run after it (`PerkLog.problems`). Codes: `fast.fallback`, `fast.ok`, `data.used`, `data.miss.<why>` (each bank's dataMiss),
 `data.skip.clicked`, `scan.ok`, `scan.odd`, `card.note`, `run.pageProblem`, `run.signedOut`, `run.resumed`,
 `session.stay`, `session.refresh`, `crash.<where>`, `details.read`/`details.fail` (Read full terms),
 `page.parse`/`page.unknown`/`page.noStore` (a bank page script saw data in a shape it doesn't know; sent as

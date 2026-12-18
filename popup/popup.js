@@ -912,31 +912,43 @@ async function loadPrefs() {
   showAutoPref(prefs.siteBox === true && !!(await chrome.permissions?.contains(ALL_SITES).catch(() => false)));
 }
 
-// ---------- health (src/log.js: how runs went, this computer only) ----------
+// ---------- activity (src/log.js: how runs went, this computer only) ----------
 
-const HEALTH_LABELS = {
-  'fast.fallback': "Fast mode didn't work, so PerkIt clicked instead",
-  'scan.odd': 'A saved offer list looked odd',
-  'card.note': 'A card had a problem during a run',
-  'run.pageProblem': 'A run stopped because of something on the page',
-  'details.fail': "Some offers' full terms couldn't be read",
-  'page.parse': "The bank's offer data came in a shape PerkIt doesn't know (it read the page instead)",
-  'page.unknown': "The bank's offer data came in a shape PerkIt doesn't know (it read the page instead)",
-  'page.noStore': "Wells Fargo's Deals page data wasn't found",
-  'cards.none': 'No cards found on the offers page',
-  'cards.fail': "Couldn't read your cards",
-  'reminder.others': "The reminder couldn't ask about your other cards",
-  'reminder.fail': 'The new-offer reminder hit a problem',
-  'silentSave.fail': "Saving the offers you looked at didn't work",
-  'storage.readOnly': "A newer PerkIt saved your data, so this one can't save anything. Update PerkIt.",
-  'icon.rules': "Couldn't update the store list for PerkIt's icon",
-  'box.ref': "A \"Mark used\" click on a store's site didn't find its offer",
+// What each problem means, and what to do about it ({bank} = the bank's name).
+const PROBLEMS = {
+  'fast.fallback': ["Fast mode didn't work", 'PerkIt clicked instead, so your offers were still added. If it happens again, turn Fast mode off for {bank}.'],
+  'scan.odd': ['A saved offer list looked wrong', 'Some offers may show the wrong status. Run PerkIt on {bank} again; if it repeats, send a report.'],
+  'card.note': ['A card had a problem during a run', null], // the note itself says what happened
+  'run.pageProblem': ['A run stopped because of something on the page', 'Run PerkIt again. Offers already added are skipped.'],
+  'details.fail': ["Some offers' full terms couldn't be read", 'Run PerkIt again with "Read full terms" on to fill them in.'],
+  'page.parse': ['{bank} changed its offer data', 'PerkIt read the page instead, so runs may be slower. Send a report so it can be fixed.'],
+  'page.unknown': ['{bank} changed its offer data', 'PerkIt read the page instead, so runs may be slower. Send a report so it can be fixed.'],
+  'page.noStore': ["{bank}'s Deals page changed", 'PerkIt read the page instead. Send a report so it can be fixed.'],
+  'cards.none': ['No cards found on the offers page', "Refresh {bank}'s offers page, then open PerkIt again."],
+  'cards.fail': ["Couldn't read your cards", "Refresh {bank}'s offers page, then open PerkIt again."],
+  'reminder.others': ["The reminder couldn't check your other cards", 'Its count may be low. Nothing to do unless it keeps happening.'],
+  'reminder.fail': ['The new-offer reminder hit a problem', 'Nothing to do unless it keeps happening.'],
+  'silentSave.fail': ["The offers you looked at weren't saved", 'Your list may be a little behind. Running PerkIt updates it.'],
+  'storage.readOnly': ["PerkIt can't save anything", 'A newer PerkIt saved your data. Update PerkIt (chrome://extensions, then Update).'],
+  'icon.rules': ["The icon's store counts didn't update", 'Restart Chrome if the counts look wrong.'],
+  'box.ref': ['A "Mark used" click on a store\'s site did nothing', 'Mark it used in the PerkIt popup instead (My offers).'],
 };
-const healthLabel = (code) => HEALTH_LABELS[code] || (code.startsWith('crash.') ? `PerkIt hit an error (${code.slice(6)})` : code);
-const RESULT_TEXT = { done: 'finished', stopped: 'stopped by you', 'signed-out': 'signed out', 'page-problem': 'stopped on a page problem', crash: 'stopped by an error', 'cut-off': 'cut off', 'signin-timeout': 'not signed back in' };
+const problemText = (e) => {
+  const [what, todo] = PROBLEMS[e.code] || (e.code.startsWith('crash.') ? ['PerkIt hit an error', 'Part of its work stopped. If it happens again, send a report.'] : [e.code, null]);
+  const name = e.bank === 'app' ? 'PerkIt' : bankName(e.bank);
+  const note = e.code === 'card.note' && e.d ? e.d.replaceAll('<card>', 'a card') : null; // the log keeps no card names
+  return { what: what.replaceAll('{bank}', name), todo: (todo || note || '').replaceAll('{bank}', name) };
+};
 // Why a list was saved by scrolling instead of from the bank's data (codes from each src/banks/*.js dataMiss).
 const MISS_TEXT = { short: 'list incomplete', noTotal: 'count not found', noData: 'no data yet', noAccount: 'no account', status: 'unknown status', notFast: 'Fast mode off', noToken: 'no card token', notReady: 'page not ready', failed: 'request failed', toAdd: 'offers left to add', noName: 'names missing', tiles: 'page shows more', showing: 'counts differ', count: 'counts differ', otherCard: 'other card shown', unknown: 'unknown' };
-const whenText = (ms) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// "today", "yesterday", or "Dec 10"
+function dayText(ms) {
+  const d = new Date(ms);
+  const days = Math.round((new Date(PerkStore.ymd() + 'T00:00') - new Date(PerkStore.ymd(d) + 'T00:00')) / 86400000);
+  return days === 0 ? 'today' : days === 1 ? 'yesterday' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 async function readHealth() {
   return PerkLog.readAll(PerkStore.banks());
@@ -950,11 +962,13 @@ async function showFastLast() {
   const { last, streak } = PerkLog.fastRecord(health[bank.id]);
   if (!last) return (el.hidden = true);
   const fellBack = !!last.fastWhy || last.click > 0;
+  const when = `Last run ${dayText(last.at)}`;
+  const good = streak > 1 ? ` ${streak} good runs in a row.` : '';
   el.textContent = fellBack
-    ? `Last run: Fast mode didn't work, so PerkIt clicked (${last.fastWhy || 'some offers'}).`
+    ? `${when}: Fast mode didn't work, so PerkIt clicked (${last.fastWhy || 'some offers'}).`
     : last.added
-      ? `Last run: Fast mode added ${last.added}.${streak > 1 ? ` ${streak} good runs in a row.` : ''}`
-      : `Last run: nothing new to add.${streak > 1 ? ` ${streak} good runs in a row.` : ''}`;
+      ? `${when}: Fast mode added ${last.added}.${good}`
+      : `${when}: nothing new to add.${good}`;
   el.classList.toggle('warn', fellBack);
   el.hidden = false;
 }
@@ -964,86 +978,100 @@ async function showHealthDot() {
   $('healthDot').hidden = !PerkLog.newWarnings(health, seen);
 }
 
-function bankHealth(id, h) {
-  const box = document.createElement('div');
-  box.className = 'health-bank';
-  const title = document.createElement('h3');
-  title.textContent = id === 'app' ? 'PerkIt itself' : bankName(id);
-  box.append(title);
-  const line = (text, cls = '') => {
-    const p = document.createElement('p');
-    p.textContent = text;
-    if (cls) p.className = cls;
-    box.append(p);
-  };
-  const last = (h.runs || []).at(-1);
-  if (last) {
-    const how = last.mode === 'scan' ? 'list updated' : `added ${last.added}${last.fastTried && last.added ? ` (Fast mode ${last.fast}, clicking ${last.click})` : ''}`;
-    line(`Last run ${whenText(last.at)}: ${RESULT_TEXT[last.result] || last.result}, ${how}.`, last.result === 'done' && !last.notes ? 'ok' : 'warn');
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+// One bank: name, its state (only a problem is coloured), and what its last run did.
+function bankRow(id, h, open) {
+  const li = el('li');
+  const line = el('div', 'bank-line');
+  line.append(el('strong', '', bankName(id)));
+  const mine = open.filter((e) => e.bank === id).length;
+  line.append(el('span', `bank-state${mine ? ' warn' : ''}`, mine ? `${mine} to look at` : 'All good'));
+  li.append(line);
+  const r = (h.runs || []).at(-1);
+  if (r) {
+    const sub = el('div', 'bank-sub');
+    const fell = r.fastTried && (r.fastWhy || r.click > 0);
+    const did =
+      r.mode === 'scan' ? 'list updated'
+      : r.result === 'done' ? (r.added ? `added ${r.added}${r.fastTried && !fell ? ' with Fast mode' : ''}` : 'nothing new to add')
+      : `${{ stopped: 'stopped by you', 'signed-out': 'signed out', 'page-problem': 'stopped on a page problem', crash: 'stopped by an error', 'cut-off': 'cut off', 'signin-timeout': 'not signed back in' }[r.result] || r.result}${r.added ? ` after adding ${r.added}` : ''}`;
+    sub.append(`${cap(dayText(r.at))}: ${did}`);
+    if (fell) {
+      sub.append('. ');
+      sub.append(el('span', 'warn', 'Fast mode fell back to clicking'));
+    }
+    sub.append('.');
+    const { streak } = PerkLog.fastRecord(h);
+    if (!fell && streak > 1) sub.append(` Fast mode worked the last ${streak} runs.`);
+    li.append(sub);
   }
-  const fr = PerkLog.fastRecord(h);
-  if (fr.last) {
-    line(
-      fr.streak ? `Fast mode: worked on the last ${fr.streak} run${fr.streak > 1 ? 's' : ''}.` : `Fast mode: fell back to clicking on the last run (${fr.last.fastWhy || 'some offers clicked'}).`,
-      fr.streak ? '' : 'warn'
-    );
-  }
+  return li;
+}
+
+function problemItem(e) {
+  const li = el('li');
+  const { what, todo } = problemText(e);
+  li.append(el('div', 'what', what));
+  if (!e.fixed && todo) li.append(el('div', 'todo', todo));
+  li.append(el('div', 'when', `${e.bank === 'app' ? 'PerkIt' : bankName(e.bank)}, ${dayText(e.at)} ${new Date(e.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`));
+  return li;
+}
+
+// The technical lines (for a report or for curiosity): behind "Show details".
+function techFor(id, h) {
+  const box = el('div');
+  box.append(el('h4', '', id === 'app' ? 'PerkIt' : bankName(id)));
   const c = h.counts || {};
-  const sum = (re) => Object.entries(c).filter(([k]) => re.test(k)).reduce((n, [, v]) => n + v, 0);
+  const p = (t) => box.append(el('p', '', t));
   const used = c['data.used'] || 0;
-  const missed = sum(/^data\.miss\./);
-  if (used || missed) {
-    const why = Object.entries(c)
-      .filter(([k]) => k.startsWith('data.miss.'))
-      .map(([k, v]) => `${MISS_TEXT[k.slice(10)] || k.slice(10)}: ${v}`)
-      .join(', ');
-    line(`Saving lists: read from ${bankName(id)}'s data ${used} time${used === 1 ? '' : 's'}, by scrolling ${missed}${why ? ` (${why})` : ''}.`);
+  const miss = Object.entries(c).filter(([k]) => k.startsWith('data.miss.'));
+  if (used || miss.length) {
+    const n = miss.reduce((s, [, v]) => s + v, 0);
+    p(`Lists saved from ${bankName(id)}'s data ${used}×${n ? `, by scrolling ${n}× (${miss.map(([k, v]) => `${MISS_TEXT[k.slice(10)] || k.slice(10)} ${v}`).join(', ')})` : ''}.`);
   }
-  const stay = c['session.stay'] || 0;
-  const refresh = c['session.refresh'] || 0;
-  const out = c['run.signedOut'] || 0;
-  if (stay || refresh || out) {
-    line(['Sessions:', stay && `pressed "Stay signed in" ${stay}×`, refresh && `refreshed the page ${refresh}×`, out && `signed out during a run ${out}×`].filter(Boolean).join(' ').replace(/× /g, '×, '));
+  const sess = [['session.stay', 'pressed "Stay signed in"'], ['session.refresh', 'refreshed the page'], ['run.signedOut', 'signed out during a run'], ['run.resumed', 'continued after sign-in']]
+    .filter(([k]) => c[k])
+    .map(([k, t]) => `${t} ${c[k]}×`);
+  if (sess.length) p(`Sessions: ${sess.join(', ')}.`);
+  for (const r of (h.runs || []).slice(-3).reverse()) {
+    p(`Run ${dayText(r.at)}: ${r.result}, added ${r.added} (Fast mode ${r.fast}, clicking ${r.click})${r.fastWhy ? `, fell back: ${r.fastWhy}` : ''}, ${Math.round(r.ms / 1000)} s.`);
   }
-  if (box.children.length === 1) line('Nothing recorded yet.');
+  for (const e of (h.events || []).filter((x) => x.level !== 'info' && x.d).slice(-3).reverse()) p(`${e.code}: ${e.d}`);
+  if (box.children.length === 1) p('Nothing recorded.');
   return box;
 }
 
 async function openHealth() {
   const { health } = await readHealth();
-  const banks = $('healthBanks');
-  banks.replaceChildren();
+  const all = PerkLog.problems(health);
+  const open = all.filter((e) => !e.fixed);
+  const fixed = all.filter((e) => e.fixed).slice(0, 5);
   const ids = Object.keys(health).filter((id) => id !== 'app');
-  for (const id of ids) banks.append(bankHealth(id, health[id]));
-  if (!ids.length) {
-    const p = document.createElement('p');
-    p.className = 'health-sub';
-    p.textContent = 'Nothing yet. Each run you start is recorded here.';
-    banks.append(p);
-  }
-  const list = $('healthWarnings');
-  list.replaceChildren();
-  const warnings = Object.entries(health)
-    .flatMap(([id, h]) => (h.events || []).filter((e) => e.level !== 'info').map((e) => ({ ...e, id })))
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 12);
-  for (const e of warnings) {
-    const li = document.createElement('li');
-    const when = document.createElement('span');
-    when.className = 'when';
-    when.textContent = `${whenText(e.at)} · ${e.id === 'app' ? 'PerkIt' : bankName(e.id)}`;
-    const what = document.createElement('div');
-    what.textContent = healthLabel(e.code);
-    li.append(when, what);
-    if (e.d) {
-      const d = document.createElement('span');
-      d.className = 'd';
-      d.textContent = e.d;
-      li.append(d);
-    }
-    list.append(li);
-  }
-  $('healthWarnTitle').textContent = warnings.length ? 'Recent warnings' : 'No warnings';
+  const runs = Object.values(health).flatMap((h) => h.runs || []);
+
+  // The answer first.
+  const v = $('healthVerdict');
+  v.className = `verdict${open.length ? ' warn' : runs.length ? '' : ' none'}`;
+  $('verdictTitle').textContent = open.length ? `${open.length} thing${open.length > 1 ? 's' : ''} to look at` : runs.length ? 'All good' : 'Nothing yet';
+  $('verdictSub').textContent = open.length
+    ? "Here's what happened, and what to do."
+    : runs.length
+      ? `No problems in your last ${runs.length} run${runs.length > 1 ? 's' : ''}.`
+      : 'Each run you start shows up here.';
+
+  $('healthBanks').replaceChildren(...ids.map((id) => bankRow(id, health[id], open)));
+  $('healthOpen').replaceChildren(...open.slice(0, 8).map(problemItem));
+  $('healthOpenBox').hidden = !open.length;
+  $('healthFixed').replaceChildren(...fixed.map(problemItem));
+  $('healthFixedBox').hidden = !fixed.length;
+  $('healthTech').replaceChildren(...Object.entries(health).map(([id, h]) => techFor(id, h)));
+  $('healthDetails').hidden = !Object.keys(health).length;
   $('healthCopied').hidden = true;
   if (!$('healthView').open) $('healthView').showModal();
   await chrome.storage.local.set({ healthSeen: Date.now() });
@@ -1056,11 +1084,26 @@ $('healthCopy').onclick = async () => {
   await navigator.clipboard.writeText(PerkLog.report(health, chrome.runtime.getManifest().version));
   $('healthCopied').hidden = false;
 };
+// Clear, with Undo (the activity is kept in memory until the dialog closes).
+let clearedHealth = null;
 $('healthClear').onclick = async () => {
-  await chrome.storage.local.remove([...PerkStore.banks().map((b) => PerkLog.key(b)), PerkLog.key(null)]);
+  const keys = [...PerkStore.banks().map((b) => PerkLog.key(b)), PerkLog.key(null)];
+  if (clearedHealth) {
+    await chrome.storage.local.set(clearedHealth);
+    clearedHealth = null;
+    $('healthClear').textContent = 'Clear activity';
+  } else {
+    clearedHealth = await chrome.storage.local.get(keys);
+    await chrome.storage.local.remove(keys);
+    $('healthClear').textContent = 'Cleared. Undo';
+  }
   await openHealth();
   showFastLast();
 };
+$('healthView').addEventListener('close', () => {
+  clearedHealth = null;
+  $('healthClear').textContent = 'Clear activity';
+});
 
 // ---------- my cards ----------
 

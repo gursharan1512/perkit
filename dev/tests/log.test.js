@@ -66,6 +66,23 @@ const L = new Function('chrome', fs.readFileSync(process.argv[2], 'utf8') + '\nr
   assert.ok(text.includes('## wellsfargo') && text.includes('fast 3, click 0') && text.includes('warn') && text.includes('fast.fallback'));
   assert.ok(!/\d{5,}/.test(text.replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, '')), 'no long numbers in the report');
 
+  // problems: fixed once a later clean run happened on that bank
+  {
+    const now = Date.now();
+    const hh = {
+      amex: { runs: [{ at: now - 1000, result: 'done', notes: 0, fastTried: true, fast: 3, click: 0 }], events: [{ at: now - 5000, level: 'warn', code: 'scan.odd' }, { at: now - 500, level: 'warn', code: 'card.note' }] },
+      citi: { runs: [{ at: now - 1000, result: 'done', notes: 0, fastTried: false, click: 3 }], events: [{ at: now - 5000, level: 'warn', code: 'fast.fallback' }] },
+      app: { events: [{ at: now - 8 * L.DAY, level: 'error', code: 'crash.popup' }, { at: now - 1000, level: 'error', code: 'crash.popup' }] },
+    };
+    const p = L.problems(hh);
+    const st = (bank, code) => p.filter((e) => e.bank === bank && e.code === code).map((e) => e.fixed);
+    assert.deepEqual(st('amex', 'scan.odd'), [true]);
+    assert.deepEqual(st('amex', 'card.note'), [false], 'newer than the clean run');
+    assert.deepEqual(st('citi', 'fast.fallback'), [false], 'a run without Fast mode does not fix a Fast mode problem');
+    assert.deepEqual(st('app', 'crash.popup'), [false, true]);
+    assert.equal(L.newWarnings(hh, 0), 3);
+  }
+
   // daily: counted every time, listed once a day
   await L.daily('amex', 'warn', 'page.parse', 'a'); await L.daily('amex', 'warn', 'page.parse', 'b');
   assert.equal(data['health:amex'].counts['page.parse'], 2);
