@@ -380,8 +380,9 @@
   // going and Fast mode is on. Each card's list is [{label, ids}]; a card that can't be read is left out.
   async function newOnCards(cards, api) {
     let ready = false;
+    const token = cards.find((c) => typeof c.token === 'string')?.token;
     for (let i = 0; i < 10 && !ready; i++) {
-      ready = (await api.pageCall(FAST, 'ready', {}, 3000)).ok;
+      ready = (await api.pageCall(FAST, 'ready', { readOnly: true, token }, 3000)).ok;
       if (!ready) await sleep(1000);
     }
     if (!ready) return null;

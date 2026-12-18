@@ -164,8 +164,12 @@
     }
     const { id, cmd, offerId } = msg || {};
     const proxy = typeof msg?.token === 'string' && /^[A-Z0-9]{8,40}$/i.test(msg.token) ? msg.token : lastProxy;
-    if (cmd === 'ready') return reply(id, { ok: seen && !!proxy });
-    if (!seen || !proxy) return reply(id, { ok: false, error: 'not ready' });
+    // Reading a card's lists (read-only, e.g. the reminder asking about your other cards) needs only that
+    // card's token: Amex's landing page often makes no offers request of its own for a while. Adding
+    // waits until the page has talked to its offers service.
+    const readOnly = cmd === 'list' || cmd === 'added' || (cmd === 'ready' && msg.readOnly === true);
+    if (cmd === 'ready') return reply(id, { ok: (seen || readOnly) && !!proxy });
+    if ((!seen && !readOnly) || !proxy) return reply(id, { ok: false, error: 'not ready' });
     try {
       if (cmd === 'list') {
         const r = await post(LIST, { accountNumberProxy: proxy, locale, offerPage: 'page1', requestType: 'OFFERSHUB_LANDING' });

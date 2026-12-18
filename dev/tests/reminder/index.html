@@ -23,7 +23,7 @@ if (mode === 'off') S.prefs = { reminders: false };
 // others / both / nofast: the bank can say which offers your OTHER cards have (Amex, Fast mode on).
 // others = none on this card, 2 on Silver; both = 3 here + 1 on Silver; nofast = Fast mode off: not asked, no box.
 // late = like others, but this card's offers are drawn 2 s later: the box must switch to include them.
-if (mode === 'others' || mode === 'both' || mode === 'late' || mode === 'slowothers') S.prefs = { fast: { fake: true } };
+if (['others', 'both', 'late', 'slowothers', 'switch', 'retry'].includes(mode)) S.prefs = { fast: { fake: true } };
 // stale = this bank's run left behind by a closed tab yesterday (old lock): must not block the box, and gets cleared
 if (mode === 'stale') { S['run:fake'] = { token: 'old', bank: 'fake', tabId: 'gone', cards: [], i: 0, step: 2, totalAdded: 0, lines: [] }; S['lock:fake'] = { token: 'other', beat: Date.now() - 27 * 3600e3 }; }
 // live = this bank's run is really going in another tab: no box
@@ -37,16 +37,19 @@ const res = { mode }; const added = new Set();
 L.push((ch) => { const v = ch['run:fake']?.newValue; if (v && !res.startedOn) res.startedOn = (v.cards || []).map((c) => c.label).join(','); }); /* which cards a run started on */ window.__n = mode === 'others' || mode === 'nofast' || mode === 'late' ? 0 : 3;
 if (mode === 'late') setTimeout(() => (window.__n = 3), 2000); const t0 = performance.now();
 if (mode === 'grow') setTimeout(() => (window.__n = 5), 2500);
+// switch = you switch to Silver (it has offers too) after the box shows for Gold: a box for Silver follows
+if (mode === 'switch') setTimeout(() => (window.__card = 'Silver …2222'), 3000);
+let asks = 0;
 new MutationObserver(() => { if (!res.shownAfterMs && box()) res.shownAfterMs = Math.round(performance.now() - t0); }).observe(document.body, { childList: true });
 const offers = [1,2,3].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
 PerkRunner.register({
   bank: 'fake', name: 'Fake', signedOut: () => false, isOffersPage: () => true, ready: async () => {},
-  currentCard: () => 'Gold …1111', listCards: async () => S.cardsCache.fake.cards, onCard: () => true,
+  currentCard: () => window.__card || 'Gold …1111', listCards: async () => S.cardsCache.fake.cards, onCard: () => true,
   cardIdentity: () => ({ accountId: '1' }), steps: () => ['identify', 'add', 'scan'],
   loadAll: async () => ({ complete: true }), offerElements: () => offers, offerId: (e) => e.id,
   readOffer: (e) => ({ bankOfferId: e.id, merchant: e.textContent, deal: '$5 back', status: added.has(e.id) ? 'added' : 'available' }),
   canAdd: (e) => window.__n > 0 && !added.has(e.id), newOfferCount: () => window.__n,
-  newOnCards: async (cards) => { res.asked = cards.map((c) => c.label).join(','); if (mode === 'slowothers') await new Promise((r) => setTimeout(r, 8000)); return cards.map((c) => ({ label: c.label, ids: /Silver/.test(c.label) ? (mode === 'both' ? ['x'] : ['x', 'y']) : [] })); },
+  newOnCards: async (cards) => { res.asked = cards.map((c) => c.label).join(','); if (mode === 'retry' && ++asks === 1) return null; /* retry = the bank couldn't be asked at first */ if (mode === 'slowothers') await new Promise((r) => setTimeout(r, 8000)); return cards.map((c) => ({ label: c.label, ids: /Silver/.test(c.label) ? (mode === 'both' ? ['x'] : ['x', 'y']) : [] })); },
   addOne: async (e) => { added.add(e.id); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
 });
 const box = () => [...document.querySelectorAll('[data-perkit]')].find((x) => /not added yet/.test(x.innerText));
@@ -65,10 +68,12 @@ setTimeout(async () => {
   if (mode === 'nofast') res.ok = !res.shown && !res.asked;
   if (mode === 'afterfail') res.ok = /3 offers not added yet on Gold/.test(res.text || '');
   if (mode === 'afterok') res.ok = !res.shown;
+  if (mode === 'switch') res.ok = /3 offers not added yet on Silver/.test(res.text || '') && res.asked === 'Gold …1111';
+  if (mode === 'retry') res.ok = asks >= 2 && /3 offers not added yet on Gold, and 2 on Silver/.test(res.text || '');
   // Other cards answer slowly: this card's box shows right away, then adds their count.
   if (mode === 'slowothers') res.ok = res.shownAfterMs < 3000 && /3 offers not added yet on Gold, and 2 on Silver\. Add for all cards/.test(res.text || '');
   if (mode === 'afterold') res.ok = /3 offers not added yet on Gold/.test(res.text || '');
   if (mode === 'late') res.ok = /3 offers not added yet on Gold, and 2 on Silver\. Add for all cards/.test(res.text || '');
   document.title = JSON.stringify(res);
-}, mode === 'slowothers' ? 12000 : 5000);
+}, mode === 'slowothers' ? 12000 : mode === 'switch' ? 8000 : mode === 'retry' ? 24000 : 5000);
 </script></body>

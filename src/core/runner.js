@@ -867,14 +867,33 @@ const PerkRunner = (() => {
   let lastLabel = null;
   // Offers not added yet on your other ticked cards, asked once per card per page (adapter.newOnCards).
   const otherNew = new Map(); // card label -> Promise<ids[] | null>
+  // Each result: { card, ids, known } (known = false: the bank couldn't be asked yet; asked again later).
+  const otherFails = new Map(); // card label -> { n, at }: failed asks on this page
   async function newOnOtherCards(cards) {
-    const todo = cards.filter((c) => !otherNew.has(c.label));
+    const due = (c) => {
+      const f = otherFails.get(c.label);
+      return !f || (f.n < 5 && Date.now() - f.at > 15000);
+    };
+    const todo = cards.filter((c) => !otherNew.has(c.label) && due(c));
     if (todo.length) {
       // A failure here means the reminder counts only this card (the adapter logs failed requests).
       const all = adapter.newOnCards(todo, api).catch((e) => (PerkLog.daily(adapter.bank, 'warn', 'reminder.others', e?.message), null));
-      for (const c of todo) otherNew.set(c.label, all.then((r) => r?.find((x) => x.label === c.label)?.ids || null));
+      for (const c of todo) {
+        const p = all.then((r) => r?.find((x) => x.label === c.label)?.ids || null);
+        otherNew.set(c.label, p);
+        p.then((ids) => {
+          if (ids != null || otherNew.get(c.label) !== p) return;
+          otherNew.delete(c.label); // couldn't ask (e.g. the page wasn't ready): try again later
+          otherFails.set(c.label, { n: (otherFails.get(c.label)?.n || 0) + 1, at: Date.now() });
+        });
+      }
     }
-    return Promise.all(cards.map(async (c) => ({ card: c, ids: (await otherNew.get(c.label)) || [] })));
+    return Promise.all(
+      cards.map(async (c) => {
+        const ids = otherNew.has(c.label) ? await otherNew.get(c.label) : null;
+        return { card: c, ids: ids || [], known: ids != null };
+      })
+    );
   }
 
   async function maybeRemind() {
@@ -913,6 +932,7 @@ const PerkRunner = (() => {
     // two cards counts once: adding it to one usually takes it off the other.
     let withNew = [];
     let more = 0;
+    let pending = false; // some other cards couldn't be asked yet
     const show = () => {
       showReminder({
         key,
@@ -927,33 +947,44 @@ const PerkRunner = (() => {
       reminder.card = label;
       reminder.more = more;
       reminder.othersOnly = n === 0;
+      reminder.pending = pending;
     };
-    const took = (found) => {
+    const took = (res) => {
+      const found = res.filter((x) => x.ids.length);
+      const before = `${more}|${withNew.map((c) => c.label)}`;
       withNew = found.map((x) => x.card);
       more = new Set(found.flatMap((x) => x.ids)).size;
+      pending = res.some((x) => !x.known);
+      return before !== `${more}|${withNew.map((c) => c.label)}`; // changed
     };
-    if (adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.length) {
-      const asking = newOnOtherCards(ticked).then((r) => r.filter((x) => x.ids.length));
+    const asksOthers = !!(adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.length);
+    // Ask about your other cards (again) and update the box shown for this card if their count changed.
+    const update = (res) => {
+      const changed = took(res);
+      if (!reminder.el || reminder.card !== label || running || starting || adapter.currentCard() !== label) return;
+      if (changed) {
+        reminder.hide();
+        show();
+      } else reminder.pending = pending;
+    };
+    if (asksOthers) {
+      const asking = newOnOtherCards(ticked);
       if (n > 0) {
         // This card has offers to add: show the box now, and add your other cards' counts when the
         // bank answers (asking about each card can take several seconds).
+        pending = true;
         show();
-        asking
-          .then((found) => {
-            if (!found.length || !reminder.el || reminder.card !== label || running || starting || adapter.currentCard() !== label) return;
-            took(found);
-            reminder.hide();
-            show();
-          })
-          .catch(() => {});
+        reminder.askOthers = () => newOnOtherCards(ticked).then(update);
+        asking.then(update).catch(() => {});
         return true;
       }
-      const found = await asking;
+      const res = await asking;
       if (running || starting || reminder.el || adapter.currentCard() !== label) return false;
-      took(found);
+      took(res);
     }
     if (n === 0 && more === 0) return false;
     show();
+    reminder.askOthers = asksOthers ? () => newOnOtherCards(ticked).then(update) : null;
     return true;
   }
 
@@ -1038,7 +1069,21 @@ const PerkRunner = (() => {
       if (onOffers && !wasOnOffers) fastUntil = Date.now() + 20000;
       wasOnOffers = onOffers;
       try {
-        if (onOffers && (await maybeRemind())) return keepCountFresh();
+        if (reminder.el) {
+          // A box is shown: you switched cards (look again, for the new card), or other cards' counts
+          // are still unknown (ask again, at most every 15 s).
+          if (adapter.currentCard() !== reminder.card) {
+            reminder.hide();
+            fastUntil = Date.now() + 20000;
+          } else if (reminder.pending && reminder.askOthers && Date.now() - (reminder.askedAt || 0) > 15000) {
+            reminder.askedAt = Date.now();
+            reminder.askOthers().catch(() => {});
+          }
+        } else if (onOffers && (await maybeRemind())) {
+          reminder.askedAt = Date.now();
+          await keepCountFresh();
+          continue;
+        }
       } catch (e) {
         PerkLog.daily(adapter.bank, 'warn', 'reminder.fail', e?.message);
         return;
