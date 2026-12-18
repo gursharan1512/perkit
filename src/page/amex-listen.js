@@ -193,9 +193,9 @@
         return reply(id, { ok: true, offers, total: Number.isFinite(total) ? total : null });
       }
       if (cmd === 'enroll') {
-        // Any plain id (printable, no spaces): it only goes into the request body. If not, say its shape
-        // (letters as "a", digits as "9") so the health log shows why.
-        if (typeof offerId !== 'string' || !/^[\x21-\x7e]{1,200}$/.test(offerId)) {
+        // Any id without control characters (Amex's have dots, colons, "&" and spaces): it only goes into
+        // the request body. If not, say its shape (letters as "a", digits as "9") so the health log shows why.
+        if (typeof offerId !== 'string' || !/^[^\x00-\x1f\x7f]{1,300}$/.test(offerId)) {
           const shape = typeof offerId === 'string' ? offerId.slice(0, 40).replace(/[A-Za-z]/g, 'a').replace(/\d/g, '9') : typeof offerId;
           return reply(id, { ok: false, error: `bad id ${shape}` });
         }

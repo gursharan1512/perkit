@@ -19,7 +19,9 @@ const titleText = (x) => (x === 'C' ? 'Barnes & Noble' : 'Store ' + x);
 const cta = (x) => (x === 'C' ? { merchantCtaDetails: { link: 'https://www.barnesandnoble.com/b/sale?src=amex' } } : x === 'D' ? { merchantCtaDetails: { link: 'https://l.cardlytics.com/r/abc' } } : {});
 // Amex's category: Barnes & Noble is SHOPPING, the others DINING.
 const cat = (x) => ({ applicableCategories: [x === 'C' ? { icon: 'IconMerchandise', text: 'Shopping', optionType: 'SHOPPING' } : { icon: 'IconDining', text: 'Dining', optionType: 'DINING' }] });
-const full = (x) => ({ offerId: 'O' + x + '.12:3', offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back', ...cta(x), ...cat(x),
+// Offer ids like Amex's real ones: dots, colons, and for one offer a space and "&".
+const oid = (x) => (x === 'D' ? 'O' + x + '.&1 2:3' : 'O' + x + '.12:3');
+const full = (x) => ({ offerId: oid(x), offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back', ...cta(x), ...cat(x),
   longDescription: 'Get a one-time $5 statement credit.', terms: { details: 'Valid online only.' }, expiration: { text: 'Expires 1/31/27', highlight: '' } });
 // selfchecksaved: the address has no card token (like Amex's real offers page); it comes from the saved card list.
 if (mode === 'selfchecksaved') S.cardsCache = { amex: { cards: [{ label: 'Gold Card ••• …11001', index: 0, token: 'TOK1TOK1TOK1ABC' }], at: 1 } };
@@ -46,11 +48,11 @@ window.fetch = async (input, init = {}) => {
     }
     if (b.accountNumberProxy !== 'TOK1TOK1TOK1ABC' || b.requestType !== 'OFFERSHUB_LANDING' || b.locale !== 'en-US') srv.bad++;
     out = { status: { purpose: 'SUCCESS' }, recommendedOffers: { offersList: { page1: [
-      ...IDS.filter((x) => !srv.enrolled.includes(x)).map((x) => ({ offerId: 'O' + x + '.12:3', offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back', ...cta(x), ...cat(x), enrollmentDetails: { status: 'NOT_ENROLLED' } })),
+      ...IDS.filter((x) => !srv.enrolled.includes(x)).map((x) => ({ offerId: oid(x), offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back', ...cta(x), ...cat(x), enrollmentDetails: { status: 'NOT_ENROLLED' } })),
       { offerId: 'CARD1', offerType: 'CARD', title: 'Card benefit', enrollmentDetails: { status: 'NOT_ENROLLED' } }] } } };
   } else if (/CreateOffersHubEnrollment/.test(u)) {
     srv.enroll++;
-    const x = IDS.find((i) => 'O' + i + '.12:3' === b.offerId);
+    const x = IDS.find((i) => oid(i) === b.offerId);
     if (h['ce-source'] !== 'WEB' || !/^[0-9a-f-]{36}$/.test(h['one-data-correlation-id'] || '') || h['Content-Type'] !== 'application/json' || init.credentials !== 'include' ||
       b.accountNumberProxy !== 'TOK1TOK1TOK1ABC' || b.requestType !== 'OFFERSHUB_ENROLLMENT' || b.enrollmentTrigger !== 'OFFERSHUB_TILE' || b.offerUnencrypted !== false || !x) srv.bad++;
     if (mode === 'broken') status = 500;
