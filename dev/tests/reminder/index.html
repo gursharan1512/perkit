@@ -10,6 +10,9 @@ window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: {
     remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
 const mode = new URLSearchParams(location.search).get('m') || 'on';
 S.meta = { schemaVersion: 4, banks: ['fake'] };
+// A run finished a minute ago: one that added nothing (Fast mode failed) must not hide the box; a clean one does.
+if (mode === 'afterfail') S['status:fake'] = { state: 'done', text: 'Added 0 offers.', bank: 'fake', at: Date.now() - 60000, added: 0, problems: true };
+if (mode === 'afterok') S['status:fake'] = { state: 'done', text: 'Added 3 offers.', bank: 'fake', at: Date.now() - 60000, added: 3, problems: false };
 S.cardsCache = { fake: { cards: [{ label: 'Gold …1111', index: 0, token: 'T1' }, { label: 'Silver …2222', index: 1, token: 'T2' }, { label: 'Bronze …3333', index: 2, token: 'T3' }], at: 1 } };
 S.cardChoice = { 'fake|Bronze …3333': false }; // unticked in the popup: not part of "all"
 S['cards:fake'] = { 'fake-2222': { id: 'fake-2222', bank: 'fake', label: 'Silver …2222', last4: '2222' } };
@@ -59,6 +62,8 @@ setTimeout(async () => {
   if (mode === 'others') res.ok = res.asked === 'Silver …2222' && /^× PerkIt 2 offers not added yet on Silver\. Add them/.test(res.text) && res.startedOn === 'Silver …2222';
   if (mode === 'both') res.ok = /3 offers not added yet on Gold, and 1 on Silver\. Add for all cards/.test(res.text || '');
   if (mode === 'nofast') res.ok = !res.shown && !res.asked;
+  if (mode === 'afterfail') res.ok = /3 offers not added yet on Gold/.test(res.text || '');
+  if (mode === 'afterok') res.ok = !res.shown;
   if (mode === 'late') res.ok = /3 offers not added yet on Gold, and 2 on Silver\. Add for all cards/.test(res.text || '');
   document.title = JSON.stringify(res);
 }, 5000);

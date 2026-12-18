@@ -283,10 +283,10 @@ const PerkRunner = (() => {
 
   // autoClose: a run that finished with nothing to look at ("Added 8 offers.") closes its box by
   // itself after 5 s (kept while the mouse is on it). Problems and stops stay until you close them.
-  async function report(state, text, autoClose = false) {
+  async function report(state, text, autoClose = false, extra = null) {
     banner.update(text, state !== 'running');
     if (autoClose) banner.closeSoon(5000);
-    await PerkStore.setStatus(state, text, adapter.bank);
+    await PerkStore.setStatus(state, text, adapter.bank, extra);
   }
 
   function requestStop() {
@@ -724,7 +724,10 @@ const PerkRunner = (() => {
       const extra = [fastLine, saveLine].filter(Boolean);
       // One card: the head says it all. Several: one short line per card.
       result = 'done';
-      await report('done', [head, ...extra, ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote && !extra.length);
+      await report('done', [head, ...extra, ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote && !extra.length, {
+        added: run.totalAdded,
+        problems: !!(run.hadNote || extra.length),
+      });
     } catch (err) {
       result = err instanceof Stop ? 'stopped' : err instanceof SignedOut ? 'signed-out' : err instanceof PageProblem ? 'page-problem' : 'crash';
       // SignedOut is a kind of PageProblem: test it first.
@@ -881,8 +884,9 @@ const PerkRunner = (() => {
     const status = await PerkStore.getStatus(adapter.bank);
     if (prefs.reminders === false || (await liveRun())) return false;
     // Just FINISHED here: banks (Amex) often show a few new offers right after adding; don't nag.
-    // A run you stopped (or that hit a problem) doesn't count: you may want to continue it.
-    if (status?.state === 'done' && status.at && Date.now() - status.at < 15 * 60 * 1000) return false;
+    // A run you stopped, one that hit a problem, or one that added nothing doesn't count: offers may still be waiting.
+    const cleanAdd = status?.added == null || (status.added > 0 && !status.problems); // older statuses have no counts
+    if (status?.state === 'done' && cleanAdd && status.at && Date.now() - status.at < 15 * 60 * 1000) return false;
 
     const label = adapter.currentCard();
     const settled = label && label === lastLabel; // same card name on two checks in a row

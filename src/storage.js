@@ -393,8 +393,9 @@ const PerkStore = {
 
   // ---------- run status + locks (one run per bank, up to MAX_PARALLEL banks at once) ----------
 
-  async setStatus(state, text, bank = null) {
-    await chrome.storage.local.set({ [this.key.status(bank)]: { state, text, bank, at: Date.now() } });
+  // extra: e.g. { added, problems } on a finished run (the reminder waits only after a clean run that added offers).
+  async setStatus(state, text, bank = null, extra = null) {
+    await chrome.storage.local.set({ [this.key.status(bank)]: { state, text, bank, at: Date.now(), ...(extra || {}) } });
   },
 
   async getStatus(bank) {
