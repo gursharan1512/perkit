@@ -54,8 +54,9 @@
 
   // ---------- page state ----------
 
+  // Signed out: a sign-on page, or Wells Fargo's "Thanks for visiting … we signed you off" page (/auth/logout).
   const signedOut = () =>
-    /\/(login|signon|logon)\b/i.test(location.pathname) ||
+    /\/(login|signon|logon|logout)\b/i.test(location.pathname) ||
     !!document.querySelector('input[type="password"]') ||
     /sign on|log ?in/i.test(document.title);
   const isOffersPage = () => /\/deals-portal\b/i.test(location.pathname);
@@ -231,12 +232,20 @@
   // ---------- after sign-in ----------
   // Wells Fargo's sign-in lands on the account summary. If you opened Wells Fargo from PerkIt in
   // the last 15 minutes, go on to the Deals page once you're signed in.
+  // Opened while signed out, Wells Fargo shows "Thanks for visiting … we signed you off" (/auth/logout),
+  // which has no sign-on box: go once to its home page, which has one.
   const INTENT_MS = 15 * 60 * 1000;
+  const HOME = 'https://www.wellsfargo.com/';
   (async () => {
     for (let i = 0; i < 60; i++) {
       const { openIntent } = await chrome.storage.local.get('openIntent');
       if (!openIntent || openIntent.bank !== 'wellsfargo' || Date.now() - openIntent.at > INTENT_MS) return;
       if (isOffersPage()) return chrome.storage.local.remove('openIntent');
+      if (/\/auth\/logout\b/i.test(location.pathname) && !openIntent.toSignOn) {
+        await chrome.storage.local.set({ openIntent: { ...openIntent, toSignOn: true } });
+        location.href = HOME;
+        return;
+      }
       if (!signedOut() && document.readyState === 'complete' && /\/accounts\//i.test(location.pathname)) {
         await chrome.storage.local.remove('openIntent');
         location.href = OFFERS_URL;
