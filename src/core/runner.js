@@ -1014,7 +1014,7 @@ const PerkRunner = (() => {
     el.innerHTML =
       `<button data-a="later" aria-label="Close (hide until tomorrow)" title="Hide until tomorrow" style="${xCss(t)}">×</button>` +
       titleHtml(t) +
-      `<div data-t style="color:${t.fg}"></div>` +
+      `<div data-t style="color:${t.fg};white-space:pre-line"></div>` +
       '<div>' + (n === 0 ? btn('all', true) : all ? btn('all', true) + btn('one') : btn('one', true)) + '</div>' +
       `<button data-a="off" style="display:block;margin-top:10px;padding:0;border:0;background:none;color:${t.muted};text-decoration:underline;cursor:pointer;font:12px/1.3 ${FONT}">Turn off these reminders</button>`;
     const offers = (k) => `${k} offer${k === 1 ? '' : 's'}`;
@@ -1022,7 +1022,7 @@ const PerkRunner = (() => {
     reminder.setCount = (count) =>
       (el.querySelector('[data-t]').textContent =
         count && more
-          ? `${offers(count)} not added yet on ${label}, and ${more} more on your other card${moreNames.length === 1 ? '' : 's'}.`
+          ? `${offers(count)} not added yet on ${label}.\n${more} more on your other card${moreNames.length === 1 ? '' : 's'}.`
           : count
             ? `${offers(count)} not added yet on ${label}.`
             : `${offers(more)} not added yet on ${names}.`);
