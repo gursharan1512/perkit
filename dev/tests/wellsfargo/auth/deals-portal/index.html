@@ -8,26 +8,59 @@
      ?m=nodata  the page's state can't be read: nothing is clicked, the run says why
      ?m=remind  no run: the reminder box counts deals one click activates
      ?m=fail    activations never happen: PerkIt stops after 3 in a row
+     ?m=fast    Fast mode: 3 activate requests (page's token + headers), page reloads, real list saved, no clicks
+     ?m=fastbroken  the activate service fails: after 3, PerkIt clicks instead (all 3 added)
+     ?m=fastlimit   Fast mode with "add 2" (Option-click): 2 requests
      Result in <title>. -->
 <script>
 const mode = new URLSearchParams(location.search).get('m') || 'ok';
 // ---- storage + chrome stub ----
-const S = { meta: { schemaVersion: 4, banks: [] } };
+// Fast modes reload the page: storage and the fake server are kept in sessionStorage.
+const persist = mode.startsWith('fast');
+const S = persist && sessionStorage.S ? JSON.parse(sessionStorage.S) : { meta: { schemaVersion: 4, banks: [] } };
+const saveS = () => persist && (sessionStorage.S = JSON.stringify(S));
+const srv = persist && sessionStorage.srv ? JSON.parse(sessionStorage.srv) : { activated: [], calls: 0, bad: 0, loads: 0 };
+srv.loads++; const saveSrv = () => persist && (sessionStorage.srv = JSON.stringify(srv)); saveSrv();
 const L = []; const fire = (ch) => L.forEach((f) => f(ch, 'local'));
 window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener(f) { window.__msg = f; } }, sendMessage: async (m) => (m.cmd === 'whoami' ? { tabId: 1 } : undefined) },
   storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
     get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
-    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
-    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
+    set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); saveS(); fire(ch); },
+    remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); saveS(); fire(ch); } } } };
 if (mode === 'remind') S.cardsCache = { wellsfargo: { cards: [{ label: 'Wells Fargo card', index: -1 }], at: 1 } };
 // ---- the page's app state ----
 const deal = (id, name, more = {}) => ({ customer: { name: 'Jane Doe' }, merchantOfferId: id, merchantName: name, dealAmount: '10', amountType: '%', endDate: '01/31/27', expirationDate: '01/31/27', categoryName: 'SHOPPING', status: 'AVAILABLE', isActivated: false, multiCardFlag: false, cards: [], longDescription: `Earn 10% cash back on your ${name} purchase, with a $7.00 cash back maximum, when you spend $40 or more. <b>Offer valid online only.</b>`, ...more });
 let state = { domain: { content: {
+  clDealsActivateAction: '/deals-portal/as/activateCLDeal?token=TOK123',
   currentTab: { index: mode === 'ok' ? 1 : 0, name: mode === 'ok' ? 'activated' : 'available' },
   activatedDeals: [deal('D1', 'Done Store', { isActivated: true })],
   sortedAvailableDeals: [deal('A1', 'Alpha Shop'), deal('B2', 'Beta Cafe', { categoryName: 'FOOD_DRINK' }), deal('C3', 'Gamma Travel', { amountType: '$', dealAmount: '20' }),
     deal('P4', 'Picker Store', { cards: [{ accountNumLast4: '1111' }, { accountNumLast4: '2222' }] })],
 } } };
+// Deals the fake server already activated (Fast mode, before the reload) show as activated.
+for (const d of state.domain.content.sortedAvailableDeals) if (srv.activated.includes(d.merchantOfferId)) d.isActivated = true;
+// ---- fake Wells Fargo deals service ----
+class FakeXHR {
+  constructor() { this.h = {}; this.ls = []; this.status = 0; this.responseText = ''; }
+  open(m, u) { this.m = m; this.u = String(u); }
+  setRequestHeader(k, v) { this.h[k] = v; }
+  addEventListener(t, f) { if (t === 'load') this.ls.push(f); }
+  send(body) {
+    setTimeout(() => {
+      this.status = 200; let out = {};
+      if (/\/deals-portal\/as\/activateCLDeal\?token=TOK123$/.test(this.u) || /activateCLDeal/.test(this.u)) {
+        srv.calls++;
+        const b = JSON.parse(body || '{}'); const id = Object.keys(b.offerIdCheckSumMap || {})[0];
+        if (!/token=TOK123$/.test(this.u) || this.h.ADRUM !== 'isAjax:true' || this.h['Content-Type'] !== 'application/json' || b.activityCode !== 'ENROLL' || b.displayType !== 'Offer') srv.bad++;
+        if (mode === 'fastbroken') { this.status = 500; out = { status: 'ERROR' }; } else { srv.activated.push(id); out = { status: 'SUCCESS' }; }
+        saveSrv();
+      }
+      this.responseText = JSON.stringify(out);
+      this.ls.forEach((f) => f.call(this)); this.onload?.();
+    }, 50);
+  }
+}
+window.XMLHttpRequest = FakeXHR;
 const subs = [];
 const store = { getState: () => state, subscribe: (f) => (subs.push(f), () => {}), dispatch() {} };
 const setState = (fn) => { const c = JSON.parse(JSON.stringify(state.domain.content)); fn(c); state = { domain: { content: c } }; subs.forEach((f) => f()); draw(); };
@@ -60,10 +93,11 @@ function click(id) {
   const d = state.domain.content.sortedAvailableDeals.find((x) => x.merchantOfferId === id);
   if (!d) return;
   const picker = d.cards.length > 1;
+  if (!picker && mode !== 'fail') srv.activated.push(id), saveSrv();
   if (!picker && mode !== 'fail') setTimeout(() => setState((c) => {
     const x = c.sortedAvailableDeals.find((y) => y.merchantOfferId === id); x.isActivated = true;
     c.activatedDeals.push(x);
-    if (mode !== 'stay') c.sortedAvailableDeals = c.sortedAvailableDeals.filter((y) => y.merchantOfferId !== id);
+    if (mode !== 'stay' && !persist) c.sortedAvailableDeals = c.sortedAvailableDeals.filter((y) => y.merchantOfferId !== id);
   }), 400);
   setTimeout(() => {
     document.getElementById('app-modal-root').innerHTML = `<div id="dealDetailsmodal-${id}" role="dialog" aria-modal="true">${picker ? 'Choose a card' : 'Deal activated'}: ${d.merchantName} 10% cash back <button>Activate</button> <button aria-label="Close dialog">×</button></div>`;
@@ -74,6 +108,8 @@ function click(id) {
 }
 document.querySelectorAll('nav a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const name = a.dataset.testid.toLowerCase(); setState((c) => (c.currentTab = { index: 0, name })); }));
 draw();
+// The page's own event log on load (a POST with its headers), like Wells Fargo's trackEvent.
+{ const x = new XMLHttpRequest(); x.open('POST', '/deals-portal/as/trackEvent'); for (const [k, v] of [['Accept', 'application/json'], ['Content-Type', 'application/json'], ['ADRUM', 'isAjax:true']]) x.setRequestHeader(k, v); x.send('{}'); }
 if (mode === 'timeout') setTimeout(() => {
   document.body.insertAdjacentHTML('beforeend', '<div id="timeout-popup" role="dialog">Your session is about to end. <button id="timeout-popup-btn">Continue</button></div>');
   document.getElementById('timeout-popup-btn').onclick = () => { window.__stay++; document.getElementById('timeout-popup').remove(); };
@@ -85,7 +121,7 @@ if (mode === 'timeout') setTimeout(() => {
 window.__scans = []; { const real = PerkStore.applyScan.bind(PerkStore); PerkStore.applyScan = (x) => (window.__scans.push(!!x.complete), real(x)); }
 </script>
 <script>
-if (mode !== 'remind') setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Wells Fargo card', index: -1 }], details: true, fast: false }, {}, (r) => (window.__start = r)), 2500);
+if (mode !== 'remind' && srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Wells Fargo card', index: -1 }], details: true, fast: persist, ...(mode === 'fastlimit' && { limit: 2 }) }, {}, (r) => (window.__start = r)), 2500);
 setTimeout(() => {
   const offers = Object.values(S['offers:wellsfargo'] || {});
   const by = (id) => offers.find((o) => o.bankOfferId === id) || {};
@@ -94,14 +130,18 @@ setTimeout(() => {
     saved: offers.length, added: offers.filter((o) => o.status === 'added').map((o) => o.bankOfferId).sort().join(','),
     picker: by('P4').status, alphaTerms: by('A1').terms && [by('A1').terms.minSpend, by('A1').terms.maxReward, by('A1').terms.channel].join('/'),
     alphaExpiry: by('A1').expiry?.date, deal: by('C3').deal, cat: by('B2').bankCategory, stay: window.__stay, popup: !!document.getElementById('app-modal-root').innerHTML,
-    scans: window.__scans.join(","), reminder: box?.innerText.replace(/\s+/g, ' ').slice(0, 120) || null, leak: JSON.stringify(S).includes('Jane') };
+    scans: window.__scans.join(","), loads: srv.loads, calls: srv.calls, bad: srv.bad, fastLast: S.fastLast?.wellsfargo?.why, reminder: box?.innerText.replace(/\s+/g, ' ').slice(0, 120) || null, leak: JSON.stringify(S).includes('Jane') };
   const addedAll = res.added === 'A1,B2,C3,D1' && res.picker === 'available' && !res.clicks.P4 && !res.clicks.D1 && res.saved === 5;
   const facts = res.alphaTerms === '40/7/online' && res.alphaExpiry === '2027-01-31' && res.deal === '$20 cash back' && res.cat === 'FOOD_DRINK';
+  const fastAdded = res.added === 'A1,B2,C3,D1' && res.picker === 'available' && res.saved === 5 && facts && res.scans.split(',').includes('true') && !res.runLeft;
   res.ok = !res.leak && !res.wrongButton && (
-    mode === 'remind' ? /3 offers not added yet on Wells Fargo card/.test(res.reminder || '') && res.saved >= 4 && !Object.keys(res.clicks).length
+    mode === 'fast' ? fastAdded && res.calls === 3 && res.bad === 0 && !Object.keys(res.clicks).length && res.loads === 2 && /^Added 3 offers/.test(res.final || '') && /^ok 3 of 3/.test(res.fastLast || '')
+    : mode === 'fastbroken' ? fastAdded && res.calls === 3 && Object.keys(res.clicks).join(',') === 'A1,B2,C3' && /^Added 3 offers/.test(res.final || '') && /3 adds failed/.test(res.fastLast || '')
+    : mode === 'fastlimit' ? res.calls === 2 && res.bad === 0 && !Object.keys(res.clicks).length && /^Added 2 offers/.test(res.final || '') && !res.runLeft
+    : mode === 'remind' ? /3 offers not added yet on Wells Fargo card/.test(res.reminder || '') && res.saved >= 4 && !Object.keys(res.clicks).length
     : mode === 'nodata' ? !Object.keys(res.clicks).length && /Couldn't read Wells Fargo's deal list/.test(res.final || '') && !res.runLeft
     : mode === 'fail' ? Object.keys(res.clicks).length === 3 && /Added 0/.test(res.final || '') && /in a row/.test(res.final || '') && !res.runLeft
     : addedAll && facts && res.scans.split(",").includes("true") && /^Added 3 offers/.test(res.final || '') && !res.runLeft && !res.popup && res.closed === 3 && (mode !== 'timeout' || res.stay === 1));
   document.title = JSON.stringify(res);
-}, 60000);
+}, srv.loads === 1 ? 60000 : 40000);
 </script></body></html>

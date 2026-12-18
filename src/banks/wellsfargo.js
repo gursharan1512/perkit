@@ -232,6 +232,52 @@
     return true;
   }
 
+  // ---------- Fast mode (opt-in) ----------
+  // Sends Wells Fargo the same "activate" request a click on a deal sends (src/page/wellsfargo-listen.js
+  // does the sending, with the page's own headers and token), one deal at a time, then reloads the
+  // page so the list shown (and saved) is Wells Fargo's real one. 3 failures in a row: back to clicking.
+
+  async function step_fastAdd(ctx, card, api, run) {
+    if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
+    await waitForData();
+    if (!(await api.pageCall('perkit:wf-fast', 'ready', {}, 5000)).ok) {
+      run.fastOff = card.label; // the page isn't ready, or it changed: click instead
+      await api.fastNote(ctx, 'page not ready');
+      return;
+    }
+    const todo = [...data.values()].filter((o) => !o.activated && PerkWFData.oneClick(o));
+    const budget = run.budget ?? Infinity;
+    const n = Math.min(todo.length, budget);
+    let added = 0;
+    let failsInRow = 0;
+    for (const o of todo) {
+      if (added >= budget) break;
+      await api.checkpoint(ctx, card);
+      await api.report('running', `${ctx.prefix}Fast mode: adding ${added + 1} of ${n}: ${o.merchant || 'deal'}`);
+      const r = await api.pageCall('perkit:wf-fast', 'activate', { offerId: o.id });
+      if (r.ok) {
+        failsInRow = 0;
+        added++;
+        await api.recordAdded(card, { ...record(o), status: 'added' }, run);
+      } else if (r.error !== 'not addable' && ++failsInRow >= 3) {
+        run.fastOff = card.label; // something's off: the normal add step clicks the rest
+        await api.fastNote(ctx, `3 adds failed ${String(r.status || r.error || '').slice(0, 20)}`);
+        break;
+      }
+      await api.pause(ctx, card, 500 + Math.random() * 500);
+    }
+    if (run.fastOff !== card.label) {
+      run.fastDone = card.label; // the click step skips this card
+      await api.fastNote(ctx, `ok ${added} of ${n}`);
+    }
+    if (added) {
+      // The page doesn't know about these adds until it reloads; then the save step reads the real list.
+      // (A reload is fine; only opening the Deals page fresh by its address signs you out.)
+      location.reload();
+      return 'navigating';
+    }
+  }
+
   // ---------- getting to the Deals page ----------
 
   // The account summary's own button to the Deals page (it hands your sign-in over to the Deals
@@ -311,8 +357,9 @@
     listCards,
     onCard: () => true,
     cardIdentity: () => ({ accountId: null }),
-    steps: () => ['open', 'identify', 'add', 'scan'],
+    steps: () => ['open', 'identify', 'fastAdd', 'add', 'scan'],
     step_open,
+    step_fastAdd,
     loadAll,
     listFromData,
     offerElements: allTiles,

@@ -33,7 +33,7 @@ const PerkBanks = {
     // (opening the Deals page by its address signs you out).
     offersUrl: 'https://connect.secure.wellsfargo.com/accounts/start',
     matches: (host) => host === 'web.secure.wellsfargo.com' || host === 'connect.secure.wellsfargo.com',
-    fast: false, // one click already activates a deal: nothing for Fast mode to speed up
+    fast: true, // has Fast mode (src/banks/wellsfargo.js step_fastAdd)
     orderHint: '',
   },
 };
