@@ -141,7 +141,7 @@
 
   // Only these offer fields go back to PerkIt.
   const slim = (o) => ({
-    id: s(o?.offerId, 80),
+    id: s(o?.offerId, 200),
     type: s(o?.offerType, 20),
     status: s(o?.enrollmentDetails?.status, 20),
     title: s(o?.title, 200),
@@ -189,7 +189,12 @@
         return reply(id, { ok: true, offers, total: Number.isFinite(total) ? total : null });
       }
       if (cmd === 'enroll') {
-        if (typeof offerId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(offerId)) return reply(id, { ok: false, error: 'bad id' });
+        // Any plain id (printable, no spaces): it only goes into the request body. If not, say its shape
+        // (letters as "a", digits as "9") so the health log shows why.
+        if (typeof offerId !== 'string' || !/^[\x21-\x7e]{1,200}$/.test(offerId)) {
+          const shape = typeof offerId === 'string' ? offerId.slice(0, 40).replace(/[A-Za-z]/g, 'a').replace(/\d/g, '9') : typeof offerId;
+          return reply(id, { ok: false, error: `bad id ${shape}` });
+        }
         const r = await post(ENROLL, {
           accountNumberProxy: proxy,
           locale,
