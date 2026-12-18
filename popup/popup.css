@@ -420,3 +420,29 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .auto-ask { display: flex; align-items: center; gap: 10px; margin: 0 8px 8px; padding: 9px 10px; border-radius: 10px; background: var(--surface); font-size: 12.5px; }
 .auto-ask span { flex: 1; }
 .auto-ask .primary.small { flex: none; padding: 6px 12px; font-size: 12.5px; }
+
+/* ---------- health (footer button + dialog) ---------- */
+.fast-last { font-size: 11px; color: var(--fg); }
+.fast-last.warn { color: var(--warn); }
+.health-btn { margin-left: auto; margin-right: 10px; border: 0; background: none; padding: 2px 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.health-btn:hover { color: var(--fg); }
+.health-dot { display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.health { width: 356px; max-height: 540px; padding: 14px 14px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
+.health::backdrop { background: rgba(0, 0, 0, .25); }
+.health-head { display: flex; align-items: center; margin-bottom: 2px; }
+.health-head h2 { font-size: 15px; }
+.health-sub { font-size: 11.5px; color: var(--muted); margin: 0 0 10px; }
+.health-bank { padding: 9px 11px; margin-bottom: 8px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.health-bank h3 { font-size: 13px; margin: 0 0 3px; display: flex; gap: 6px; align-items: center; }
+.health-bank p { font-size: 12px; color: var(--muted); }
+.health-bank p.warn { color: var(--warn); }
+.health-bank p.ok { color: var(--fg); }
+.health-h3 { font-size: 12px; margin: 12px 0 4px; color: var(--muted); font-weight: 600; }
+.health-warnings { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.health-warnings li { padding: 5px 0; border-top: 1px solid var(--line); }
+.health-warnings li:first-child { border-top: 0; }
+.health-warnings .when { color: var(--muted); font-size: 11px; }
+.health-warnings .d { color: var(--muted); font-size: 11px; display: block; overflow-wrap: anywhere; }
+.health-actions { justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.health-actions .primary.small, .health-actions .ghost { flex: none; width: auto; padding: 7px 14px; font-size: 12.5px; }

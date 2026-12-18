@@ -1,4 +1,7 @@
 const $ = (id) => document.getElementById(id);
+// A crash in the popup goes to the health log (this computer only; see src/log.js).
+window.addEventListener('error', (e) => PerkLog.crash(null, 'popup', e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => PerkLog.crash(null, 'popup', e.reason));
 let tabId = null;
 let bank = null; // PerkBanks entry for the current tab, or null
 let ready = false;
@@ -39,6 +42,7 @@ async function checkTab() {
   $('connect').hidden = ready || running;
   $('fastRow').hidden = !bank?.fast;
   if (bank?.fast) $('fastMode').checked = !!fastPrefs[bank.id];
+  showFastLast();
   if (bank) {
     $('orderHint').textContent = bank.orderHint;
     if (!editing) $('editCards').textContent = bank.orderHint ? 'Change order' : 'Edit';
@@ -908,6 +912,144 @@ async function loadPrefs() {
   showAutoPref(prefs.siteBox === true && !!(await chrome.permissions?.contains(ALL_SITES).catch(() => false)));
 }
 
+// ---------- health (src/log.js: how runs went, this computer only) ----------
+
+const HEALTH_LABELS = {
+  'fast.fallback': "Fast mode didn't work, so PerkIt clicked instead",
+  'scan.odd': 'A saved offer list looked odd',
+  'card.note': 'A card had a problem during a run',
+  'run.pageProblem': 'A run stopped because of something on the page',
+};
+const healthLabel = (code) => HEALTH_LABELS[code] || (code.startsWith('crash.') ? `PerkIt hit an error (${code.slice(6)})` : code);
+const RESULT_TEXT = { done: 'finished', stopped: 'stopped by you', 'signed-out': 'signed out', 'page-problem': 'stopped on a page problem', crash: 'stopped by an error', 'cut-off': 'cut off', 'signin-timeout': 'not signed back in' };
+// Why a list was saved by scrolling instead of from the bank's data (codes from each src/banks/*.js dataMiss).
+const MISS_TEXT = { short: 'list incomplete', noTotal: 'count not found', noData: 'no data yet', noAccount: 'no account', status: 'unknown status', notFast: 'Fast mode off', noToken: 'no card token', notReady: 'page not ready', failed: 'request failed', toAdd: 'offers left to add', noName: 'names missing', tiles: 'page shows more', showing: 'counts differ', count: 'counts differ', otherCard: 'other card shown', unknown: 'unknown' };
+const whenText = (ms) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+async function readHealth() {
+  return PerkLog.readAll(PerkStore.banks());
+}
+
+// Under the Fast mode switch: what Fast mode did on this bank's last Fast mode run.
+async function showFastLast() {
+  const el = $('fastLast');
+  if (!bank?.fast) return (el.hidden = true);
+  const { health } = await readHealth();
+  const { last, streak } = PerkLog.fastRecord(health[bank.id]);
+  if (!last) return (el.hidden = true);
+  const fellBack = !!last.fastWhy || last.click > 0;
+  el.textContent = fellBack
+    ? `Last run: Fast mode didn't work, so PerkIt clicked (${last.fastWhy || 'some offers'}).`
+    : last.added
+      ? `Last run: Fast mode added ${last.added}.${streak > 1 ? ` ${streak} good runs in a row.` : ''}`
+      : `Last run: nothing new to add.${streak > 1 ? ` ${streak} good runs in a row.` : ''}`;
+  el.classList.toggle('warn', fellBack);
+  el.hidden = false;
+}
+
+async function showHealthDot() {
+  const { health, seen } = await readHealth();
+  $('healthDot').hidden = !PerkLog.newWarnings(health, seen);
+}
+
+function bankHealth(id, h) {
+  const box = document.createElement('div');
+  box.className = 'health-bank';
+  const title = document.createElement('h3');
+  title.textContent = id === 'app' ? 'PerkIt itself' : bankName(id);
+  box.append(title);
+  const line = (text, cls = '') => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (cls) p.className = cls;
+    box.append(p);
+  };
+  const last = (h.runs || []).at(-1);
+  if (last) {
+    const how = last.mode === 'scan' ? 'list updated' : `added ${last.added}${last.fastTried && last.added ? ` (Fast mode ${last.fast}, clicking ${last.click})` : ''}`;
+    line(`Last run ${whenText(last.at)}: ${RESULT_TEXT[last.result] || last.result}, ${how}.`, last.result === 'done' && !last.notes ? 'ok' : 'warn');
+  }
+  const fr = PerkLog.fastRecord(h);
+  if (fr.last) {
+    line(
+      fr.streak ? `Fast mode: worked on the last ${fr.streak} run${fr.streak > 1 ? 's' : ''}.` : `Fast mode: fell back to clicking on the last run (${fr.last.fastWhy || 'some offers clicked'}).`,
+      fr.streak ? '' : 'warn'
+    );
+  }
+  const c = h.counts || {};
+  const sum = (re) => Object.entries(c).filter(([k]) => re.test(k)).reduce((n, [, v]) => n + v, 0);
+  const used = c['data.used'] || 0;
+  const missed = sum(/^data\.miss\./);
+  if (used || missed) {
+    const why = Object.entries(c)
+      .filter(([k]) => k.startsWith('data.miss.'))
+      .map(([k, v]) => `${MISS_TEXT[k.slice(10)] || k.slice(10)}: ${v}`)
+      .join(', ');
+    line(`Saving lists: read from ${bankName(id)}'s data ${used} time${used === 1 ? '' : 's'}, by scrolling ${missed}${why ? ` (${why})` : ''}.`);
+  }
+  const stay = c['session.stay'] || 0;
+  const refresh = c['session.refresh'] || 0;
+  const out = c['run.signedOut'] || 0;
+  if (stay || refresh || out) {
+    line(['Sessions:', stay && `pressed "Stay signed in" ${stay}×`, refresh && `refreshed the page ${refresh}×`, out && `signed out during a run ${out}×`].filter(Boolean).join(' ').replace(/× /g, '×, '));
+  }
+  if (box.children.length === 1) line('Nothing recorded yet.');
+  return box;
+}
+
+async function openHealth() {
+  const { health } = await readHealth();
+  const banks = $('healthBanks');
+  banks.replaceChildren();
+  const ids = Object.keys(health).filter((id) => id !== 'app');
+  for (const id of ids) banks.append(bankHealth(id, health[id]));
+  if (!ids.length) {
+    const p = document.createElement('p');
+    p.className = 'health-sub';
+    p.textContent = 'Nothing yet. Each run you start is recorded here.';
+    banks.append(p);
+  }
+  const list = $('healthWarnings');
+  list.replaceChildren();
+  const warnings = Object.entries(health)
+    .flatMap(([id, h]) => (h.events || []).filter((e) => e.level !== 'info').map((e) => ({ ...e, id })))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 12);
+  for (const e of warnings) {
+    const li = document.createElement('li');
+    const when = document.createElement('span');
+    when.className = 'when';
+    when.textContent = `${whenText(e.at)} · ${e.id === 'app' ? 'PerkIt' : bankName(e.id)}`;
+    const what = document.createElement('div');
+    what.textContent = healthLabel(e.code);
+    li.append(when, what);
+    if (e.d) {
+      const d = document.createElement('span');
+      d.className = 'd';
+      d.textContent = e.d;
+      li.append(d);
+    }
+    list.append(li);
+  }
+  $('healthWarnTitle').textContent = warnings.length ? 'Recent warnings' : 'No warnings';
+  $('healthCopied').hidden = true;
+  if (!$('healthView').open) $('healthView').showModal();
+  await chrome.storage.local.set({ healthSeen: Date.now() });
+  $('healthDot').hidden = true;
+}
+$('healthBtn').onclick = openHealth;
+$('healthClose').onclick = () => $('healthView').close();
+$('healthCopy').onclick = async () => {
+  const { health } = await readHealth();
+  await navigator.clipboard.writeText(PerkLog.report(health, chrome.runtime.getManifest().version));
+  $('healthCopied').hidden = false;
+};
+$('healthClear').onclick = async () => {
+  await chrome.storage.local.remove([...PerkStore.banks().map((b) => PerkLog.key(b)), PerkLog.key(null)]);
+  await openHealth();
+  showFastLast();
+};
+
 // ---------- my cards ----------
 
 let showHidden = false;
@@ -1097,6 +1239,10 @@ chrome.storage.onChanged.addListener((changes) => {
   const st = changes[PerkStore.key.status(viewing)];
   if (st) showStatus(st.newValue);
   else if (!$('connect').hidden && Object.keys(changes).some((k) => /^(status|lock|run):/.test(k))) renderBankTiles();
+  if (Object.keys(changes).some((k) => k.startsWith('health:'))) {
+    showHealthDot();
+    showFastLast();
+  }
   const offersOrCards = PerkStore.changedOffers(changes) || PerkStore.changedCards(changes);
   if (offersOrCards || changes.usedOffers) renderList();
   if (offersOrCards || changes.siteTeach || changes.bankSites || changes.siteBoxOff || changes.usedOffers) renderSite();
@@ -1127,6 +1273,7 @@ chrome.storage.onChanged.addListener((changes) => {
   await renderSite();
   setTab('add');
   renderBankTiles();
+  showHealthDot();
   if (ready && !running) loadCards();
 })();
 

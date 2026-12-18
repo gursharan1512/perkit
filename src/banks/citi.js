@@ -120,17 +120,22 @@
   // The card's whole offer list from Citi's own download (made once when the page loads, and again
   // for each card picked), without scrolling. Only when that list has every offer the page already
   // shows, and only known statuses; otherwise null, and the runner scrolls and reads the page.
+  // Why listFromData last gave up (a short code for the health log, src/log.js).
+  let lastMiss = null;
+  const miss = (why) => ((lastMiss = why), null);
+
   async function listFromData(ctx, card, api) {
+    lastMiss = null;
     if (!allTiles().length) await waitFor(() => allTiles().length > 0 || signedOut(), 20000);
     if (!pageData.size) await waitFor(() => pageData.size > 0, 8000);
     await api.checkpoint(ctx, card);
-    if (!pageData.size || (card.index >= 0 && currentCard() !== card.label)) return null; // data for another card
-    if (!allTiles().every((t) => pageData.has(offerId(t)))) return null; // the page shows offers the data doesn't have
+    if (!pageData.size || (card.index >= 0 && currentCard() !== card.label)) return miss('otherCard'); // data for another card
+    if (!allTiles().every((t) => pageData.has(offerId(t)))) return miss('tiles'); // the page shows offers the data doesn't have
     const today = PerkStore.ymd();
     const records = [];
     for (const o of pageData.values()) {
       const status = { ENROLLED: 'added', AVAILABLE: 'available' }[o.status];
-      if (!status || !o.merchant) return null; // not what we expect: read the page instead
+      if (!status || !o.merchant) return miss('status'); // not what we expect: read the page instead
       const f = PerkCitiData.fields(o, today);
       records.push({
         bankOfferId: o.id,
@@ -510,6 +515,7 @@
     step_fastAdd,
     loadAll,
     listFromData,
+    dataMiss: () => lastMiss,
     offerElements: allTiles,
     offerId,
     readOffer,

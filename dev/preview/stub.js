@@ -47,6 +47,21 @@ const store = {
   cardSettings: { 'chase|4444': { hidden: true } },
   ...(sc === 'boxclosed' ? { prefs: { siteBox: true } } : {}),
   ...(sc === 'boxoff' ? { prefs: { siteBox: true }, siteBoxOff: { 'massageenvy.com': true } } : {}),
+  // Health log samples (s=health opens it; s=add shows the Fast mode line; s=fastfell a fallback).
+  ...(['health', 'add', 'fastfell'].includes(sc) ? {
+    prefs: { fast: { amex: true } },
+    healthSeen: Date.now() - 3 * 86400000,
+    'health:amex': { runs: [
+      { at: Date.now() - 2 * 86400000, mode: 'add', result: 'done', added: 12, fast: 12, click: 0, fastTried: true, cards: 4, ms: 61000, notes: 0 },
+      sc === 'fastfell'
+        ? { at: Date.now() - 3600000, mode: 'add', result: 'done', added: 5, fast: 0, click: 5, fastTried: true, fastWhy: '3 adds failed 403', cards: 4, ms: 88000, notes: 0 }
+        : { at: Date.now() - 3600000, mode: 'add', result: 'done', added: 5, fast: 5, click: 0, fastTried: true, cards: 4, ms: 41000, notes: 0 },
+    ], events: [{ at: Date.now() - 86400000, level: 'warn', code: 'scan.odd', d: '40 offers, 0 no end date, 0 no deal, 14 missing, 0 ended, page, not complete' }],
+      counts: { 'data.used': 7, 'data.miss.toAdd': 2, 'session.refresh': 3, 'fast.ok': 8 } },
+    'health:chase': { runs: [{ at: Date.now() - 5 * 3600000, mode: 'add', result: 'done', added: 31, fast: 0, click: 31, fastTried: false, cards: 3, ms: 140000, notes: 1 }],
+      events: [{ at: Date.now() - 5 * 3600000, level: 'warn', code: 'card.note', d: "Couldn't read offer details on <card>; Chase's details page may have changed." }],
+      counts: { 'data.used': 2, 'data.miss.noTotal': 1, 'session.stay': 1 } },
+  } : {}),
   'status:amex': sc === 'run' ? { state: 'running', text: 'Platinum Card® …11001: adding offer 3 of 41…' } : sc === 'add' ? { state: 'done', text: 'Added 2 offers.', at: Date.now() - 60000 } : sc === 'addold' ? { state: 'done', text: 'Added 8 offers.', at: Date.now() - 20 * 3600 * 1000 } : null,
 };
 const amexCards = [
@@ -80,6 +95,7 @@ window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='kbd') return;
   document.title='ORDER:'+names.join('|')+' SAVED:'+JSON.stringify(store.cardOrder);
 },800));
 
+window.addEventListener('load',()=>setTimeout(()=>{ if(sc==='health') document.getElementById('healthBtn').click(); },900));
 window.addEventListener('load',()=>setTimeout(()=>{ if(sc==='cards'||sc==='form'){document.getElementById('tabCards').click(); if(sc==='form') document.getElementById('addCardBtn').click();} },700));
 window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='flow') return;
   const $=(i)=>document.getElementById(i); const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const res=[];

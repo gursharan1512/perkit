@@ -14,7 +14,11 @@
 //    page finishes loading, PerkIt checks its site name against your offers, on this computer.
 //    If you have an offer there, it shows a small box on that page (src/sitebox.js). Otherwise it
 //    does nothing. Site names are never saved (only, until Chrome closes, which stores showed the box).
-importScripts('sites.js', 'offers.js', 'cardart.js', 'sitebox.js');
+importScripts('log.js', 'sites.js', 'offers.js', 'cardart.js', 'sitebox.js');
+
+// A crash in PerkIt's background goes to the health log (this computer only; see src/log.js).
+self.addEventListener('error', (e) => PerkLog.crash(null, 'background', e.error || e.message));
+self.addEventListener('unhandledrejection', (e) => PerkLog.crash(null, 'background', e.reason));
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });

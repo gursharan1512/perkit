@@ -11,6 +11,8 @@
         <img class="logo" src="../icons/logo.svg" alt="" />
         <h1>PerkIt</h1>
       </div>
+      <button id="healthBtn" class="health-btn" type="button" aria-haspopup="dialog"
+        title="How PerkIt's runs went, and anything it had to work around (kept only on this computer)">Health<span id="healthDot" class="health-dot" hidden><span class="sr">: new warnings</span></span></button>
       <span class="private" title="Your offers are saved only in this browser. Nothing is sent anywhere.">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         Private
@@ -62,7 +64,8 @@
         <label id="fastRow" class="fast-row" hidden>
           <input type="checkbox" id="fastMode" />
           <span class="grow"><span class="fast-title"><strong>Fast mode</strong><span class="tag">Beta</span></span>
-            <span class="fast-sub">Adds each offer in about 2 seconds, the way the bank's own button does. Turn off if anything looks wrong.</span></span>
+            <span class="fast-sub">Adds each offer in about 2 seconds, the way the bank's own button does. Turn off if anything looks wrong.</span>
+            <span id="fastLast" class="fast-last" hidden></span></span>
         </label>
 
         <div id="actionsBox">
@@ -141,7 +144,25 @@
         title="A small box on a store's website when you have an offer there"><span class="track" aria-hidden="true"></span>Offers on store sites</button>
     </footer>
 
+    <!-- HEALTH: how runs went (src/log.js). Only on this computer; "Copy report" is for a bug report you choose to send. -->
+    <dialog id="healthView" class="health" aria-labelledby="healthTitle">
+      <div class="health-head">
+        <h2 id="healthTitle" class="grow">Health</h2>
+        <button id="healthClose" class="link" type="button">Close</button>
+      </div>
+      <p class="health-sub">How PerkIt's runs went, and what it had to work around. Kept only on this computer.</p>
+      <div id="healthBanks"></div>
+      <h3 class="health-h3" id="healthWarnTitle">Recent warnings</h3>
+      <ul id="healthWarnings" class="health-warnings"></ul>
+      <div class="row health-actions">
+        <button id="healthClear" class="ghost" type="button">Clear</button>
+        <button id="healthCopy" class="primary small" type="button">Copy report</button>
+      </div>
+      <p id="healthCopied" class="health-sub" role="status" hidden>Copied. It has counts and short codes only: no stores, cards or amounts.</p>
+    </dialog>
+
     <script src="../src/storage.js"></script>
+    <script src="../src/log.js"></script>
     <script src="../src/offers.js"></script>
     <script src="../src/sites.js"></script>
     <script src="../src/cardart.js"></script>

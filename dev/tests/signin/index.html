@@ -8,7 +8,7 @@ window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: {
     set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); save(); fire(ch); },
     remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); save(); fire(ch); } } } };
 </script>
-<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
 // fake bank: 6 offers; signs out after 3 adds; "user" signs in 4s later (same page, no reload)
 let signedOut = false, added = new Set(), clicks = 0; const log = [];

@@ -327,14 +327,17 @@ const PerkStore = {
   // offer, e.g. Amex): "not added" offers it didn't see, last seen before that date, are ended.
   // Banks often take an offer off a card once it's added to another (Amex), and those would
   // otherwise stay "not added" forever. Added offers are left alone: they end at their end date.
+  // Returns counts for the health log: { before (this card's live offers), missing, ended } (newly).
   async applyScan({ bank, cardId, records, complete, staleBefore }) {
     await this.ready();
-    if (this.readOnly) return;
+    if (this.readOnly) return null;
     await this._noteBank(bank);
     const k = this.key.offers(bank);
     const { [k]: offers = {} } = await chrome.storage.local.get(k);
     const today = this.ymd();
     const seen = new Set();
+    const mine = (o) => o.bank === bank && o.cardId === cardId;
+    const stats = { before: Object.values(offers).filter((o) => mine(o) && o.status !== 'ended').length, missing: 0, ended: 0 };
 
     for (const rec of records) {
       seen.add(rec.key);
@@ -348,6 +351,7 @@ const PerkStore = {
         o.missCount = (o.missCount || 0) + 1;
         o.missingSince ||= today;
         o.status = o.missCount >= 2 ? 'ended' : 'missing';
+        stats[o.status]++;
         if (o.status === 'ended') {
           o.endedAt = today;
           o.endReason = 'gone'; // used, expired, or removed by the bank
@@ -357,6 +361,7 @@ const PerkStore = {
       for (const o of Object.values(offers)) {
         if (o.bank !== bank || o.cardId !== cardId || seen.has(o.key) || o.status !== 'available') continue;
         if (!o.lastSeenAt || o.lastSeenAt >= staleBefore) continue;
+        stats.ended++;
         o.status = 'ended';
         o.endedAt = today;
         o.endReason = 'gone';
@@ -366,6 +371,7 @@ const PerkStore = {
 
     this.tidy(offers);
     await chrome.storage.local.set({ [k]: offers });
+    return stats;
   },
 
   // Mark expired offers as ended; drop very old history.

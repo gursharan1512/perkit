@@ -11,6 +11,7 @@ node dev/tests/chasedata.test.js src/banks/chase-data.js dev/tests/chasefix/svc/
 node dev/tests/citidata.test.js src/banks/citi-data.js
 node dev/tests/wfdata.test.js src/banks/wellsfargo-data.js src/offers.js
 node dev/tests/sites.test.js src/sites.js
+node dev/tests/log.test.js src/log.js
 ```
 
 ## Browser tests (headless Chrome)
@@ -44,9 +45,18 @@ node dev/tests/sites.test.js src/sites.js
 functions without the extension (stubs PerkRunner/PerkStore). Never call addOne from a harness.
 
 ## Popup preview
-`dev/preview/stub.js`: fake chrome.* API + sample data. Build an index.html from popup/popup.html with
+`dev/preview/stub.js`: fake chrome.* API + sample data (`s=health` opens the Health view; `s=fastfell` shows a Fast mode fallback under the switch). Build an index.html from popup/popup.html with
 stub.js loaded first and screenshot with headless Chrome (`?s=add|list|empty|run|back|order|cards|tapcard|form|site|maybe|maybetest|boxoff|boxclosed|add|addold`; site/maybe = PerkIt opened on a store's website with the box on store sites turned off).
 
 ## Quick check on a real bank
 Option/Alt-click **Add offers** in the popup to add just 2 offers (the old "Test: add 2").
 Shift-click **Add offers** to update the list of every ticked card without adding (the old "Update my list").
+
+## Health log (src/log.js)
+Every page that runs PerkIt keeps `health:<bank>` (and `health:app` for the background/popup) in storage:
+the last 10 runs (result, added by Fast mode / by clicking, Fast mode's fallback reason), the last 100
+warnings/events, and counters. Read it on a real profile with dev/readdb.py, or in the popup (Health,
+"Copy report"). Codes: `fast.fallback`, `fast.ok`, `data.used`, `data.miss.<why>` (each bank's dataMiss),
+`data.skip.clicked`, `scan.ok`, `scan.odd`, `card.note`, `run.pageProblem`, `run.signedOut`, `run.resumed`,
+`session.stay`, `session.refresh`, `crash.<where>`. Never put names, digits or page text in it: `PerkLog.clean`
+masks long numbers and addresses, and card notes go through runner `noteCode` (card names → `<card>`).

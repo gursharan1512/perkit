@@ -182,18 +182,25 @@
     if (!(o.amount > 0)) return null;
     return o.type === 'PERCENTAGE' ? `${n(o.amount)}% cash back` : o.type === 'DOLLAR' ? `$${n(o.amount)} cash back` : null;
   };
+  // Why listFromData last gave up (a short code for the health log, src/log.js).
+  let lastMiss = null;
+  const miss = (why) => ((lastMiss = why), null);
+
   async function listFromData(ctx, card, api) {
+    lastMiss = null;
     if (!allTiles().length) await waitFor(() => allTiles().length > 0 || signedOut(), 20000);
     await api.checkpoint(ctx, card);
     const account = accountIdFromUrl();
     const list = account && fullList.has(account) ? pageData.get(account) : null;
     const expected = expectedTotal();
-    if (!list || !expected || list.size < expected) return null;
+    if (!list) return miss(!account ? 'noAccount' : 'noData');
+    if (!expected) return miss('noTotal'); // the page's "N offers" count wasn't found
+    if (list.size < expected) return miss('short');
     const today = PerkStore.ymd();
     const records = [];
     for (const o of list.values()) {
       const status = { ACTIVATED: 'added', NEW: 'available', SERVED: 'available' }[o.status];
-      if (!o.merchant || !status) return null; // not what we expect: read the page instead
+      if (!o.merchant || !status) return miss('status'); // not what we expect: read the page instead
       const f = PerkChaseData.fields(o, today);
       const deal = dealText(o);
       records.push({
@@ -629,6 +636,7 @@
     step_details,
     loadAll,
     listFromData,
+    dataMiss: () => lastMiss,
     newOnCards,
     offerElements: allTiles,
     offerId,

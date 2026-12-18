@@ -31,6 +31,11 @@
 //   refreshEveryMs?                 a bank with no warning (Amex): reload the page this often during adds
 //   newOfferCount?()                offers not added yet on the card shown, from the bank's own data
 //                                   (else PerkIt counts the offers on screen that can be added)
+//   dataMiss?()                     why listFromData last returned null (a short code, for the health log)
+//
+// The health log (src/log.js, this computer only) gets each run's result, how many offers Fast mode
+// and clicking added, Fast mode falling back, the data path falling back to scrolling, odd saves,
+// session events and crashes: the problems PerkIt otherwise works around without a word.
 
 const PerkRunner = (() => {
   let adapter = null;
@@ -138,6 +143,7 @@ const PerkRunner = (() => {
     if (!button) return;
     lastStay = Date.now();
     button.click();
+    PerkLog.count(adapter.bank, 'session.stay');
     await sleep(1500);
   }
 
@@ -319,7 +325,10 @@ const PerkRunner = (() => {
     const { fastLast = {} } = await chrome.storage.local.get('fastLast');
     fastLast[adapter.bank] = { why: String(why).slice(0, 160), at: Date.now() };
     await chrome.storage.local.set({ fastLast });
-    if (!/^ok/.test(why)) await report('running', `${ctx.prefix}Fast mode didn't work here, so adding by clicking…`);
+    if (/^ok/.test(why)) return PerkLog.count(adapter.bank, 'fast.ok');
+    if (currentRun) currentRun.fastWhy ||= PerkLog.clean(why, 60); // the first reason, for the finish message and the log
+    await PerkLog.warn(adapter.bank, 'fast.fallback', why);
+    await report('running', `${ctx.prefix}Fast mode didn't work here, so adding by clicking…`);
   }
 
   const api = { sleep, waitFor, pause, humanPause, checkpoint, report, visible, pageCall, dueForRefresh, fastNote };
@@ -354,7 +363,10 @@ const PerkRunner = (() => {
     while (added < todo && tried.size < budget) {
       // No time-out warning to answer (Amex): reload the page every few minutes during long adds.
       // A page load is ordinary bank activity; the run carries on with this same step after it.
-      if (dueForRefresh()) return 'reload';
+      if (dueForRefresh()) {
+        PerkLog.count(adapter.bank, 'session.refresh');
+        return 'reload';
+      }
       await checkpoint(ctx, card);
       const el = adapter.offerElements().find((e) => adapter.canAdd(e) && !tried.has(adapter.offerId(e)));
       if (!el) break;
@@ -371,7 +383,7 @@ const PerkRunner = (() => {
       if (rec) {
         added++;
         failsInRow = 0;
-        await recordAdded(card, rec, run);
+        await recordAdded(card, rec, run, 'click');
       } else {
         await checkpoint(ctx, card); // a sign-out or pop-up explains a failure better
         if (++failsInRow >= FAILS_BEFORE_SKIPPING_CARD) {
@@ -386,7 +398,12 @@ const PerkRunner = (() => {
   async function stepScan(ctx, card, run) {
     await report('running', `${ctx.prefix}Saving offer list…`);
     // The bank's own data, if it has the whole list (Chase, Citi, Amex): no scrolling. Else scroll and read the page.
-    const fromData = ((!run.clickedHere || adapter.liveData) && (await adapter.listFromData?.(ctx, card, api, run))) || null;
+    const tryData = !!adapter.listFromData && (!run.clickedHere || adapter.liveData);
+    const fromData = (tryData && (await adapter.listFromData(ctx, card, api, run))) || null;
+    // Which way the list was read: the bank's data (quick), or scrolling the page, and why.
+    if (adapter.listFromData) {
+      PerkLog.count(adapter.bank, fromData ? 'data.used' : !tryData ? 'data.skip.clicked' : `data.miss.${adapter.dataMiss?.() || 'unknown'}`);
+    }
     const load = fromData ? { complete: true } : await adapter.loadAll(ctx, card, api);
     await checkpoint(ctx, card);
     const records = (
@@ -397,7 +414,7 @@ const PerkRunner = (() => {
       run.skipRest = true;
       return;
     }
-    await PerkStore.applyScan({
+    const saved = await PerkStore.applyScan({
       bank: adapter.bank,
       cardId: card.id,
       records,
@@ -405,18 +422,36 @@ const PerkRunner = (() => {
       // The whole list loaded but can't be proven complete (Amex): "not added" offers unseen for a week are gone.
       ...(!load.complete && load.loaded && { staleBefore: PerkStore.daysFromToday(-STALE_DAYS) }),
     });
+    await logScan(records, saved, load, !!fromData);
+  }
+
+  // Does this save look right? Offers with no end date or deal, or many offers going missing at
+  // once (a page that didn't fully load, or a bank change PerkIt misreads), are worth a look.
+  async function logScan(records, saved, load, fromData) {
+    const n = records.length;
+    const noExpiry = records.filter((r) => !r.expiry?.date).length;
+    const noDeal = records.filter((r) => !r.deal).length;
+    const gone = (saved?.missing || 0) + (saved?.ended || 0);
+    const odd = (n >= 5 && noExpiry > n / 2) || noDeal > Math.max(2, n / 5) || gone > Math.max(5, (saved?.before || 0) * 0.3);
+    const text = `${n} offers, ${noExpiry} no end date, ${noDeal} no deal, ${saved?.missing || 0} missing, ${saved?.ended || 0} ended, ${fromData ? 'from data' : load.complete ? 'page, complete' : 'page, not complete'}`;
+    if (odd) await PerkLog.warn(adapter.bank, 'scan.odd', text);
+    else await PerkLog.count(adapter.bank, 'scan.ok');
   }
 
   // One offer added (by a click, or by a bank's Fast mode). Counted and saved right away, so a
   // sign-out in the middle of a step doesn't lose it.
-  async function recordAdded(card, rec, run) {
+  // via: 'click' (the add step) or 'fast' (a bank's Fast mode step), kept on the offer and counted
+  // per run, so Fast mode quietly falling back to clicking shows up.
+  async function recordAdded(card, rec, run, via = 'fast') {
     run.addedHere = (run.addedHere || 0) + 1;
     run.totalAdded++;
+    if (via === 'click') run.clickAdded = (run.clickAdded || 0) + 1;
+    else run.fastAdded = (run.fastAdded || 0) + 1;
     if (run.budget != null) run.budget--;
-    await PerkStore.saveAdded(withCard(rec, card));
+    await PerkStore.saveAdded({ ...withCard(rec, card), addedVia: via });
     await PerkStore.setRun(run); // the counts survive Fast mode's page reload
   }
-  api.recordAdded = recordAdded;
+  api.recordAdded = (card, rec, run) => recordAdded(card, rec, run, 'fast'); // adapters add only in Fast mode
 
   // Records the adapter read itself (e.g. a details page); merged without marking anything missing.
   async function saveRecords(card, list) {
@@ -493,6 +528,7 @@ const PerkRunner = (() => {
 
   async function dropRun(run) {
     await PerkStore.clearRun(adapter.bank, run.token);
+    await logRun(run, 'cut-off');
     const status = await PerkStore.getStatus(adapter.bank);
     if (status?.state === 'running' || status?.state === 'waiting') {
       await PerkStore.setStatus('stopped', 'Your last run stopped before it finished. Press Add offers to continue; offers already added are skipped.', adapter.bank);
@@ -524,6 +560,7 @@ const PerkRunner = (() => {
         if (!run || run.token !== token || !run.signedOutAt) return; // stopped, or replaced by a new run
         if (Date.now() - run.signedOutAt > SIGN_IN_WAIT_MS) {
           await PerkStore.clearRun(adapter.bank, token);
+          await logRun(run, 'signin-timeout');
           await report('stopped', [`Stopped: you weren't signed back in to ${adapter.name} within 30 minutes. Added ${run.totalAdded}.`, ...run.lines].join('\n'));
           return;
         }
@@ -553,6 +590,7 @@ const PerkRunner = (() => {
           delete run.signedOutAt;
           run.step = 0;
           await PerkStore.setRun(run);
+          PerkLog.count(adapter.bank, 'run.resumed');
           await report('running', 'Signed in again. Continuing…');
           await adapter.ready?.(api);
           await drive(run);
@@ -577,6 +615,7 @@ const PerkRunner = (() => {
     let waitingForSignIn = false;
     await PerkStore.beatLock(adapter.bank, run.token);
     let navigating = false;
+    let result = 'error';
 
     try {
       await PerkStore.ready();
@@ -628,6 +667,10 @@ const PerkRunner = (() => {
         // Short and plain: "Platinum Card®: added 2". (Details read, digits etc. aren't shown.)
         const name = PerkOffers.cardName(PerkStore.parseCardLabel(card.label).product || card.label);
         if (run.cardNote) run.hadNote = true; // a problem worth showing even with one card
+        if (run.cardNote) {
+          run.notes = (run.notes || 0) + 1;
+          PerkLog.warn(adapter.bank, 'card.note', noteCode(run.cardNote, run));
+        }
         run.lines.push(run.cardNote || (run.mode === 'add' ? `${name}: added ${run.addedHere || 0}` : `${name}: list updated`));
         run.cardNote = run.addedHere = run.detailsRead = run.fastDone = run.fastOff = run.clickedHere = undefined;
         run.skipRest = false;
@@ -640,10 +683,23 @@ const PerkRunner = (() => {
       }
 
       const s = (x) => `${x} offer${x === 1 ? '' : 's'}`;
-      const head = run.mode === 'scan' ? 'Your list is up to date.' : `Added ${s(run.totalAdded)}.`;
+      // Fast mode: say whether it did the adding, so a quiet fall back to clicking gets noticed.
+      const allFast = run.fast && run.fastAdded > 0 && !run.clickAdded && !run.fastWhy;
+      const head = run.mode === 'scan' ? 'Your list is up to date.' : `Added ${s(run.totalAdded)}${allFast ? ' with Fast mode' : ''}.`;
+      const fastLine =
+        run.mode === 'add' && run.fast && run.fastWhy
+          ? run.clickAdded
+            ? "Fast mode didn't work this time, so PerkIt added them by clicking."
+            : "Fast mode didn't work this time."
+          : null;
       // One card: the head says it all. Several: one short line per card.
-      await report('done', [head, ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote);
+      result = 'done';
+      await report('done', [head, ...(fastLine ? [fastLine] : []), ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote && !fastLine);
     } catch (err) {
+      result = err instanceof Stop ? 'stopped' : err instanceof SignedOut ? 'signed-out' : err instanceof PageProblem ? 'page-problem' : 'crash';
+      if (err instanceof PageProblem) PerkLog.warn(adapter.bank, 'run.pageProblem', noteCode(err.message, run));
+      else if (err instanceof SignedOut) PerkLog.info(adapter.bank, 'run.signedOut');
+      else if (!(err instanceof Stop)) PerkLog.crash(adapter.bank, 'run', err);
       if (err instanceof Stop) {
         await report('stopped', [`Stopped. Added ${run.totalAdded}.`, ...run.lines].join('\n'));
       } else if (err instanceof SignedOut) {
@@ -663,6 +719,7 @@ const PerkRunner = (() => {
       }
     } finally {
       clearInterval(heartbeat);
+      if (!navigating && !waitingForSignIn) await logRun(run, result);
       if (!navigating) {
         await adapter.cleanup?.().catch(() => {});
         if (!waitingForSignIn) await PerkStore.clearRun(adapter.bank, run.token).catch(() => {});
@@ -673,6 +730,32 @@ const PerkRunner = (() => {
       currentRun = null;
       if (waitingForSignIn) continueAfterSignIn(run.token); // the page may not reload after signing in
     }
+  }
+
+  // A finished run, in the health log (counts only).
+  function logRun(run, result) {
+    return PerkLog.run(adapter.bank, {
+      mode: run.mode,
+      result,
+      added: run.totalAdded,
+      fast: run.fastAdded,
+      click: run.clickAdded,
+      fastTried: !!run.fast,
+      fastWhy: run.fastWhy,
+      limit: run.limit,
+      cards: run.cards?.length,
+      ms: Date.now() - (run.startedAt || Date.now()),
+      notes: run.notes,
+    });
+  }
+
+  // A card note or page problem as a short code for the log: the sentence without the run's card
+  // names and without the quoted pop-up text.
+  function noteCode(text, run) {
+    let t = String(text).replace(/\("[^"]*"\)|"[^"]*"/g, '"…"');
+    const names = (run?.cards || []).flatMap((c) => [c.label, PerkStore.parseCardLabel(c.label).product]).filter((x) => x && x.length > 2);
+    for (const n of names.sort((a, b) => b.length - a.length)) t = t.split(n).join('<card>');
+    return PerkLog.clean(t, 90);
   }
 
   // Give the card a permanent id (needs the page to be on that card).
@@ -1041,14 +1124,16 @@ const PerkRunner = (() => {
     register(a) {
       adapter = a;
       listen();
+      // These keep going on their own; a crash in one is logged (src/log.js), not shown.
+      const logged = (where) => (e) => PerkLog.crash(a.bank, where, e);
       resume()
-        .catch(() => {})
+        .catch(logged('resume'))
         .then(() => {
           if (running) return;
-          watchForNewOffers().catch(() => {});
-          watchAndSave().catch(() => {});
+          watchForNewOffers().catch(logged('reminder'));
+          watchAndSave().catch(logged('silentSave'));
         })
-        .catch(() => {});
+        .catch(logged('start'));
     },
   };
 })();

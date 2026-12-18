@@ -144,19 +144,24 @@
   // The whole list from Wells Fargo's own data: every available and activated deal, without
   // clicking anything. Only when it agrees with the page ("Showing N deals", every tile on screen
   // is in it); otherwise null and PerkIt reads the screen.
+  // Why listFromData last gave up (a short code for the health log, src/log.js).
+  let lastMiss = null;
+  const miss = (why) => ((lastMiss = why), null);
+
   async function listFromData(ctx, card, api) {
+    lastMiss = null;
     if (!allTiles().length) await waitFor(() => allTiles().length > 0 || signedOut(), 20000);
-    if (!(await waitForData())) return null;
+    if (!(await waitForData())) return miss('noData');
     await api.checkpoint(ctx, card);
     await sleep(300); // a just-activated deal: let the page's list catch up
     const deals = [...data.values()];
-    if (!deals.length || deals.some((o) => !o.merchant)) return null;
-    if (!allTiles().every((t) => data.has(offerId(t)))) return null; // the page shows deals the data doesn't have
+    if (!deals.length || deals.some((o) => !o.merchant)) return miss('noName');
+    if (!allTiles().every((t) => data.has(offerId(t)))) return miss('tiles'); // the page shows deals the data doesn't have
     const avail = deals.filter((o) => !o.activated).length;
     const showing = dataInfo?.tab === 'available' ? showingCount() : null;
     // "Showing N deals" counts deals not activated yet (on some pages, all of them): anything else = filtered, or out of step.
-    if (showing != null && showing !== dataInfo?.open && showing !== dataInfo?.available) return null;
-    if (dataInfo?.available != null && avail > dataInfo.available) return null;
+    if (showing != null && showing !== dataInfo?.open && showing !== dataInfo?.available) return miss('showing');
+    if (dataInfo?.available != null && avail > dataInfo.available) return miss('count');
     return deals.map(record);
   }
 
@@ -362,6 +367,7 @@
     step_fastAdd,
     loadAll,
     listFromData,
+    dataMiss: () => lastMiss,
     offerElements: allTiles,
     // Deals in Wells Fargo's data that aren't on screen (e.g. activated ones, while the Available tab shows).
     extraRecords: () => {

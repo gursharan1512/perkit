@@ -344,11 +344,16 @@
   // says nothing is left. Read-only, and only with Fast mode on. Null if anything is off (a request
   // fails, offers are left to add, or the added list is shorter than Amex's "Added to Card (N)"):
   // then PerkIt scrolls the page.
+  // Why listFromData last gave up (a short code for the health log, src/log.js).
+  let lastMiss = null;
+  const miss = (why) => ((lastMiss = why), null);
+
   async function listFromData(ctx, card, api, run) {
+    lastMiss = null;
     if (run) delete run.listedFromData; // set again below only if this call gives the list
-    if (!run?.fast) return null;
+    if (!run?.fast) return miss('notFast');
     const token = card.token || tokenFromUrl();
-    if (!token) return null;
+    if (!token) return miss('noToken');
     const call = (cmd, timeout) => api.pageCall(FAST, cmd, { token }, timeout);
     let ready = false;
     for (let i = 0; i < 10 && !ready; i++) {
@@ -356,16 +361,16 @@
       ready = (await call('ready', 3000)).ok;
       if (!ready) await sleep(1000);
     }
-    if (!ready) return null;
+    if (!ready) return miss('notReady');
     const toAdd = await call('list');
     const added = await call('added');
-    if (!toAdd?.ok || !Array.isArray(toAdd.offers) || !added?.ok || !Array.isArray(added.offers)) return null;
-    if (added.total == null || added.offers.length < added.total) return null;
+    if (!toAdd?.ok || !Array.isArray(toAdd.offers) || !added?.ok || !Array.isArray(added.offers)) return miss('failed');
+    if (added.total == null || added.offers.length < added.total) return miss('short');
     // The offers still to add come as one page with no total to check it against: only trust the
     // data when there's nothing left to add (the usual case after Fast mode); else read the page.
-    if (toAdd.offers.length) return null;
+    if (toAdd.offers.length) return miss('toAdd');
     const records = added.offers.filter((o) => o.type === 'MERCHANT').map((o) => ({ ...fastRecord(o), status: 'added' }));
-    if (records.some((r) => !r.merchant)) return null;
+    if (records.some((r) => !r.merchant)) return miss('noName');
     run.listedFromData = card.label; // full terms included: "Read full terms" needn't open the added page
     return records;
   }
@@ -460,6 +465,7 @@
     step_readEnrolled,
     loadAll,
     listFromData,
+    dataMiss: () => lastMiss,
     newOnCards,
     offerElements: () => (onEligible() ? rows() : []),
     offerId,

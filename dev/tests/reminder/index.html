@@ -27,7 +27,7 @@ if (mode === 'live') { S['run:fake'] = { token: 'r', bank: 'fake', tabId: 'gone'
 // other = ANOTHER bank is running (parallel runs): the box still shows here
 if (mode === 'other') { S['run:amex'] = { token: 'r', bank: 'amex', tabId: 'gone', cards: [], i: 0, step: 2, totalAdded: 0, lines: [] }; S['lock:amex'] = { token: 'r', beat: Date.now() }; }
 </script>
-<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
 const res = { mode }; const added = new Set();
 L.push((ch) => { const v = ch['run:fake']?.newValue; if (v && !res.startedOn) res.startedOn = (v.cards || []).map((c) => c.label).join(','); }); /* which cards a run started on */ window.__n = mode === 'others' || mode === 'nofast' || mode === 'late' ? 0 : 3;

@@ -190,4 +190,21 @@ function load(chrome) {
     assert.deepEqual(P.mergeTerms({ minSpend: 35 }, { minSpend: null, maxReward: 9 }), { minSpend: 35, maxReward: 9 }); // others: unknown never replaces known
   }
   console.log('ok whole terms');
+
+  // applyScan says what it changed (for the health log): this card's live offers before, newly missing / ended
+  {
+    const c3 = makeChrome({ meta: { schemaVersion: 4, banks: [] } }); const P = load(c3);
+    const rec = (id) => ({ bank: 'citi', cardId: 'citi-1', key: `citi|citi-1|${id}`, bankOfferId: id, merchant: id, status: 'available' });
+    let st = await P.applyScan({ bank: 'citi', cardId: 'citi-1', records: ['a', 'b', 'c'].map(rec), complete: true });
+    assert.deepEqual(st, { before: 0, missing: 0, ended: 0 });
+    st = await P.applyScan({ bank: 'citi', cardId: 'citi-1', records: ['a'].map(rec), complete: true });
+    assert.deepEqual(st, { before: 3, missing: 2, ended: 0 });
+    st = await P.applyScan({ bank: 'citi', cardId: 'citi-1', records: ['a'].map(rec), complete: true });
+    assert.deepEqual(st, { before: 3, missing: 0, ended: 2 });
+    await P.saveAdded({ ...rec('d'), addedVia: 'fast' });
+    assert.equal(c3._data()['offers:citi']['citi|citi-1|d'].addedVia, 'fast');
+    await P.applyScan({ bank: 'citi', cardId: 'citi-1', records: ['a', 'd'].map(rec), complete: false });
+    assert.equal(c3._data()['offers:citi']['citi|citi-1|d'].addedVia, 'fast', 'a later save keeps how it was added');
+  }
+  console.log('ok scan stats');
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

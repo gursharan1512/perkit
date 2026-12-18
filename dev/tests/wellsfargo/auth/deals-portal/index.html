@@ -68,7 +68,7 @@ window.__clicks = {}; window.__stay = 0;
 </script>
 <script src="../../../../../src/banks/wellsfargo-data.js"></script>
 <script src="../../../../../src/page/wellsfargo-listen.js"></script>
-<script src="../../../../../src/storage.js"></script><script src="../../../../../src/offers.js"></script><script src="../../../../../src/core/runner.js"></script>
+<script src="../../../../../src/storage.js"></script><script src="../../../../../src/log.js"></script><script src="../../../../../src/offers.js"></script><script src="../../../../../src/core/runner.js"></script>
 <div id="root"><nav><a data-testid="Available" href="#">Available</a> <a data-testid="Activated" href="#">Activated</a> <a data-testid="Earned" href="#">Earned</a></nav><p id="showing"></p><div id="tiles"></div></div>
 <div id="app-modal-root"></div>
 <div id="onetrust-consent-sdk"><div role="dialog" aria-label="Cookies">We use cookies. <button>Accept</button></div></div>
@@ -130,11 +130,21 @@ setTimeout(() => {
     saved: offers.length, added: offers.filter((o) => o.status === 'added').map((o) => o.bankOfferId).sort().join(','),
     picker: by('P4').status, alphaTerms: by('A1').terms && [by('A1').terms.minSpend, by('A1').terms.maxReward, by('A1').terms.channel].join('/'),
     alphaExpiry: by('A1').expiry?.date, deal: by('C3').deal, cat: by('B2').bankCategory, stay: window.__stay, popup: !!document.getElementById('app-modal-root').innerHTML,
-    scans: window.__scans.join(","), loads: srv.loads, calls: srv.calls, bad: srv.bad, fastLast: S.fastLast?.wellsfargo?.why, reminder: box?.innerText.replace(/\s+/g, ' ').slice(0, 120) || null, leak: JSON.stringify(S).includes('Jane') };
+    scans: window.__scans.join(","), loads: srv.loads,
+    run: S['health:wellsfargo']?.runs?.at(-1), via: by('A1').addedVia, counts: S['health:wellsfargo']?.counts, calls: srv.calls, bad: srv.bad, fastLast: S.fastLast?.wellsfargo?.why, reminder: box?.innerText.replace(/\s+/g, ' ').slice(0, 120) || null, leak: JSON.stringify(S).includes('Jane') };
   const addedAll = res.added === 'A1,B2,C3,D1' && res.picker === 'available' && !res.clicks.P4 && !res.clicks.D1 && res.saved === 5;
   const facts = res.alphaTerms === '40/7/online' && res.alphaExpiry === '2027-01-31' && res.deal === '$20 cash back' && res.cat === 'FOOD_DRINK';
   const fastAdded = res.added === 'A1,B2,C3,D1' && res.picker === 'available' && res.saved === 5 && facts && res.scans.split(',').includes('true') && !res.runLeft;
-  res.ok = !res.leak && !res.wrongButton && (
+  // The health log (src/log.js): how the run went and who did the adding.
+  const r = res.run || {};
+  const logged = mode === 'remind' || mode === 'nodata' ? true
+    : mode === 'fail' ? r.result === 'done' && r.added === 0 && r.notes === 1
+    : mode === 'fast' ? r.result === 'done' && r.fast === 3 && r.click === 0 && r.fastTried && !r.fastWhy && res.via === 'fast' && /^Added 3 offers with Fast mode\.$/.test(res.final || '')
+    : mode === 'fastbroken' ? r.fast === 0 && r.click === 3 && /3 adds failed/.test(r.fastWhy || '') && res.via === 'click' && /Fast mode didn't work this time, so PerkIt added them by clicking/.test(res.final || '')
+    : mode === 'fastlimit' ? r.fast === 2 && r.limit === 2
+    : r.result === 'done' && r.click === 3 && r.fast === 0 && !r.fastTried && res.via === 'click' && res.counts?.['data.used'] >= 1 && res.final === 'Added 3 offers.';
+  res.logged = logged;
+  res.ok = logged && !res.leak && !res.wrongButton && (
     mode === 'fast' ? fastAdded && res.calls === 3 && res.bad === 0 && !Object.keys(res.clicks).length && res.loads === 2 && /^Added 3 offers/.test(res.final || '') && /^ok 3 of 3/.test(res.fastLast || '')
     : mode === 'fastbroken' ? fastAdded && res.calls === 3 && Object.keys(res.clicks).join(',') === 'A1,B2,C3' && /^Added 3 offers/.test(res.final || '') && /3 adds failed/.test(res.fastLast || '')
     : mode === 'fastlimit' ? res.calls === 2 && res.bad === 0 && !Object.keys(res.clicks).length && /^Added 2 offers/.test(res.final || '') && !res.runLeft

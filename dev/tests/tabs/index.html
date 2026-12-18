@@ -14,7 +14,7 @@ S.meta = { schemaVersion: 4, banks: ['fake'] };
 S['run:fake'] = { token: 'other', bank: 'fake', tabId: 'some-other-tab', mode: 'add', cards: [{ label: 'Card …1234', index: 0 }], i: 0, step: 0, totalAdded: 0, lines: [] };
 S['lock:fake'] = { token: 'other', beat: Date.now() };
 </script>
-<script src="../../../src/storage.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
 const res = {}; let clicks = 0; const added = new Set();
 const offers = [1,2,3,4,5,6,7,8].map((i) => { const d = document.createElement('div'); d.id = 'o' + i; d.textContent = 'Store ' + i; document.body.append(d); return d; });
