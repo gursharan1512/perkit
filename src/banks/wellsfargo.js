@@ -10,7 +10,9 @@
 // activates it (no card to pick). Reading never clicks a tile.
 
 (() => {
-  const OFFERS_URL = 'https://web.secure.wellsfargo.com/auth/deals-portal';
+  // Never open the Deals page by its address: without the hand-over from the account summary's
+  // "More Deals" button, Wells Fargo signs you out completely. PerkIt goes through that button.
+  const SUMMARY_URL = 'https://connect.secure.wellsfargo.com/accounts/start';
   const CARD = 'Wells Fargo card'; // one list for all your eligible Wells Fargo cards
 
   const SELECTORS = {
@@ -19,6 +21,7 @@
     timeout: '#timeout-popup', // "your session is about to end" warning
     stay: '#timeout-popup-btn', // its "Continue" button
     cookies: '#onetrust-consent-sdk', // cookie banner (not a problem for a run)
+    summaryDeal: '[data-testid="cardlytic-deal"]', // a deal tile on the account summary: clicking it ACTIVATES it
   };
 
   const TEXT = {
@@ -29,6 +32,8 @@
     daysLeft: /(\d+)\s+days?\s+left/i,
     activateLabel: /,\s*Activate\s+.+\bdeal\b/i,
     close: /^(close|done|ok|okay|got it|no thanks|dismiss)$/i,
+    // The account summary's link to the Deals page: "More Deals (9+) navigate to the Explore Latest Deals page"
+    toDeals: /explore latest deals|more deals|view all deals|see all deals/i,
   };
 
   const { sleep, waitFor } = PerkRunner.api;
@@ -205,8 +210,11 @@
   // Open the Deals page (Available tab). Clicking a tab only switches the list shown.
   async function step_open(ctx, card, api, run) {
     if (!signedOut() && !isOffersPage()) {
-      location.href = OFFERS_URL;
-      return 'navigating';
+      // E.g. back on the account summary after signing in again during a run.
+      if (await goToDeals()) return 'navigating';
+      run.cardNote = `Couldn't find the way to Wells Fargo's Deals page. Open it from your account summary ("More Deals") and run PerkIt again.`;
+      run.skipRest = true;
+      return true;
     }
     await api.checkpoint(ctx);
     await waitFor(() => allTiles().length > 0 || showingCount() === 0 || signedOut(), 20000);
@@ -221,6 +229,34 @@
       run.cardNote = `Couldn't read Wells Fargo's deal list, so nothing was added. Refresh the Wells Fargo page and try again.`;
       run.skipRest = true;
     }
+    return true;
+  }
+
+  // ---------- getting to the Deals page ----------
+
+  // The account summary's own button to the Deals page (it hands your sign-in over to the Deals
+  // site). Never a deal tile (those activate), never anything that says Activate.
+  function dealsLink() {
+    return (
+      [...document.querySelectorAll('a, button')].find((el) => {
+        if (el.closest(SELECTORS.summaryDeal) || el.matches(SELECTORS.summaryDeal)) return false;
+        const text = norm(`${el.textContent} ${el.getAttribute('aria-label') || ''}`);
+        return TEXT.toDeals.test(text) && !/\bactivate\b|cash back/i.test(text) && shown(el);
+      }) || null
+    );
+  }
+
+  // On the account summary: press "More Deals" (waits up to 20 s for it to appear). Elsewhere: go to
+  // the account summary first (the run or open-intent continues there). True = on the way.
+  async function goToDeals() {
+    if (!/\/accounts\//i.test(location.pathname)) {
+      location.href = SUMMARY_URL;
+      return true;
+    }
+    await waitFor(() => !!dealsLink() || signedOut(), 20000);
+    const link = !signedOut() && dealsLink();
+    if (!link) return false;
+    link.click();
     return true;
   }
 
@@ -248,7 +284,7 @@
       }
       if (!signedOut() && document.readyState === 'complete' && /\/accounts\//i.test(location.pathname)) {
         await chrome.storage.local.remove('openIntent');
-        location.href = OFFERS_URL;
+        await goToDeals();
         return;
       }
       await sleep(2000);

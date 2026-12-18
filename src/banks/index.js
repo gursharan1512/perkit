@@ -29,7 +29,9 @@ const PerkBanks = {
   wellsfargo: {
     id: 'wellsfargo', // same id as the Wells Fargo entry in src/cards.js
     name: 'Wells Fargo',
-    offersUrl: 'https://web.secure.wellsfargo.com/auth/deals-portal',
+    // The account summary: PerkIt goes on to the Deals page through its "More Deals" button
+    // (opening the Deals page by its address signs you out).
+    offersUrl: 'https://connect.secure.wellsfargo.com/accounts/start',
     matches: (host) => host === 'web.secure.wellsfargo.com' || host === 'connect.secure.wellsfargo.com',
     fast: false, // one click already activates a deal: nothing for Fast mode to speed up
     orderHint: '',

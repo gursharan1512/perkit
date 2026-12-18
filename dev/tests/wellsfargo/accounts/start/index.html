@@ -1,0 +1,36 @@
+<!doctype html><html><head><title>Account Summary - Wells Fargo</title></head><body>
+<!-- A fake Wells Fargo account summary (path has /accounts/). You opened Wells Fargo from PerkIt and
+     signed in: PerkIt must press "More Deals" (it hands your sign-in to the Deals site), never a deal
+     tile (clicking one ACTIVATES it) and never "Activate". Result in <title>. -->
+<script>
+const S = { meta: { schemaVersion: 4, banks: [] }, openIntent: { bank: 'wellsfargo', at: Date.now() } };
+const L = [];
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: { addListener() {} }, sendMessage: async (m) => (m.cmd === 'whoami' ? { tabId: 1 } : undefined) },
+  storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
+    get: async (k) => { const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => Object.assign(S, JSON.parse(JSON.stringify(o))),
+    remove: async (k) => [].concat(k).forEach((x) => delete S[x]) } } };
+window.__clicks = [];
+</script>
+<script src="../../../../../src/storage.js"></script><script src="../../../../../src/offers.js"></script><script src="../../../../../src/core/runner.js"></script>
+<script src="../../../../../src/banks/wellsfargo-data.js"></script>
+<div id="deals"></div>
+<script>
+// The deals section appears a moment after the page loads, like on Wells Fargo.
+setTimeout(() => {
+  document.getElementById('deals').innerHTML =
+    '<h2>My Wells Fargo Deals</h2>' +
+    '<button data-testid="cardlytic-deal"><img alt="Chevron"><span>2% cash back</span><span>Activate</span><span>the Chevron deal</span></button>' +
+    '<button data-testid="cardlytic-deal"><img alt="eBay"><span>2% cash back</span><span>Activate</span><span>the eBay deal Opens a dialog to view more deals</span></button>' +
+    '<button id="more"><span>More Deals</span> (9+)<span style="position:absolute;left:-9999px">navigate to the Explore Latest Deals page</span></button>';
+  document.querySelectorAll('#deals button').forEach((b) => (b.onclick = () => window.__clicks.push(b.id || b.querySelector('img').alt)));
+}, 1500);
+</script>
+<script src="../../../../../src/banks/wellsfargo.js"></script>
+<script>
+setTimeout(() => {
+  const res = { clicks: window.__clicks.join(','), intentLeft: !!S.openIntent };
+  res.ok = res.clicks === 'more' && !res.intentLeft;
+  document.title = JSON.stringify(res);
+}, 15000);
+</script></body></html>

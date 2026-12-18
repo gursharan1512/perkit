@@ -34,7 +34,7 @@ Bank logos in the popup come from your browser's own icon cache (Chrome's favico
 ## Permissions and why
 
 - **storage / unlimitedStorage**: save your offers and cards on your computer.
-- **Access to chase.com, americanexpress.com, online.citi.com, and web.secure / connect.secure.wellsfargo.com**: read and add offers on those pages (on Wells Fargo's account summary, only to go on to the Deals page after you sign in from PerkIt). Without the optional permission below, PerkIt runs on no other sites.
+- **Access to chase.com, americanexpress.com, online.citi.com, and web.secure / connect.secure.wellsfargo.com**: read and add offers on those pages (on Wells Fargo's account summary, only to go on to the Deals page through its own "More Deals" button). Without the optional permission below, PerkIt runs on no other sites.
 - **favicon**: show bank and store logos from Chrome's icon cache.
 - **activeTab**: when you click the PerkIt icon, read that tab's address to show offers for that store. No access to any other tab or site, and none until you click.
 - **declarativeContent**: light up PerkIt's icon on store websites you have offers for. Chrome does the matching; PerkIt doesn't see your browsing.
