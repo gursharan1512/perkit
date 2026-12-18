@@ -12,6 +12,7 @@ const mode = new URLSearchParams(location.search).get('m') || 'on';
 S.meta = { schemaVersion: 4, banks: ['fake'] };
 // A run finished a minute ago: one that added nothing (Fast mode failed) must not hide the box; a clean one does.
 if (mode === 'afterfail') S['status:fake'] = { state: 'done', text: 'Added 0 offers.', bank: 'fake', at: Date.now() - 60000, added: 0, problems: true };
+if (mode === 'afterold') S['status:fake'] = { state: 'done', text: "Added 0 offers.\nFast mode didn't work this time.", bank: 'fake', at: Date.now() - 60000 }; // saved by an older PerkIt
 if (mode === 'afterok') S['status:fake'] = { state: 'done', text: 'Added 3 offers.', bank: 'fake', at: Date.now() - 60000, added: 3, problems: false };
 S.cardsCache = { fake: { cards: [{ label: 'Gold …1111', index: 0, token: 'T1' }, { label: 'Silver …2222', index: 1, token: 'T2' }, { label: 'Bronze …3333', index: 2, token: 'T3' }], at: 1 } };
 S.cardChoice = { 'fake|Bronze …3333': false }; // unticked in the popup: not part of "all"
@@ -64,6 +65,7 @@ setTimeout(async () => {
   if (mode === 'nofast') res.ok = !res.shown && !res.asked;
   if (mode === 'afterfail') res.ok = /3 offers not added yet on Gold/.test(res.text || '');
   if (mode === 'afterok') res.ok = !res.shown;
+  if (mode === 'afterold') res.ok = /3 offers not added yet on Gold/.test(res.text || '');
   if (mode === 'late') res.ok = /3 offers not added yet on Gold, and 2 on Silver\. Add for all cards/.test(res.text || '');
   document.title = JSON.stringify(res);
 }, 5000);

@@ -885,7 +885,8 @@ const PerkRunner = (() => {
     if (prefs.reminders === false || (await liveRun())) return false;
     // Just FINISHED here: banks (Amex) often show a few new offers right after adding; don't nag.
     // A run you stopped, one that hit a problem, or one that added nothing doesn't count: offers may still be waiting.
-    const cleanAdd = status?.added == null || (status.added > 0 && !status.problems); // older statuses have no counts
+    // (Statuses from before 0.27.6 have no counts: go by their first line, "Added 3 offers." vs "Added 0 offers.")
+    const cleanAdd = status?.added == null ? /^Added [1-9]\d* offers?( with Fast mode)?\.$/.test(String(status?.text || '').split('\n')[0]) && !/\n/.test(status?.text || '') : status.added > 0 && !status.problems;
     if (status?.state === 'done' && cleanAdd && status.at && Date.now() - status.at < 15 * 60 * 1000) return false;
 
     const label = adapter.currentCard();
