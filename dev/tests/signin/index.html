@@ -27,5 +27,5 @@ const statuses = []; setInterval(async () => { const st = (await chrome.storage.
 // × on the progress box early in the run: it must stay closed while the run carries on
 let xClosed = null;
 setTimeout(() => { const x = document.querySelector('[data-perkit-x]'); if (x) { x.click(); xClosed = true; } }, 1500);
-setTimeout(() => { document.title = JSON.stringify({ log, clicks, statuses, final: S['status:fake']?.text, runLeft: !!S['run:fake'], lockLeft: !!S['lock:fake'], xClosed, boxAfterX: !!document.querySelector('[data-perkit-text]') }); }, 40000);
+setTimeout(() => { document.title = JSON.stringify({ health: S["health:fake"]?.counts, healthWarn: (S["health:fake"]?.events || []).filter((e) => e.level !== "info").map((e) => e.code), final: S['status:fake']?.text, runLeft: !!S['run:fake'], lockLeft: !!S['lock:fake'], xClosed, boxAfterX: !!document.querySelector('[data-perkit-text]') }); }, 40000);
 </script></body>

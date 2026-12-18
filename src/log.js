@@ -10,7 +10,9 @@
 //   health:app     the same, for things not tied to one bank (background, popup)
 //   healthSeen     when you last opened Health in the popup (the warning dot is for newer warnings)
 //
-// Each bank has its own key, so two banks running at once never overwrite each other's log.
+// One writer: pages and the popup send their log lines to PerkIt's background (src/background.js),
+// which writes them one at a time, so two tabs (or a run and a reminder) never overwrite each
+// other's lines. If the background can't be reached, the page writes itself.
 
 const PerkLog = {
   MAX_EVENTS: 100,
@@ -30,17 +32,33 @@ const PerkLog = {
   },
   code: (c) => String(c || 'unknown').replace(/[^a-z0-9_.:-]/gi, '').slice(0, 40) || 'unknown',
 
-  // One write at a time from this page (several log calls in a row must not lose each other).
+  // Is this PerkIt's background (the one writer)?
+  isBackground: () => typeof ServiceWorkerGlobalScope !== 'undefined' && self instanceof ServiceWorkerGlobalScope,
+
+  // One change to one bank's log: { type: 'event', level, code, d?, daily?, at } | { type: 'count', code, n }
+  // | { type: 'run', run }. Sent to the background, or written here if it can't be reached.
+  async _send(bank, op) {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+    if (!this.isBackground() && chrome.runtime?.sendMessage) {
+      try {
+        const r = await chrome.runtime.sendMessage({ cmd: 'perkitLog', bank: bank || null, op });
+        if (r?.ok) return;
+      } catch {}
+    }
+    return this.apply(bank, op);
+  },
+
+  // Write one change (the background does this for everyone; one write at a time here).
   _q: Promise.resolve(),
-  _edit(bank, fn) {
+  apply(bank, op) {
     const p = this._q.then(async () => {
-      if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+      if (bank != null && !/^[a-z]{2,20}$/.test(String(bank))) return;
       const k = this.key(bank);
       const { [k]: h = {} } = await chrome.storage.local.get(k);
       h.runs = Array.isArray(h.runs) ? h.runs : [];
       h.events = Array.isArray(h.events) ? h.events : [];
       h.counts = h.counts && typeof h.counts === 'object' ? h.counts : {};
-      fn(h);
+      this._change(h, op);
       if (h.events.length > this.MAX_EVENTS) h.events = h.events.slice(-this.MAX_EVENTS);
       if (h.runs.length > this.MAX_RUNS) h.runs = h.runs.slice(-this.MAX_RUNS);
       const codes = Object.keys(h.counts);
@@ -51,17 +69,29 @@ const PerkLog = {
     return this._q; // logging never breaks what called it
   },
 
+  // The change itself, re-checked here (it may come from any page of PerkIt).
+  _change(h, op) {
+    const c = this.code(op?.code);
+    const at = Number.isFinite(op?.at) ? op.at : Date.now();
+    if (op?.type === 'count') {
+      const n = Number.isFinite(op.n) ? Math.max(0, Math.min(op.n, 100000)) : 1;
+      h.counts[c] = (h.counts[c] || 0) + n;
+    } else if (op?.type === 'event') {
+      const level = ['info', 'warn', 'error'].includes(op.level) ? op.level : 'info';
+      h.counts[c] = (h.counts[c] || 0) + 1;
+      if (op.daily && h.events.some((e) => e.code === c && at - e.at < this.DAY)) return;
+      h.events.push({ at, level, code: c, ...(op.d != null && op.d !== '' && { d: this.clean(op.d) }) });
+    } else if (op?.type === 'run' && op.run && typeof op.run === 'object') {
+      h.runs.push({ ...this._runRecord(op.run), at });
+    }
+  },
+
   // level: 'info' | 'warn' (something PerkIt worked around) | 'error' (something failed)
   // daily: something that may repeat on every page load: counted each time, but listed at most once a day.
   DAY: 24 * 60 * 60 * 1000,
   event(bank, level, code, detail, daily = false) {
-    const c = this.code(code);
-    const lv = ['info', 'warn', 'error'].includes(level) ? level : 'info';
-    return this._edit(bank, (h) => {
-      h.counts[c] = (h.counts[c] || 0) + 1;
-      if (daily && h.events.some((e) => e.code === c && Date.now() - e.at < this.DAY)) return;
-      h.events.push({ at: Date.now(), level: lv, code: c, ...(detail != null && detail !== '' && { d: this.clean(detail) }) });
-    });
+    const d = detail != null && detail !== '' ? this.clean(detail) : null; // cleaned before it leaves this page
+    return this._send(bank, { type: 'event', level, code: this.code(code), ...(d && { d }), daily: !!daily, at: Date.now() });
   },
   daily(bank, level, code, detail) {
     return this.event(bank, level, code, detail, true);
@@ -78,10 +108,7 @@ const PerkLog = {
 
   // A counter only (things that happen often and are fine, e.g. "read the bank's data").
   count(bank, code, n = 1) {
-    const c = this.code(code);
-    return this._edit(bank, (h) => {
-      h.counts[c] = (h.counts[c] || 0) + n;
-    });
+    return this._send(bank, { type: 'count', code: this.code(code), n });
   },
 
   // A code crash: the message and where (file:line), nothing else.
@@ -98,23 +125,23 @@ const PerkLog = {
 
   // One finished run: { mode, result, added, fast, click, fastTried, fastWhy, cards, ms, notes }
   run(bank, r) {
+    return this._send(bank, { type: 'run', run: this._runRecord(r), at: Date.now() });
+  },
+  _runRecord(r) {
     const num = (v) => (Number.isFinite(v) ? v : 0);
-    return this._edit(bank, (h) => {
-      h.runs.push({
-        at: Date.now(),
-        mode: r.mode === 'scan' ? 'scan' : 'add',
-        result: this.code(r.result),
-        added: num(r.added),
-        fast: num(r.fast),
-        click: num(r.click),
-        fastTried: !!r.fastTried,
-        ...(r.fastWhy && { fastWhy: this.clean(r.fastWhy, 60) }),
-        ...(r.limit && { limit: num(r.limit) }),
-        cards: num(r.cards),
-        ms: num(r.ms),
-        notes: num(r.notes),
-      });
-    });
+    return {
+      mode: r.mode === 'scan' ? 'scan' : 'add',
+      result: this.code(r.result),
+      added: num(r.added),
+      fast: num(r.fast),
+      click: num(r.click),
+      fastTried: !!r.fastTried,
+      ...(r.fastWhy && { fastWhy: this.clean(r.fastWhy, 60) }),
+      ...(r.limit && { limit: num(r.limit) }),
+      cards: num(r.cards),
+      ms: num(r.ms),
+      notes: num(r.notes),
+    };
   },
 
   // ---------- reading (popup) ----------

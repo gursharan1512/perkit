@@ -53,7 +53,7 @@ Option/Alt-click **Add offers** in the popup to add just 2 offers (the old "Test
 Shift-click **Add offers** to update the list of every ticked card without adding (the old "Update my list").
 
 ## Health log (src/log.js)
-Every page that runs PerkIt keeps `health:<bank>` (and `health:app` for the background/popup) in storage:
+Every page that runs PerkIt sends its lines to the background (`perkitLog` message, one writer, so tabs never overwrite each other; a page writes itself only if the background can't answer), which keeps `health:<bank>` (and `health:app` for the background/popup) in storage:
 the last 10 runs (result, added by Fast mode / by clicking, Fast mode's fallback reason), the last 100
 warnings/events, and counters. Read it on a real profile with dev/readdb.py, or in the popup (Health,
 "Copy report"). Codes: `fast.fallback`, `fast.ok`, `data.used`, `data.miss.<why>` (each bank's dataMiss),

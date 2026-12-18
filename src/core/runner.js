@@ -434,12 +434,15 @@ const PerkRunner = (() => {
 
   // Does this save look right? Offers with no end date or deal, or many offers going missing at
   // once (a page that didn't fully load, or a bank change PerkIt misreads), are worth a look.
+  // Only offers not added yet are checked for a deal and an end date: some banks show added offers
+  // with just a name (Amex's "Added to Card" strip).
   async function logScan(records, saved, load, fromData) {
     const n = records.length;
-    const noExpiry = records.filter((r) => !r.expiry?.date).length;
-    const noDeal = records.filter((r) => !r.deal).length;
+    const open = records.filter((r) => r.status !== 'added');
+    const noExpiry = open.filter((r) => !r.expiry?.date).length;
+    const noDeal = open.filter((r) => !r.deal).length;
     const gone = (saved?.missing || 0) + (saved?.ended || 0);
-    const odd = (n >= 5 && noExpiry > n / 2) || noDeal > Math.max(2, n / 5) || gone > Math.max(5, (saved?.before || 0) * 0.3);
+    const odd = (open.length >= 5 && noExpiry > open.length / 2) || noDeal > Math.max(2, open.length / 5) || gone > Math.max(5, (saved?.before || 0) * 0.3);
     const text = `${n} offers, ${noExpiry} no end date, ${noDeal} no deal, ${saved?.missing || 0} missing, ${saved?.ended || 0} ended, ${fromData ? 'from data' : load.complete ? 'page, complete' : 'page, not complete'}`;
     if (odd) await PerkLog.warn(adapter.bank, 'scan.odd', text);
     else await PerkLog.count(adapter.bank, 'scan.ok');
@@ -707,8 +710,9 @@ const PerkRunner = (() => {
       await report('done', [head, ...extra, ...(run.cards.length > 1 || run.hadNote ? run.lines : [])].join('\n'), !run.hadNote && !extra.length);
     } catch (err) {
       result = err instanceof Stop ? 'stopped' : err instanceof SignedOut ? 'signed-out' : err instanceof PageProblem ? 'page-problem' : 'crash';
-      if (err instanceof PageProblem) PerkLog.warn(adapter.bank, 'run.pageProblem', noteCode(err.message, run));
-      else if (err instanceof SignedOut) PerkLog.info(adapter.bank, 'run.signedOut');
+      // SignedOut is a kind of PageProblem: test it first.
+      if (err instanceof SignedOut) PerkLog.info(adapter.bank, 'run.signedOut');
+      else if (err instanceof PageProblem) PerkLog.warn(adapter.bank, 'run.pageProblem', noteCode(err.message, run));
       else if (!(err instanceof Stop)) PerkLog.crash(adapter.bank, 'run', err);
       if (err instanceof Stop) {
         await report('stopped', [`Stopped. Added ${run.totalAdded}.`, ...run.lines].join('\n'));
@@ -1149,7 +1153,8 @@ const PerkRunner = (() => {
       const pageSeen = new Set();
       document.addEventListener('perkit:page-health', (e) => {
         const code = typeof e.detail === 'string' ? e.detail : '';
-        if (!/^[a-zA-Z]{2,20}$/.test(code) || pageSeen.has(code)) return;
+        // Only the codes PerkIt's page scripts send (any script on the page can send this event).
+        if (!['parse', 'unknown', 'noStore'].includes(code) || pageSeen.has(code)) return;
         pageSeen.add(code);
         PerkLog.daily(a.bank, 'warn', `page.${code}`);
       });

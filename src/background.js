@@ -22,6 +22,11 @@ self.addEventListener('unhandledrejection', (e) => PerkLog.crash(null, 'backgrou
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.cmd === 'whoami') reply({ tabId: sender.tab?.id ?? null });
+  // Health log lines from PerkIt's pages and popup: written here, one at a time (src/log.js).
+  if (msg?.cmd === 'perkitLog' && sender.id === chrome.runtime.id) {
+    PerkLog.apply(msg.bank, msg.op).then(() => reply({ ok: true }));
+    return true; // the reply comes after the write
+  }
   // One at a time, in order ("Mark used" then a quick "Undo" must end as not used).
   if (msg?.cmd === 'siteBox' && sender.tab && typeof msg.site === 'string')
     boxQueue = boxQueue.then(() => siteBoxChoice(msg.action, msg.site, sender.tab.url, msg.ref)).catch(() => {});

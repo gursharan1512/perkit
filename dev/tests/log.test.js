@@ -71,6 +71,27 @@ const L = new Function('chrome', fs.readFileSync(process.argv[2], 'utf8') + '\nr
   assert.equal(data['health:amex'].counts['page.parse'], 2);
   assert.equal(data['health:amex'].events.filter((e) => e.code === 'page.parse').length, 1);
 
+  // Two pages writing at once through the background (the one writer): nothing lost
+  {
+    const shared = {};
+    const store = { get: async (k) => (k in shared ? { [k]: structuredClone(shared[k]) } : {}), set: async (o) => { await new Promise((r) => setTimeout(r, 5)); Object.assign(shared, structuredClone(o)); } };
+    const src = fs.readFileSync(process.argv[2], 'utf8') + '\nreturn PerkLog;';
+    const bg = new Function('chrome', src)({ storage: { local: store } });
+    const page = () => new Function('chrome', src)({ storage: { local: store }, runtime: { sendMessage: async (m) => (await bg.apply(m.bank, m.op), { ok: true }) } });
+    const A = page(); const B = page();
+    await Promise.all([A.run('chase', { mode: 'add', result: 'done', added: 2, fast: 2, fastTried: true }), B.count('chase', 'silentSave.ok'), A.warn('chase', 'fast.fallback', 'x'), B.count('chase', 'silentSave.ok')]);
+    assert.equal(shared['health:chase'].runs.length, 1, 'run kept');
+    assert.equal(shared['health:chase'].counts['silentSave.ok'], 2, 'both counts kept');
+    assert.equal(shared['health:chase'].events.length, 1);
+    // background unreachable: the page writes itself
+    const C = new Function('chrome', src)({ storage: { local: store }, runtime: { sendMessage: async () => { throw new Error('no receiver'); } } });
+    await C.count('chase', 'silentSave.ok');
+    assert.equal(shared['health:chase'].counts['silentSave.ok'], 3);
+    // a bad bank name is ignored
+    await bg.apply('../x', { type: 'count', code: 'a' });
+    assert.ok(!Object.keys(shared).some((k) => k.includes('..')));
+  }
+
   // storage failing never throws into the caller
   const bad = new Function('chrome', fs.readFileSync(process.argv[2], 'utf8') + '\nreturn PerkLog;')({ storage: { local: { get: async () => { throw new Error('x'); }, set: async () => {} } } });
   await bad.warn('chase', 'x');
