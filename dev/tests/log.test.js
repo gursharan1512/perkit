@@ -47,9 +47,12 @@ const L = new Function('chrome', fs.readFileSync(process.argv[2], 'utf8') + '\nr
   assert.equal(fr.streak, 2);
   assert.equal(fr.runs, 3);
   assert.equal(fr.last.added, 0);
-  await run({ click: 1 }); // some offers clicked: breaks the streak
+  await run({ click: 1, fastLeft: '1 not in data' }); // a few left for clicking on purpose: still a good run
   fr = L.fastRecord(data['health:wellsfargo']);
-  assert.equal(fr.streak, 0);
+  assert.equal(fr.streak, 3);
+  assert.equal(fr.last.fastLeft, '1 not in data');
+  await run({ fastWhy: '3 adds failed 500', click: 3, fast: 0 }); // a real fall back breaks it
+  assert.equal(L.fastRecord(data['health:wellsfargo']).streak, 0);
   for (let i = 0; i < 12; i++) await run({});
   assert.equal(data['health:wellsfargo'].runs.length, L.MAX_RUNS);
   assert.equal(L.fastRecord(data['health:wellsfargo']).streak, 10);

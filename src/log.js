@@ -137,6 +137,7 @@ const PerkLog = {
       click: num(r.click),
       fastTried: !!r.fastTried,
       ...(r.fastWhy && { fastWhy: this.clean(r.fastWhy, 60) }),
+      ...(r.fastLeft && { fastLeft: this.clean(r.fastLeft, 60) }),
       ...(r.limit && { limit: num(r.limit) }),
       cards: num(r.cards),
       ms: num(r.ms),
@@ -158,21 +159,22 @@ const PerkLog = {
   },
 
   // Fast mode's record on a bank: the last Fast mode run, and how many Fast mode runs in a row
-  // (newest first) added everything with no fallback to clicking.
+  // (newest first) finished without falling back to clicking.
   fastRecord(h) {
     const runs = (h?.runs || []).filter((r) => r.fastTried && r.mode === 'add');
     const last = runs[runs.length - 1] || null;
     let streak = 0;
     for (let i = runs.length - 1; i >= 0; i--) {
       const r = runs[i];
-      if (r.fastWhy || r.result !== 'done' || r.click > 0) break;
+      if (r.fastWhy || r.result !== 'done') break;
       streak++;
     }
     return { last, streak, runs: runs.length };
   },
 
-  // A run with nothing to look at: finished, no card notes, Fast mode (if on) did all the adding.
-  cleanRun: (r) => r.result === 'done' && !r.notes && !r.fastWhy && !(r.fastTried && r.click > 0),
+  // A run with nothing to look at: finished, no card notes, Fast mode (if on) didn't fall back.
+  // (Fast mode leaving a few offers for clicking on purpose, e.g. one missing from Chase's data, is fine.)
+  cleanRun: (r) => r.result === 'done' && !r.notes && !r.fastWhy,
 
   // Every warning and error, newest first, each marked `fixed` once that bank had a clean run after
   // it (for Fast mode problems: a clean Fast mode run). Not tied to a bank: fixed after 7 days.
@@ -206,7 +208,7 @@ const PerkLog = {
       for (const r of (h.runs || []).slice(-5)) {
         lines.push(
           `run ${t(r.at)} ${r.mode} ${r.result}: added ${r.added} (fast ${r.fast}, click ${r.click})` +
-            `${r.fastTried ? ` fast mode${r.fastWhy ? ` fell back: ${r.fastWhy}` : ' ok'}` : ''}` +
+            `${r.fastTried ? ` fast mode${r.fastWhy ? ` fell back: ${r.fastWhy}` : ' ok'}${r.fastLeft ? `, left for clicking: ${r.fastLeft}` : ''}` : ''}` +
             `${r.limit ? ` limit ${r.limit}` : ''}, ${r.cards} card(s), ${Math.round(r.ms / 1000)}s${r.notes ? `, ${r.notes} note(s)` : ''}`
         );
       }

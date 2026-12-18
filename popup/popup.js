@@ -961,14 +961,16 @@ async function showFastLast() {
   const { health } = await readHealth();
   const { last, streak } = PerkLog.fastRecord(health[bank.id]);
   if (!last) return (el.hidden = true);
-  const fellBack = !!last.fastWhy || last.click > 0;
+  const fellBack = !!last.fastWhy;
   const when = `Last run ${dayText(last.at)}`;
   const good = streak > 1 ? ` ${streak} good runs in a row.` : '';
   el.textContent = fellBack
-    ? `${when}: Fast mode didn't work, so PerkIt clicked (${last.fastWhy || 'some offers'}).`
-    : last.added
-      ? `${when}: Fast mode added ${last.added}.${good}`
-      : `${when}: nothing new to add.${good}`;
+    ? `${when}: Fast mode didn't work, so PerkIt clicked (${last.fastWhy}).`
+    : last.click
+      ? `${when}: Fast mode added ${last.fast}, PerkIt clicked ${last.click}${last.fastLeft ? ` (${last.fastLeft})` : ''}.${good}`
+      : last.added
+        ? `${when}: Fast mode added ${last.added}.${good}`
+        : `${when}: nothing new to add.${good}`;
   el.classList.toggle('warn', fellBack);
   el.hidden = false;
 }
@@ -996,10 +998,12 @@ function bankRow(id, h, open) {
   const r = (h.runs || []).at(-1);
   if (r) {
     const sub = el('div', 'bank-sub');
-    const fell = r.fastTried && (r.fastWhy || r.click > 0);
+    const fell = r.fastTried && !!r.fastWhy;
+    // Fast mode may leave a few offers for clicking on purpose (e.g. one missing from Chase's data): not a problem.
+    const how = !r.fastTried || fell ? '' : r.click ? ` (${r.fast} with Fast mode, ${r.click} by clicking)` : ' with Fast mode';
     const did =
       r.mode === 'scan' ? 'list updated'
-      : r.result === 'done' ? (r.added ? `added ${r.added}${r.fastTried && !fell ? ' with Fast mode' : ''}` : 'nothing new to add')
+      : r.result === 'done' ? (r.added ? `added ${r.added}${how}` : 'nothing new to add')
       : `${{ stopped: 'stopped by you', 'signed-out': 'signed out', 'page-problem': 'stopped on a page problem', crash: 'stopped by an error', 'cut-off': 'cut off', 'signin-timeout': 'not signed back in' }[r.result] || r.result}${r.added ? ` after adding ${r.added}` : ''}`;
     sub.append(`${cap(dayText(r.at))}: ${did}`);
     if (fell) {
@@ -1040,7 +1044,7 @@ function techFor(id, h) {
     .map(([k, t]) => `${t} ${c[k]}×`);
   if (sess.length) p(`Sessions: ${sess.join(', ')}.`);
   for (const r of (h.runs || []).slice(-3).reverse()) {
-    p(`Run ${dayText(r.at)}: ${r.result}, added ${r.added} (Fast mode ${r.fast}, clicking ${r.click})${r.fastWhy ? `, fell back: ${r.fastWhy}` : ''}, ${Math.round(r.ms / 1000)} s.`);
+    p(`Run ${dayText(r.at)}: ${r.result}, added ${r.added} (Fast mode ${r.fast}, clicking ${r.click})${r.fastWhy ? `, fell back: ${r.fastWhy}` : ''}${r.fastLeft ? `, left for clicking: ${r.fastLeft}` : ''}, ${Math.round(r.ms / 1000)} s.`);
   }
   for (const e of (h.events || []).filter((x) => x.level !== 'info' && x.d).slice(-3).reverse()) p(`${e.code}: ${e.d}`);
   if (box.children.length === 1) p('Nothing recorded.');

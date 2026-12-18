@@ -325,7 +325,15 @@ const PerkRunner = (() => {
     const { fastLast = {} } = await chrome.storage.local.get('fastLast');
     fastLast[adapter.bank] = { why: String(why).slice(0, 160), at: Date.now() };
     await chrome.storage.local.set({ fastLast });
-    if (/^ok/.test(why)) return PerkLog.count(adapter.bank, 'fast.ok');
+    if (/^ok/.test(why)) {
+      // Fast mode worked, but left some offers for clicking on purpose (Chase: "ok 2; left 1 not in data"): keep why.
+      const left = String(why).split('; left ')[1];
+      if (left) {
+        if (currentRun) currentRun.fastLeft = PerkLog.clean([currentRun.fastLeft, left].filter(Boolean).join(', '), 60);
+        await PerkLog.info(adapter.bank, 'fast.left', left);
+      }
+      return PerkLog.count(adapter.bank, 'fast.ok');
+    }
     if (currentRun) currentRun.fastWhy ||= PerkLog.clean(why, 60); // the first reason, for the finish message and the log
     await PerkLog.warn(adapter.bank, 'fast.fallback', why);
     await report('running', `${ctx.prefix}Fast mode didn't work here, so adding by clicking…`);
@@ -695,7 +703,10 @@ const PerkRunner = (() => {
       const s = (x) => `${x} offer${x === 1 ? '' : 's'}`;
       // Fast mode: say whether it did the adding, so a quiet fall back to clicking gets noticed.
       const allFast = run.fast && run.fastAdded > 0 && !run.clickAdded && !run.fastWhy;
-      const head = run.mode === 'scan' ? 'Your list is up to date.' : `Added ${s(run.totalAdded)}${allFast ? ' with Fast mode' : ''}.`;
+      const someFast = run.fast && run.fastAdded > 0 && run.clickAdded > 0 && !run.fastWhy; // a few left for clicking on purpose
+      const head =
+        run.mode === 'scan' ? 'Your list is up to date.'
+        : `Added ${s(run.totalAdded)}${allFast ? ' with Fast mode' : someFast ? ` (${run.fastAdded} with Fast mode)` : ''}.`;
       const fastLine =
         run.mode === 'add' && run.fast && run.fastWhy
           ? run.clickAdded
@@ -756,6 +767,7 @@ const PerkRunner = (() => {
       click: run.clickAdded,
       fastTried: !!run.fast,
       fastWhy: run.fastWhy,
+      fastLeft: run.fastLeft,
       limit: run.limit,
       cards: run.cards?.length,
       ms: Date.now() - (run.startedAt || Date.now()),

@@ -110,6 +110,7 @@ setTimeout(() => {
   const common = res.serverEnrolled === 6 && res.saved === 6 && res.savedAdded === 6 && res.byPerkIt === 4 && /Added 4/.test(res.final || '') && !res.runLeft;
   res.ok = common && res.deals === '$5 cash back' && (mode === 'ok' ? res.recoCalls === 4 && res.badParams === 0 && res.clicks === 0 && res.pageLoads === 2 && res.withMinSpend === 6 && res.scrolls === 0
     : mode === 'skip' ? res.recoCalls === 3 && res.badParams === 0 && res.clicks === 1 && res.pageLoads === 2 && res.fast === 'ok 3; left 1 impr none'
+      && S['health:chase']?.runs?.at(-1)?.fastLeft === '1 impr none' && !S['health:chase'].runs.at(-1).fastWhy
     : mode === 'ignored' ? res.recoCalls === 4 && res.clicks === 4 && res.pageLoads === 2
     : res.recoCalls === 3 && res.clicks === 4 && res.pageLoads === 1 && /^3 adds failed/.test(res.fast || ''));
   document.title = JSON.stringify(res);
