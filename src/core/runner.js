@@ -913,26 +913,47 @@ const PerkRunner = (() => {
     // two cards counts once: adding it to one usually takes it off the other.
     let withNew = [];
     let more = 0;
-    if (adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.length) {
-      const found = (await newOnOtherCards(ticked)).filter((x) => x.ids.length);
-      if (running || starting || reminder.el || adapter.currentCard() !== label) return false;
+    const show = () => {
+      showReminder({
+        key,
+        today,
+        label: nameOf(label),
+        n,
+        more,
+        moreNames: withNew.map((c) => nameOf(c.label)),
+        all: n === 0 ? withNew : ticked.length ? [thisCard, ...ticked] : null,
+        thisCard,
+      });
+      reminder.card = label;
+      reminder.more = more;
+      reminder.othersOnly = n === 0;
+    };
+    const took = (found) => {
       withNew = found.map((x) => x.card);
       more = new Set(found.flatMap((x) => x.ids)).size;
+    };
+    if (adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.length) {
+      const asking = newOnOtherCards(ticked).then((r) => r.filter((x) => x.ids.length));
+      if (n > 0) {
+        // This card has offers to add: show the box now, and add your other cards' counts when the
+        // bank answers (asking about each card can take several seconds).
+        show();
+        asking
+          .then((found) => {
+            if (!found.length || !reminder.el || reminder.card !== label || running || starting || adapter.currentCard() !== label) return;
+            took(found);
+            reminder.hide();
+            show();
+          })
+          .catch(() => {});
+        return true;
+      }
+      const found = await asking;
+      if (running || starting || reminder.el || adapter.currentCard() !== label) return false;
+      took(found);
     }
     if (n === 0 && more === 0) return false;
-    showReminder({
-      key,
-      today,
-      label: nameOf(label),
-      n,
-      more,
-      moreNames: withNew.map((c) => nameOf(c.label)),
-      all: n === 0 ? withNew : ticked.length ? [thisCard, ...ticked] : null,
-      thisCard,
-    });
-    reminder.card = label;
-    reminder.more = more;
-    reminder.othersOnly = n === 0;
+    show();
     return true;
   }
 
