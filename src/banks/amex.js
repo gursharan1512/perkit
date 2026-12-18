@@ -400,8 +400,8 @@
 
   // Self-check (dry run): would Fast mode work on the card shown? Checks every offer up to the add
   // request, sends nothing. Only if the page script says it knows "dry" (else it might really send).
-  async function fastDry(api) {
-    const token = tokenFromUrl();
+  async function fastDry(api, card) {
+    const token = card?.token || tokenFromUrl(); // as the run does
     if (!token) return { why: 'no card token' };
     const call = (cmd, payload = {}, t) => api.pageCall(FAST, cmd, { token, ...payload }, t);
     const r = await call('ready', {}, 3000);

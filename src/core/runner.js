@@ -1298,7 +1298,7 @@ const PerkRunner = (() => {
         onScreenNoName: screen.filter((r) => !r?.merchant).length,
       };
     });
-    await part('fast', async () => (adapter.fastDry ? adapter.fastDry(quiet) : null));
+    await part('fast', async () => (adapter.fastDry ? adapter.fastDry(quiet, card || { label, index: -1 }) : null));
     out.reminder = {
       shown: !!reminder.el,
       card: reminder.card ? PerkLog.clean(reminder.card) : null,

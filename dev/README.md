@@ -19,7 +19,7 @@ node dev/tests/log.test.js src/log.js
   `document.addEventListener('perkit:self-check-result', (e) => console.log(e.detail)); document.dispatchEvent(new CustomEvent('perkit:self-check'))`
   in the page. PerkIt answers with: the page (signed in, card), the bank's data against the screen, Fast mode as a
   dry run (every offer checked up to the add request; nothing is sent) and the reminder. Counts and short codes only.
-  `?m=selfcheck` on the Wells Fargo, Chase, Citi and Amex fake pages tests it (no add requests, no clicks).
+  `?m=selfcheck` on the Wells Fargo, Chase, Citi and Amex fake pages tests it (no add requests, no clicks); Amex `selfchecksaved` = no card token in the address (as on the real page), taken from the saved card list.
 - `dev/tests/chasefix/`: serve it (`python3 -m http.server 8765` inside that folder, after copying
   `src/banks/chase-data.js` and `src/page/chase-listen.js` next to index.html) and open index.html:
   checks the in-page Chase listener against a fake Chase response (page gets data untouched, no personal fields leak).

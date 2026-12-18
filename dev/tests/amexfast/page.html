@@ -21,6 +21,8 @@ const cta = (x) => (x === 'C' ? { merchantCtaDetails: { link: 'https://www.barne
 const cat = (x) => ({ applicableCategories: [x === 'C' ? { icon: 'IconMerchandise', text: 'Shopping', optionType: 'SHOPPING' } : { icon: 'IconDining', text: 'Dining', optionType: 'DINING' }] });
 const full = (x) => ({ offerId: 'O' + x + '.12:3', offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back', ...cta(x), ...cat(x),
   longDescription: 'Get a one-time $5 statement credit.', terms: { details: 'Valid online only.' }, expiration: { text: 'Expires 1/31/27', highlight: '' } });
+// selfchecksaved: the address has no card token (like Amex's real offers page); it comes from the saved card list.
+if (mode === 'selfchecksaved') S.cardsCache = { amex: { cards: [{ label: 'Gold Card ••• …11001', index: 0, token: 'TOK1TOK1TOK1ABC' }], at: 1 } };
 const srv = JSON.parse(sessionStorage.srv || '{"enrolled":["A","B"],"list":0,"enroll":0,"bad":0,"loads":0}');
 srv.loads++; const saveSrv = () => (sessionStorage.srv = JSON.stringify(srv)); saveSrv();
 const realFetch = window.fetch;
@@ -70,7 +72,7 @@ window.fetch = async (input, init = {}) => {
 // ---- the "page": talks to its offers service like Amex's app, draws the strip and rows ----
 // selfcheck: like Amex's real landing page, the page makes no offers requests of its own (the list is
 // built into the page), so Fast mode's "page has talked to its offers service" check isn't met.
-if (mode !== 'selfcheck') {
+if (!mode.startsWith('selfcheck')) {
 fetch('https://functions.americanexpress.com/ReadUserSession.v1', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'ce-source': 'WEB' }, body: '{}' });
 // The page loads its own offer list (PerkIt reads store websites from a copy of the reply).
 fetch('https://functions.americanexpress.com/ReadOffersHubPresentation.web.v1', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'ce-source': 'WEB' },
@@ -96,19 +98,19 @@ setTimeout(draw, 200);
 <script src="/src/banks/amex.js"></script>
 <script>
 // selfcheck = PerkIt's read-only self-check: 4 would add (ids with dots and colons), nothing sent or clicked.
-if (mode === 'selfcheck') {
+if (mode.startsWith('selfcheck')) {
   document.addEventListener('perkit:self-check-result', (e) => (window.__check = JSON.parse(e.detail)));
   setTimeout(() => document.dispatchEvent(new CustomEvent('perkit:self-check')), 2500);
   setTimeout(() => {
     const c = window.__check || {};
     const res = { mode, enrollCalls: srv.enroll, clicks: window.__clicks || 0, bad: srv.bad, check: c };
     res.ok = res.enrollCalls === 0 && res.clicks === 0 && res.bad === 0 && c.fast?.offers === 4 && c.fast.wouldAdd === 4 && !Object.keys(c.fast.wouldNot || {}).length
-      && c.fast.ready === false /* a real add would wait for the page */ && !S['run:amex'];
+      && c.fast.ready === false /* a real add would wait for the page */ && !S['run:amex'] && (mode !== 'selfchecksaved' || c.page?.cardKnown === true);
     document.title = JSON.stringify(res);
   }, 8000);
 } else if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Gold Card …11001', index: -1, token: 'TOK1TOK1TOK1ABC' }], details: mode === 'ok', fast: true }, {}, () => {}), 1500);
 setTimeout(() => {
-  if (mode === 'selfcheck') return; // its own result above
+  if (mode.startsWith('selfcheck')) return; // its own result above
   const offers = Object.values(S['offers:amex'] || {});
   const added = offers.filter((o) => o.status === 'added');
   const res = { mode, odd: (S["health:amex"]?.events || []).filter((e) => e.code === "scan.odd").length, scanOk: S["health:amex"]?.counts?.["scan.ok"] || 0, pageLoads: srv.loads, listCalls: srv.list, enrollCalls: srv.enroll, bad: srv.bad, clicks: window.__clicks || 0, serverEnrolled: srv.enrolled.length,
