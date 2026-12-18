@@ -42,6 +42,7 @@ async function checkTab() {
   $('connect').hidden = ready || running;
   $('fastRow').hidden = !bank?.fast;
   if (bank?.fast) $('fastMode').checked = !!fastPrefs[bank.id];
+  showFastOnly();
   showFastLast();
   if (bank) {
     $('orderHint').textContent = bank.orderHint;
@@ -139,6 +140,7 @@ function setRunning(isRunning) {
   ['addAll'].forEach((id) => ($(id).disabled = isRunning || noCards || noneTicked));
   $('editCards').disabled = isRunning;
   $('fastMode').disabled = isRunning;
+  $('fastOnly').disabled = isRunning;
   $('cards').querySelectorAll('input, button').forEach((i) => (i.disabled = isRunning));
   $('stop').hidden = !isRunning;
   if (isRunning && !listView) {
@@ -448,7 +450,8 @@ async function start(mode, limit) {
   setRunning(true); // before asking, so a double-click can't send a second "run"
   // Terms (min spend, caps) are always read: free on Chase, one-time on Citi, one page per card on Amex.
   const fast = !!bank?.fast && $('fastMode').checked;
-  const r = await send('run', { mode, cards, limit, details: true, fast });
+  const fastOnly = fast && $('fastOnly').checked;
+  const r = await send('run', { mode, cards, limit, details: true, fast, fastOnly });
   if (!r?.ok) {
     setRunning(false);
     showStatus({ state: 'error', text: r?.error || 'Could not start.' });
@@ -899,15 +902,28 @@ $('reminders').onclick = async () => {
 
 // Fast mode, per bank (off unless you turn it on).
 let fastPrefs = {};
+let fastOnlyPrefs = {};
 $('fastMode').onchange = async () => {
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   fastPrefs = { ...(prefs.fast || {}), [bank.id]: $('fastMode').checked };
   await chrome.storage.local.set({ prefs: { ...prefs, fast: fastPrefs } });
+  showFastOnly();
+};
+// Temporary test setting, per bank: Fast mode only, no clicking (keeps offers for another Fast mode try).
+function showFastOnly() {
+  $('fastOnlyRow').hidden = !bank?.fast || !$('fastMode').checked;
+  $('fastOnly').checked = !!fastOnlyPrefs[bank?.id];
+}
+$('fastOnly').onchange = async () => {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  fastOnlyPrefs = { ...(prefs.fastOnly || {}), [bank.id]: $('fastOnly').checked };
+  await chrome.storage.local.set({ prefs: { ...prefs, fastOnly: fastOnlyPrefs } });
 };
 
 async function loadPrefs() {
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   fastPrefs = prefs.fast || {};
+  fastOnlyPrefs = prefs.fastOnly || {};
   showReminderPref(prefs.reminders !== false);
   showAutoPref(prefs.siteBox === true && !!(await chrome.permissions?.contains(ALL_SITES).catch(() => false)));
 }

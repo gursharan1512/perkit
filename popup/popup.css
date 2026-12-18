@@ -424,6 +424,8 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 /* ---------- health (footer button + dialog) ---------- */
 .read-only-note { margin: 0 16px 10px; color: var(--warn); border-color: var(--warn); }
 .fast-last { font-size: 11px; color: var(--fg); }
+.fast-only { display: flex; align-items: center; gap: 7px; margin: -6px 0 12px 12px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+.fast-only input { margin: 0; accent-color: var(--accent); }
 .fast-last.warn { color: var(--warn); }
 .health-btn { margin-left: auto; margin-right: 10px; border: 0; background: none; padding: 2px 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .health-btn:hover { color: var(--fg); }
