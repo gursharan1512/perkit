@@ -345,7 +345,22 @@ const PerkRunner = (() => {
     if (fails) return PerkLog.warn(adapter.bank, 'details.fail', `${fails} of ${read + fails} not read`);
   }
 
-  const api = { sleep, waitFor, pause, humanPause, checkpoint, report, visible, pageCall, dueForRefresh, fastNote, logDetails };
+  // Self-check: try each offer id with a dry add (fn(id) -> the page script's answer; nothing is sent).
+  // Counts only, with why some wouldn't work ("bad id aa99", "click: not in list", …).
+  async function dryEach(ids, fn) {
+    const out = { offers: ids.length, wouldAdd: 0, wouldNot: {} };
+    for (const id of ids.slice(0, 400)) {
+      const r = await fn(id);
+      if (r?.ok && r.dry) out.wouldAdd++;
+      else {
+        const why = PerkLog.clean(String(r?.missing ? `click: ${r.reason || ''}` : r?.error || (r?.ok ? 'sent?!' : `status ${r?.status ?? '?'}`))).slice(0, 60);
+        out.wouldNot[why] = (out.wouldNot[why] || 0) + 1;
+      }
+    }
+    return out;
+  }
+
+  const api = { sleep, waitFor, pause, humanPause, checkpoint, report, visible, pageCall, dueForRefresh, fastNote, logDetails, dryEach };
 
   // ---------- built-in steps ----------
 
@@ -1233,6 +1248,66 @@ const PerkRunner = (() => {
     });
   }
 
+  // ---------- self-check (read-only) ----------
+  // What a run relies on, checked without adding anything: the page, the bank's data against the
+  // screen, Fast mode as a dry run (every offer checked up to the add request; nothing is sent) and
+  // the reminder. Asked for with a "perkit:self-check" page event; the answer ("perkit:self-check-result")
+  // has counts and short codes only, card digits masked. For testing PerkIt on real bank pages.
+  const pageSeen = new Set(); // page-script health codes seen on this page
+  let lastCheck = 0;
+  async function selfCheck() {
+    const out = { bank: adapter.bank, version: chrome.runtime.getManifest().version, running, starting };
+    const part = async (name, f) => {
+      try {
+        out[name] = await f();
+      } catch (e) {
+        out[name] = { crash: PerkLog.clean(e?.message || String(e)).slice(0, 120) };
+      }
+    };
+    const label = adapter.currentCard?.() || null;
+    await part('page', () => ({
+      signedOut: adapter.signedOut(),
+      offersPage: adapter.isOffersPage(),
+      card: label && PerkLog.clean(label),
+      newOnScreen: adapter.newOfferCount?.() ?? null,
+      pageScriptProblems: [...pageSeen],
+    }));
+    if (running || starting || out.page.signedOut || !out.page.offersPage) return out;
+    const cards = await chosenCards();
+    const card = cards.find((c) => c.label === label);
+    out.page.cardKnown = !!card;
+    out.page.cards = cards.length;
+    out.page.cardsTicked = cards.filter((c) => c.on).length;
+    const quiet = { ...api, checkpoint: async () => {}, report: async () => {} };
+    await part('data', async () => {
+      if (!adapter.listFromData) return null;
+      const list = await adapter.listFromData({ prefix: '' }, card || { label, index: -1 }, quiet, { mode: 'check', fast: true, lines: [] });
+      const els = adapter.offerElements();
+      const screen = els.map((e) => adapter.readOffer(e));
+      const ids = new Set((list || []).map((r) => r.bankOfferId));
+      const open = (list || []).filter((r) => r.status !== 'added');
+      return {
+        offers: list ? list.length : null,
+        miss: list ? null : adapter.dataMiss?.() || 'unknown',
+        open: open.length,
+        openNoDeal: open.filter((r) => !r.deal).length,
+        openNoEnd: open.filter((r) => !r.expiry?.date).length,
+        onScreen: els.length,
+        onScreenToAdd: els.filter((e) => adapter.canAdd(e)).length,
+        onScreenNotInData: list ? screen.filter((r) => r?.bankOfferId && !ids.has(r.bankOfferId)).length : null,
+        onScreenNoName: screen.filter((r) => !r?.merchant).length,
+      };
+    });
+    await part('fast', async () => (adapter.fastDry ? adapter.fastDry(quiet) : null));
+    out.reminder = {
+      shown: !!reminder.el,
+      card: reminder.card ? PerkLog.clean(reminder.card) : null,
+      text: reminder.el ? PerkLog.clean(reminder.el.innerText.replace(/\s+/g, ' ').trim(), 200) : null,
+      otherCardsPending: !!reminder.pending,
+    };
+    return out;
+  }
+
   return {
     api,
     register(a) {
@@ -1240,7 +1315,6 @@ const PerkRunner = (() => {
       listen();
       // The bank page script (src/page/*-listen.js) saw data it can't read: a short code, logged
       // once per page (and listed once a day).
-      const pageSeen = new Set();
       document.addEventListener('perkit:page-health', (e) => {
         const code = typeof e.detail === 'string' ? e.detail : '';
         // Only the codes PerkIt's page scripts send (any script on the page can send this event).
@@ -1249,6 +1323,13 @@ const PerkRunner = (() => {
         PerkLog.daily(a.bank, 'warn', `page.${code}`);
       });
       document.dispatchEvent(new CustomEvent('perkit:page-health-request'));
+      document.addEventListener('perkit:self-check', () => {
+        if (Date.now() - lastCheck < 10000) return; // at most every 10 s (any script on the page can ask)
+        lastCheck = Date.now();
+        selfCheck()
+          .catch((e) => ({ crash: PerkLog.clean(e?.message || String(e)).slice(0, 120) }))
+          .then((r) => document.dispatchEvent(new CustomEvent('perkit:self-check-result', { detail: JSON.stringify(r) })));
+      });
       // These keep going on their own; a crash in one is logged (src/log.js), not shown.
       const logged = (where) => (e) => PerkLog.crash(a.bank, where, e);
       resume()

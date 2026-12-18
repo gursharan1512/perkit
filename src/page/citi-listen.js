@@ -173,10 +173,12 @@
     }
     const { id, cmd, offerId, card } = msg || {};
     const accountId = accountFor(card);
-    if (cmd === 'ready') return reply(id, { ok: !!headers && !!accountId });
+    if (cmd === 'ready') return reply(id, { ok: !!headers && !!accountId, canDry: true });
     if (!headers || !accountId || typeof offerId !== 'string' || offerId.length > 120) return reply(id, { ok: false, error: 'not ready' });
     try {
       if (cmd === 'enroll') {
+        // Dry run (PerkIt's self-check): everything up to here, but nothing is sent.
+        if (msg.dry === true) return reply(id, { ok: true, dry: true });
         const r = await post(ENROLL, { accountId, offerId });
         const text = JSON.stringify(r.json || '');
         // 2xx without an error in the reply = enrolled. (The list after the run's reload is the final word.)

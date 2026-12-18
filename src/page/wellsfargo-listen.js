@@ -170,11 +170,13 @@
       return;
     }
     const { id, cmd, offerId } = msg || {};
-    if (cmd === 'ready') return reply(id, { ok: !!store && !!token() });
+    if (cmd === 'ready') return reply(id, { ok: !!store && !!token(), canDry: true });
     if (cmd !== 'activate') return;
     const t = token();
     if (!t || typeof offerId !== 'string' || offerId.length > 60) return reply(id, { ok: false, error: 'not ready' });
     if (!dealNow(offerId)) return reply(id, { ok: false, error: 'not addable' });
+    // Dry run (PerkIt's self-check): everything up to here, but nothing is sent.
+    if (msg.dry === true) return reply(id, { ok: true, dry: true });
     try {
       // Exactly what the page sends for a click on this deal.
       const r = await post(`${ACTIVATE}?token=${t}`, { offerIdCheckSumMap: { [offerId]: '' }, activityCode: 'ENROLL', displayType: 'Offer', sendEmailFlag: false });

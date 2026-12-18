@@ -248,7 +248,7 @@
       return reply(id, { ok: true, cards: out });
     }
     const list = typeof account === 'string' ? tokens.get(account) : null;
-    if (cmd === 'ready') return reply(id, { ok: !!eci && !!list?.size });
+    if (cmd === 'ready') return reply(id, { ok: !!eci && !!list?.size, canDry: true });
     if (cmd !== 'add') return;
     const t = typeof offerId === 'string' ? list?.get(offerId) : null;
     if (!eci || !t) {
@@ -256,6 +256,8 @@
       const reason = !eci ? 'no eci' : !list ? 'no account' : skipped.get(offerId) || 'not in list';
       return reply(id, { ok: false, missing: true, reason });
     }
+    // Dry run (PerkIt's self-check): everything up to here, but nothing is sent.
+    if (msg.dry === true) return reply(id, { ok: true, dry: true });
     try {
       const status = await click(account, offerId, t);
       // Chase answers an empty 200 either way; the list after the reload is the real proof.

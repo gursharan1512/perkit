@@ -167,8 +167,8 @@
     // Reading a card's lists (read-only, e.g. the reminder asking about your other cards) needs only that
     // card's token: Amex's landing page often makes no offers request of its own for a while. Adding
     // waits until the page has talked to its offers service.
-    const readOnly = cmd === 'list' || cmd === 'added' || (cmd === 'ready' && msg.readOnly === true);
-    if (cmd === 'ready') return reply(id, { ok: (seen || readOnly) && !!proxy });
+    const readOnly = cmd === 'list' || cmd === 'added' || ((cmd === 'ready' || cmd === 'enroll') && (msg.readOnly === true || msg.dry === true));
+    if (cmd === 'ready') return reply(id, { ok: (seen || readOnly) && !!proxy, canDry: true });
     if ((!seen && !readOnly) || !proxy) return reply(id, { ok: false, error: 'not ready' });
     try {
       if (cmd === 'list') {
@@ -199,6 +199,8 @@
           const shape = typeof offerId === 'string' ? offerId.slice(0, 40).replace(/[A-Za-z]/g, 'a').replace(/\d/g, '9') : typeof offerId;
           return reply(id, { ok: false, error: `bad id ${shape}` });
         }
+        // Dry run (PerkIt's self-check): everything up to here, but nothing is sent.
+        if (msg.dry === true) return reply(id, { ok: true, dry: true });
         const r = await post(ENROLL, {
           accountNumberProxy: proxy,
           locale,

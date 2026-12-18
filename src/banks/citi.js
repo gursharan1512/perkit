@@ -450,6 +450,16 @@
     });
   }
 
+  // Self-check (dry run): would Fast mode work on the card shown? Checks every offer up to the add
+  // request, sends nothing. Only if the page script says it knows "dry" (else it might really send).
+  async function fastDry(api) {
+    const label = currentCard();
+    const r = await fastCall('ready', { card: label }, 5000);
+    if (!r.canDry) return { why: 'page script without dry run' };
+    const todo = [...pageData.values()].filter((o) => o.status === 'AVAILABLE');
+    return { ready: r.ok, ...(await api.dryEach(todo.map((o) => o.id), (offerId) => fastCall('enroll', { offerId, card: label, dry: true }))) };
+  }
+
   async function step_fastAdd(ctx, card, api, run) {
     if (run.mode !== 'add' || !run.fast || run.fastOff === card.label) return;
     if (!(await fastCall('ready', { card: card.label }, 5000)).ok) {
@@ -516,6 +526,7 @@
     step_fastAdd,
     loadAll,
     listFromData,
+    fastDry,
     dataMiss: () => lastMiss,
     offerElements: allTiles,
     offerId,

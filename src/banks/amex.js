@@ -358,7 +358,8 @@
     let ready = false;
     for (let i = 0; i < 10 && !ready; i++) {
       await api.checkpoint(ctx, card);
-      ready = (await call('ready', 3000)).ok;
+      // Reading lists needs only the card's token (not the page's own first offers request).
+      ready = (await api.pageCall(FAST, 'ready', { token, readOnly: true }, 3000)).ok;
       if (!ready) await sleep(1000);
     }
     if (!ready) return miss('notReady');
@@ -395,6 +396,19 @@
       await sleep(400 + Math.random() * 400);
     }
     return out;
+  }
+
+  // Self-check (dry run): would Fast mode work on the card shown? Checks every offer up to the add
+  // request, sends nothing. Only if the page script says it knows "dry" (else it might really send).
+  async function fastDry(api) {
+    const token = tokenFromUrl();
+    if (!token) return { why: 'no card token' };
+    const call = (cmd, payload = {}, t) => api.pageCall(FAST, cmd, { token, ...payload }, t);
+    const r = await call('ready', {}, 3000);
+    if (!r.canDry) return { why: 'page script without dry run' };
+    const list = await call('list');
+    if (!list?.ok || !Array.isArray(list.offers)) return { ready: r.ok, why: `list failed ${list?.status || list?.error || ''}` };
+    return { ready: r.ok, ...(await api.dryEach(list.offers.map((o) => o.id), (offerId) => call('enroll', { offerId, dry: true }))) };
   }
 
   async function step_fastAdd(ctx, card, api, run) {
@@ -467,6 +481,7 @@
     step_readEnrolled,
     loadAll,
     listFromData,
+    fastDry,
     dataMiss: () => lastMiss,
     newOnCards,
     offerElements: () => (onEligible() ? rows() : []),

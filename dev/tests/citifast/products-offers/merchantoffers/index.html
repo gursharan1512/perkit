@@ -64,8 +64,20 @@ x.addEventListener('load', () => draw()); x.send(JSON.stringify({ accountId: 'AC
 </script>
 <script src="../../../../../src/banks/citi.js"></script>
 <script>
-if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Citi Custom Cash® Card …1234', index: -1 }], details: mode === 'details', fast: true }, {}, () => {}), 1500);
+// selfcheck = PerkIt's read-only self-check: 4 would add by Fast mode; nothing sent or clicked.
+if (mode === 'selfcheck') {
+  document.addEventListener('perkit:self-check-result', (e) => (window.__check = JSON.parse(e.detail)));
+  setTimeout(() => document.dispatchEvent(new CustomEvent('perkit:self-check')), 2500);
+  setTimeout(() => {
+    const c = window.__check || {};
+    const res = { mode, enrollCalls: srv.enrollCalls, clicks: window.__clicks || 0, enrolled: srv.enrolled.length, check: c };
+    res.ok = res.enrollCalls === 0 && res.clicks === 0 && res.enrolled === 2 && c.fast?.ready === true && c.fast.wouldAdd === 4 && !Object.keys(c.fast.wouldNot || {}).length
+      && c.data?.offers === 6 && c.data.onScreenNotInData === 0 && !S['run:citi'];
+    document.title = JSON.stringify(res);
+  }, 8000);
+} else if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Citi Custom Cash® Card …1234', index: -1 }], details: mode === 'details', fast: true }, {}, () => {}), 1500);
 setTimeout(() => {
+  if (mode === 'selfcheck') return; // its own result above
   const offers = Object.values(S['offers:citi'] || {});
   const added = offers.filter((o) => o.status === 'added');
   const res = { mode, pageLoads: srv.loads, enrollCalls: srv.enrollCalls, badHeaders: srv.badHeaders, clicks: window.__clicks || 0,

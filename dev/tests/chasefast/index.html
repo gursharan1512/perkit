@@ -28,7 +28,7 @@ const listBody = () => ({
   primaryIndividualEnterprisePartyIdentifier: 'ECI1', digitalProfileAccounts: [{ accountNickname: 'SECRET' }],
   customerOffers: [{ digitalAccountIdentifier: 111, customerOfferSessionTokenIdentifier: SESSION, totalAvailableOfferCount: 6,
     offers: IDS.map((x) => ({ offerIdentifier: oid(x), offerStatusName: srv.enrolled.includes(x) ? 'ACTIVATED' : 'SERVED', recommendationIdentifier: 'rec_' + x,
-      offerImpressionTokenIdentifier: mode === 'skip' && x === 'F' ? undefined : 'IMP:' + x + '/' + srv.session, merchantDetails: { merchantName: 'Store ' + x },
+      offerImpressionTokenIdentifier: (mode === 'skip' || mode === 'selfcheck') && x === 'F' ? undefined : 'IMP:' + x + '/' + srv.session, merchantDetails: { merchantName: 'Store ' + x },
       offerDetails: { offerEndTimestamp: '2027-01-31T04:59:59Z', offerOptions: [{ offerRewardTypeCode: 'DOLLAR', offerAmount: 5, minimumSpendingAmount: 40 }] } })) }],
 });
 class FakeXHR {
@@ -92,7 +92,18 @@ x.addEventListener('load', () => draw()); x.send();
 </script>
 <script src="../../../src/banks/chase.js"></script>
 <script>
-if (mode === 'others') setTimeout(() => {
+// selfcheck = PerkIt's read-only self-check: 3 would add by Fast mode, F (no token) would be clicked; nothing sent.
+if (mode === 'selfcheck') {
+  document.addEventListener('perkit:self-check-result', (e) => (window.__check = JSON.parse(e.detail)));
+  setTimeout(() => document.dispatchEvent(new CustomEvent('perkit:self-check')), 2500);
+  setTimeout(() => {
+    const c = window.__check || {};
+    const res = { mode, recoCalls: srv.reco, clicks: window.__clicks || 0, enrolled: srv.enrolled.length, check: c };
+    res.ok = res.recoCalls === 0 && res.clicks === 0 && res.enrolled === 2 && c.fast?.ready === true && c.fast.wouldAdd === 3 && c.fast.wouldNot?.['click: impr none'] === 1
+      && c.data?.offers === 6 && c.data.onScreenNotInData === 0 && !S['run:chase'];
+    document.title = JSON.stringify(res);
+  }, 8000);
+} else if (mode === 'others') setTimeout(() => {
   const box = [...document.querySelectorAll('[data-perkit]')].find((b) => /not added yet/.test(b.innerText));
   const res = { mode, text: box?.innerText.replace(/\s+/g, ' ').replace(/^× /, ''), others: srv.others || 0, bad: srv.bad, learned: S.accountIds?.chase?.['Freedom …1234'] === '111', run: !!S['run:chase'] };
   res.ok = /^PerkIt 2 offers not added yet on Prime\. Add them/.test(res.text || '') && res.others === 1 && res.bad === 0 && res.learned && !res.run;
@@ -100,7 +111,7 @@ if (mode === 'others') setTimeout(() => {
 }, 12000);
 else if (srv.loads === 1) setTimeout(() => window.__msg({ cmd: 'run', mode: 'add', cards: [{ label: 'Freedom …1234', index: -1 }], details: false, fast: true }, {}, () => {}), 1500);
 setTimeout(() => {
-  if (mode === 'others') return; // its own result above
+  if (mode === 'others' || mode === 'selfcheck') return; // its own result above
   const offers = Object.values(S['offers:chase'] || {});
   const added = offers.filter((o) => o.status === 'added');
   const res = { mode, pageLoads: srv.loads, recoCalls: srv.reco, badParams: srv.bad, clicks: window.__clicks || 0, serverEnrolled: srv.enrolled.length,
