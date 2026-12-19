@@ -30,7 +30,11 @@ await ev(s1, `chrome.storage.local.set({ prefs: { siteBox: true },
   'cards:chase': { 'chase-1': { id: 'chase-1', bank: 'chase', label: 'Freedom Unlimited …1234', product: 'Freedom Unlimited' } },
   'cards:amex': { 'amex-1': { id: 'amex-1', bank: 'amex', label: 'Gold Card …11001', product: 'Gold Card' } },
   'offers:chase': { a: { key: 'a', merchant: 'Fred Meyer', bank: 'chase', cardId: 'chase-1', status: 'added', deal: '$10 cash back', terms: { minSpend: 50 }, bankSite: 'fredmeyer.com', expiry: { date: '2099-01-31' } } },
-  'offers:amex': { b: { key: 'b', merchant: 'Fred Meyer', bank: 'amex', cardId: 'amex-1', status: 'available', deal: 'Earn 5% back', terms: { maxReward: 20 }, bankSite: 'fredmeyer.com', expiry: { date: '2099-02-15' } } } }).then(() => 'set')`);
+  'offers:amex': { b: { key: 'b', merchant: 'Fred Meyer', bank: 'amex', cardId: 'amex-1', status: 'available', deal: 'Earn 5% back', terms: { maxReward: 20 }, bankSite: 'fredmeyer.com', expiry: { date: '2099-02-15' } } },
+  'cards:capitalone': { 'capitalone-1': { id: 'capitalone-1', bank: 'capitalone', label: 'Savor …1234', product: 'Savor' } },
+  'offers:capitalone': { c: { key: 'c', merchant: 'Fred Meyer', bank: 'capitalone', cardId: 'capitalone-1', status: 'link', deal: 'Up to 6% back', bankSite: 'fredmeyer.com', ageOut: true, lastSeenAt: new Date().toISOString().slice(0, 10) } } }).then(() => 'set')`);
+// Capital One (link offer above): its row says to start from Capital One. With all-sites access,
+// PerkIt's Capital One page scripts are registered (capitaloneoffers.com is covered).
 await sleep(1500);
 const shot = async (url, file) => {
   const { targetId } = (await send('Target.createTarget', { url })).result;
@@ -44,5 +48,6 @@ const shot = async (url, file) => {
 console.log('store first page box:', await shot('http://www.fredmeyer.com:8767/index.html', 'first.png'));
 console.log('store second page box:', await shot('http://shop.fredmeyer.com:8767/index.html?p=2', 'second.png'));
 console.log('other site box:', await shot('http://www.example-store.com:8767/index.html', 'other.png'));
+console.log('capital one scripts:', JSON.stringify((await ev(s1, `chrome.scripting.getRegisteredContentScripts()`))?.map((x) => x.id)));
 console.log('session:', JSON.stringify(await ev(s1, `chrome.storage.session.get('boxSeen')`)));
 ch.kill(); process.exit(0);

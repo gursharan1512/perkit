@@ -6,7 +6,9 @@
 // shadow root: the site can't style it or read it, and PerkIt doesn't read the site's page.
 // Everything it shows comes from `data`; it never sends anything anywhere.
 //
-// data = { site, open, logo, maybe, stores: [{ name, offers: [{ deal, expires, soon, cards: [{ name, colors, added, bank }] }] }] }
+// data = { site, open, logo, maybe, fromC1, stores: [{ name, offers: [{ deal, expires, soon, link, cards: [{ name, colors, added, bank }] }] }] }
+// link = a Capital One online offer: nothing to add; it pays only if you start from Capital One's
+// link and buy in that tab. fromC1 = this tab was opened from Capital One Offers.
 // (grouped by PerkSites.group: each store once, each offer once with every card it's on)
 // open = true: the full box (first page on this site); false: just the small tab.
 // maybe = true: offers whose store has the same name as this site, but PerkIt isn't sure it's the
@@ -94,6 +96,9 @@ function perkitShowBox(data) {
   .art::before { content: ""; position: absolute; left: 3px; top: 4.5px; width: 4px; height: 3px; border-radius: 1px; background: rgba(255, 220, 140, 0.85); }
   .chip.not .art { opacity: 0.55; }
   .warn { margin-top: 5px; color: var(--warn); font-size: 12px; }
+  .how { margin-top: 6px; font-size: 12px; line-height: 1.4; }
+  .how .go { margin-top: 7px; padding: 5px 11px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 600; }
+  .how .tip { margin-top: 6px; color: var(--muted); }
   .ask { display: flex; align-items: center; gap: 8px; margin: 10px 10px 0; padding: 9px 10px; border-radius: 10px; background: var(--accent-soft); }
   .ask span { flex: 1; font-weight: 600; font-size: 12.5px; }
   .btn { padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 13px; line-height: 1.2; }
@@ -177,7 +182,7 @@ function perkitShowBox(data) {
         return a;
       };
       const chip = (c) => {
-        const ch = el('span', c.added ? 'chip' : 'chip not');
+        const ch = el('span', c.added || o.link ? 'chip' : 'chip not');
         ch.append(art(c), el('span', '', c.name));
         return ch;
       };
@@ -275,6 +280,23 @@ function perkitShowBox(data) {
           };
           acts.append(ok, cancel);
           li.append(q, cards, acts);
+          return;
+        }
+
+        // Capital One online offer: how to get it (nothing to add, nothing to mark used).
+        if (o.link) {
+          const cards = el('div', 'cards');
+          cards.append(...left.map(chip));
+          const how = el('div', 'how');
+          if (data.fromC1) how.append(el('div', '', 'You came from Capital One: buy in this tab today.'));
+          else {
+            how.append(el('div', '', 'Start from Capital One, then buy in that tab today.'));
+            const go = button('go', 'Open Capital One');
+            go.onclick = () => tell('openC1');
+            how.append(go);
+          }
+          how.append(el('div', 'tip', 'Rakuten, Honey, Capital One Shopping or an ad blocker can stop it counting.'));
+          li.append(cards, how);
           return;
         }
 

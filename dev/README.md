@@ -12,9 +12,16 @@ node dev/tests/citidata.test.js src/banks/citi-data.js
 node dev/tests/wfdata.test.js src/banks/wellsfargo-data.js src/offers.js
 node dev/tests/sites.test.js src/sites.js
 node dev/tests/log.test.js src/log.js
+node dev/tests/c1data.test.js src/banks/capitalone-data.js src/offers.js src/sites.js
 ```
 
 ## Browser tests (headless Chrome)
+- `dev/tests/capitalone/index.html`: Capital One Offers on a fake page: the page's own feed (two pages) is saved as
+  online ('link') and in-store ('instore') offers, card from the page's text, no account fields or offer ids kept,
+  a junk event from another script ignored, and its self-check answers. Unit tests: `node dev/tests/c1data.test.js
+  src/banks/capitalone-data.js src/offers.js src/sites.js`; storage age-out in storage.test.js. The box row for a
+  Capital One link offer is in `dev/tests/sitebox/run.mjs` (first.png), which also checks the Capital One page scripts
+  get registered when PerkIt may read capitaloneoffers.com. Popup preview: `?s=c1` (allowed), `?s=c1off` (not yet).
 - **Self-check (read-only, also for real bank pages):** on a bank's offers page with PerkIt loaded, run
   `document.addEventListener('perkit:self-check-result', (e) => console.log(e.detail)); document.dispatchEvent(new CustomEvent('perkit:self-check'))`
   in the page. PerkIt answers with: the page (signed in, card), the bank's data against the screen, Fast mode as a

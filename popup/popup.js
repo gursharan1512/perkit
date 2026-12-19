@@ -29,6 +29,8 @@ async function checkTab() {
   tabUrl = tab?.url || null; // readable for the tab you opened PerkIt on (activeTab), never saved
   bank = PerkBanks.forUrl(tab?.url);
   viewing = bank?.id || null;
+  $('c1Box').hidden = true;
+  if (bank?.saveOnly) return showCapitalOne();
   let ping = bank ? await send('ping') : null;
   // The tab must be running this same PerkIt version (it keeps old code until refreshed).
   if (ping?.ok && ping.version !== chrome.runtime.getManifest().version) {
@@ -58,6 +60,37 @@ async function checkTab() {
   $('back').hidden = !(ready || running);
 }
 
+// Capital One Offers: nothing to add; PerkIt saves what the page shows (if you allowed it there).
+async function showCapitalOne() {
+  ready = false;
+  $('buttons').hidden = true;
+  $('connect').hidden = true;
+  $('statusBox').hidden = true;
+  $('back').hidden = false;
+  $('c1Box').hidden = false;
+  const allowed = await chrome.permissions.contains(PerkBanks.C1);
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  $('c1Remind').textContent = prefs.siteBox
+    ? "PerkIt reminds you on the store's website."
+    : 'Turn on "Offers on store sites" below, and PerkIt reminds you on the store\'s website.';
+  $('c1Allow').hidden = allowed;
+  const { offers } = await PerkStore.getAll();
+  const mine = Object.values(offers).filter((o) => o.bank === 'capitalone' && PerkStore.isLive(o));
+  const online = mine.filter((o) => o.status === 'link').length;
+  const inStore = mine.filter((o) => o.status === 'instore').length;
+  $('c1Text').textContent = !allowed
+    ? 'PerkIt can save your Capital One offers from this page (on this computer only), so they show up on store websites.'
+    : mine.length
+      ? `Saved ${online} online and ${inStore} in-store offers. They update each time you open this page.`
+      : 'Refresh this page: PerkIt saves the offers it shows.';
+  $('c1Allow').onclick = async () => {
+    // Chrome's prompt must open straight from the click, so this comes first.
+    const ok = await chrome.permissions.request(PerkBanks.C1).catch(() => false);
+    if (ok) $('c1Text').textContent = 'Allowed. Refresh this page: PerkIt saves the offers it shows.';
+    $('c1Allow').hidden = ok;
+  };
+}
+
 // Banks with a run going (or waiting for you to sign in), from saved state: any tab.
 async function runningBanks() {
   const out = [];
@@ -76,6 +109,7 @@ const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join('
 async function showBankList() {
   listView = true;
   $('back').hidden = true;
+  $('c1Box').hidden = true;
   $('buttons').hidden = true;
   $('statusBox').hidden = true;
   $('connect').hidden = false;
@@ -202,7 +236,7 @@ async function renderBankTiles() {
       const btn = document.createElement('button');
       btn.className = 'bank-tile';
       btn.title = `Opens ${b.name} offers in a new tab`;
-      btn.setAttribute('aria-label', `Add ${b.name} offers (opens a new tab)`);
+      btn.setAttribute('aria-label', `${b.saveOnly ? 'Save' : 'Add'} ${b.name} offers (opens a new tab)`);
       btn.innerHTML = '<span class="bank-logo"><img alt="" /></span><span class="t"></span>';
       // The bank's own site icon, from Chrome's icon cache (PerkIt ships no bank logos).
       const img = btn.querySelector('img');
@@ -226,6 +260,8 @@ async function renderBankTiles() {
         if (busy && b.id !== bank?.id) return showOtherProgress(b.id);
         if (busy || (listView && b.id === bank?.id)) return showBankView();
         // Some banks (Citi) forget where you were going after sign-in; the bank's script uses this to finish the trip.
+        // Capital One: PerkIt may read its offers page only once you allow it (Chrome asks once; this must come first).
+        if (b.saveOnly) await chrome.permissions.request(PerkBanks.C1).catch(() => false);
         await chrome.storage.local.set({ openIntent: { bank: b.id, at: Date.now() } });
         await chrome.tabs.create({ url: b.offersUrl });
         window.close();
@@ -807,7 +843,8 @@ async function renderSite() {
   if (sureKeys.length === 1) $('siteWrong').onclick = notThis(sureKeys[0]);
   const row = (o, sure) => {
     const li = offerItem(o, cards);
-    if (o.status !== 'added') {
+    if (o.status === 'link') li.querySelector('.deal').textContent += ' · start from Capital One, then buy in that tab today';
+    else if (o.status !== 'added') {
       li.classList.add('not-added');
       li.querySelector('.deal').textContent += ` · not added yet: add it on ${PerkBanks[o.bank || cards[o.cardId]?.bank]?.name || 'your bank'} first`;
     }

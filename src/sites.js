@@ -206,8 +206,8 @@ var PerkSites = {
       const sk = name.toLowerCase();
       if (!stores.has(sk)) stores.set(sk, { name, offers: new Map() });
       const offers = stores.get(sk).offers;
-      const ok = `${r.deal}|${r.expires || ''}`;
-      if (!offers.has(ok)) offers.set(ok, { deal: r.deal, expires: r.expires || '', soon: !!r.soon, cards: [] });
+      const ok = `${r.deal}|${r.expires || ''}|${r.link ? 'link' : ''}`; // a Capital One link offer is its own row
+      if (!offers.has(ok)) offers.set(ok, { deal: r.deal, expires: r.expires || '', soon: !!r.soon, ...(r.link && { link: true }), cards: [] });
       const o = offers.get(ok);
       if (!o.cards.some((c) => c.name === r.card)) o.cards.push({ name: r.card, colors: r.colors, added: !!r.added, bank: r.bank, ...(r.ref && { ref: r.ref }) });
     }
@@ -219,7 +219,7 @@ var PerkSites = {
 
   // Offers worth showing on a website: still running, and not in-store only.
   usable(o, today) {
-    if (o.status !== 'added' && o.status !== 'available') return false;
+    if (o.status !== 'added' && o.status !== 'available' && o.status !== 'link') return false; // 'link': Capital One online
     if (o.expiry?.date && o.expiry.date < today) return false;
     return o.terms?.channel !== 'in-store';
   },

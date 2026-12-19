@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8"><title>c1</title></head><body>
+<!-- Capital One Offers: PerkIt saves what the page downloads (made-up offers). Two feed pages (the
+     second as when you scroll), a card name at the top, an account field PerkIt must drop, and an
+     event from another script on the page with junk that must be ignored. Result in <title>. -->
+<div class="hdr"><span>Savor...1234</span></div>
+<script>
+const S = { meta: { schemaVersion: 4, banks: [] } }; const L = [];
+window.chrome = { runtime: { getManifest: () => ({ version: 't' }), sendMessage: async () => undefined, onMessage: { addListener() {} } },
+  storage: { onChanged: { addListener(f) { L.push(f); } }, local: {
+    get: async (k) => { if (k === null) return JSON.parse(JSON.stringify(S)); const ks = typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k || {}); const r = {}; ks.forEach((x) => x in S && (r[x] = JSON.parse(JSON.stringify(S[x])))); return r; },
+    set: async (o) => { Object.assign(S, JSON.parse(JSON.stringify(o))); }, remove: async (k) => { [].concat(k).forEach((x) => delete S[x]); } } } };
+// ---- fake Capital One feed (the page's own requests) ----
+const item = (tld, name, text, deal, sources) => ({ merchantTLD: tld, merchantDisplayName: name, type: 'Standard', id: 'ID'.repeat(150), imageSrc: 'x', text, buttonText: deal, offerSources: sources });
+const page1 = { cursor: 'NEXT', accountRef: 'SECRETREF', data: [
+  item('storeaaa.com', 'Store A', 'Online', '2% back', ['affiliate']),
+  item('storebbb.com', 'Store B', 'In-Store & Online', 'Up to 21% back', ['affiliate', 'cardLinked']),
+  item('coffeeplace.com', "Coffee's", 'In-Store & In-App', 'Spend $5,\n earn $5', ['cardLinked']),
+] };
+const page2 = { cursor: null, data: [item('storeddd.com', 'Store D', 'Online', '6% back', ['affiliate'])] };
+window.__calls = 0;
+window.fetch = async (u) => { window.__calls++; const url = String(u); const body = /cursor=NEXT/.test(url) ? page2 : /\/feed\/REF/.test(url) ? page1 : null;
+  return body ? new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }) : new Response('{}'); };
+</script>
+<script src="../../../src/banks/capitalone-data.js"></script>
+<script src="../../../src/page/capitalone-listen.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script>
+<script src="../../../src/banks/capitalone.js"></script>
+<script>
+// The page loads its feed, then (scrolling) the next page; another script sends a fake event.
+setTimeout(() => fetch('/feed/REF?numberOfColumnsInGrid=5&viewInstanceId=v'), 300);
+setTimeout(() => fetch('/feed/REF?numberOfColumnsInGrid=5&cursor=NEXT'), 900);
+setTimeout(() => document.dispatchEvent(new CustomEvent('perkit:c1-offers', { detail: JSON.stringify({ offers: [{ name: '<img src=x>', deal: '', online: true }, 'junk', null] }) })), 1000);
+setTimeout(async () => {
+  const offers = Object.values(S['offers:capitalone'] || {});
+  const cards = Object.values(S['cards:capitalone'] || {});
+  const check = await new Promise((res) => { document.addEventListener('perkit:self-check-result', (e) => res(JSON.parse(e.detail)), { once: true }); document.dispatchEvent(new CustomEvent('perkit:self-check')); });
+  const by = (id) => offers.find((o) => o.bankOfferId === id) || {};
+  const res = { calls: window.__calls, saved: offers.length, link: offers.filter((o) => o.status === 'link').length, instore: offers.filter((o) => o.status === 'instore').length,
+    card: cards.map((c) => c.label).join(','), keys: offers.map((o) => o.key).sort(), leak: JSON.stringify(S).includes('SECRET') || JSON.stringify(S).includes('IDID'),
+    a: [by('storeaaa.com|online').deal, by('storeaaa.com|online').bankSite, by('storeaaa.com|online').reward?.value].join('/'), bDeal: by('storebbb.com|online').deal, bReward: by('storebbb.com|online').reward || null,
+    coffee: by('coffeeplace.com|instore').deal, junk: offers.some((o) => /img/.test(o.merchant)), check };
+  res.ok = res.calls === 2 && res.saved === 5 && res.link === 3 && res.instore === 2 && res.card === 'Savor …1234' && !res.leak && res.a === '2% back/storeaaa.com/2'
+    && res.bDeal === 'Up to 21% back' && res.bReward === null && res.coffee === 'Spend $5, earn $5' && !res.junk && res.keys.every((k) => /^capitalone\|capitalone-1234\|/.test(k))
+    && check.seen === 5 && check.online === 3 && check.inStore === 2 && check.card === 'Savor …#';
+  document.title = JSON.stringify(res);
+}, 4000);
+</script></body></html>

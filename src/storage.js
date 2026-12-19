@@ -18,7 +18,7 @@
 
 const PerkStore = {
   LATEST: 4,
-  KNOWN_BANKS: ['chase', 'amex', 'citi', 'wellsfargo'],
+  KNOWN_BANKS: ['chase', 'amex', 'citi', 'wellsfargo', 'capitalone'],
   MAX_PARALLEL: 2, // banks running at once (an 8 GB laptop is fine with two)
   SIGN_IN_WAIT_MS: 30 * 60 * 1000, // a signed-out run waits this long for you to sign in again
   key: {
@@ -245,9 +245,14 @@ const PerkStore = {
   changedOffers: (changes) => Object.keys(changes).some((k) => k.startsWith('offers:')),
   changedCards: (changes) => Object.keys(changes).some((k) => k.startsWith('cards:')),
 
+  // Statuses of an offer that's still on: added to a card, not added yet, or (Capital One, see
+  // src/banks/capitalone-data.js) 'link' = online, works through the bank's link each time;
+  // 'instore' = activated on the bank's page.
+  LIVE: ['added', 'available', 'link', 'instore'],
+
   // Is this offer usable right now? (shown in the popup)
   isLive(o, today = this.ymd()) {
-    if (o.status !== 'added' && o.status !== 'available') return false;
+    if (!this.LIVE.includes(o.status)) return false;
     return !(o.expiry?.date && o.expiry.date < today);
   },
 
@@ -376,11 +381,21 @@ const PerkStore = {
     return stats;
   },
 
+  // Offers with no end date that are only ever seen, never confirmed gone (`ageOut`, Capital One):
+  // ended once not seen for this many days.
+  AGE_OUT_DAYS: 14,
+
   // Mark expired offers as ended; drop very old history.
   tidy(offers) {
     const today = this.ymd();
     const cutoff = this.daysFromToday(-this.KEEP_ENDED_DAYS);
+    const notSeenSince = this.daysFromToday(-this.AGE_OUT_DAYS);
     for (const [key, o] of Object.entries(offers)) {
+      if (o.ageOut && o.status !== 'ended' && o.lastSeenAt && o.lastSeenAt < notSeenSince) {
+        o.status = 'ended';
+        o.endedAt = today;
+        o.endReason = 'notSeen'; // gone from the bank's list, or you haven't opened it lately
+      }
       if (o.status !== 'ended' && o.expiry?.date && o.expiry.date < today) {
         o.status = 'ended';
         o.endedAt = today;

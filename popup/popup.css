@@ -477,3 +477,11 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .health-note { font-size: 12px; color: var(--accent); font-weight: 600; margin-left: auto; }
 .health-note:not([hidden]) + .primary.small { margin-left: 0; }
 .health-foot { font-size: 11px; color: var(--muted); margin-top: 10px; }
+
+/* Capital One Offers: nothing to add, PerkIt saves them (popup on capitaloneoffers.com) */
+.c1-box h2 { margin: 0 0 6px; font-size: 15px; }
+.c1-box p { margin: 0 0 10px; }
+.c1-box .primary { margin-bottom: 12px; }
+.c1-how { margin: 0 0 14px; padding: 0 0 0 18px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.c1-how li + li { margin-top: 6px; }
+.c1-how strong { color: var(--fg); font-weight: 600; }

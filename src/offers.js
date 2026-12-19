@@ -147,6 +147,7 @@ const PerkOffers = {
 
   // How one offer reads. "$10 back on $50+", "15% back up to $25", "5% back up to $100 on $20+"
   describe(o) {
+    if (/^up to\b/i.test(o.deal || '')) return o.deal; // "Up to 15% back": the most, not the rate
     const r = this.reward(o);
     if (!r) return o.deal || '';
     const t = o.terms || {};

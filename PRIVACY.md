@@ -1,16 +1,17 @@
 # PerkIt privacy policy
 
-*Last updated: December 17, 2026*
+*Last updated: December 19, 2026*
 
 **Short version: your data stays on your computer. PerkIt has no server and sends nothing to anyone but your bank.**
 
 ## What PerkIt reads
 
-Only on the bank pages it supports (Chase, American Express, Citi, Wells Fargo), and only while you use them:
+Only on the bank pages it supports (Chase, American Express, Citi, Wells Fargo, and Capital One Offers if you allow it), and only while you use them:
 
 - The offers shown to you: store, reward, expiry, minimum spend, and whether each offer is added.
 - The card names and last 4–5 digits the bank shows next to them (for example "Freedom Unlimited …4242").
 - On Chase, Amex and Citi, the offer list the bank's own page already downloads. PerkIt keeps only the offer fields (including the store's own website, such as "nike.com", and the bank's category for the offer, such as "Dining") and drops everything else in that download (such as account details) right away.
+- On Capital One Offers (capitaloneoffers.com), only if you allow PerkIt there: the offer list the page already downloads. PerkIt keeps only each offer's store name, store website, reward text and whether it's online or in-store, and drops everything else (such as account details and the offers' own ids) right away. It makes no requests of its own and changes no links, so it doesn't affect how Capital One tracks your purchases.
 - On Wells Fargo, the deal list the Deals page already keeps in its memory. PerkIt keeps only the deal fields (store, reward, end date, category and the deal's own text) and drops everything else there (such as your name and card details) right away. It makes no requests of its own to Wells Fargo.
 
 **Offers for the site you're on.** When you click the PerkIt icon on a store's website, PerkIt reads that one tab's address (Chrome's "activeTab": only after your click, only that tab) to show your offers for that store. The address is used right there and never saved or sent. To light up its icon on stores you have offers for, PerkIt gives Chrome the list of those stores' websites, and Chrome itself checks the pages you open; PerkIt is not told which sites you visit. If you tell PerkIt "this store is this site" or "not this store", that choice is saved on your computer. Offers you mark "Mark used" are remembered on your computer too, until they end. Store websites from Amex's offer lists are also kept on your computer (store name and website only).

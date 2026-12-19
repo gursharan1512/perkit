@@ -192,8 +192,52 @@ async function setSiteBoxPref(on) {
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   if (prefs.siteBox !== on) await chrome.storage.local.set({ prefs: { ...prefs, siteBox: on } });
 }
-chrome.permissions.onAdded.addListener((p) => isAllSites(p) && setSiteBoxPref(true));
-chrome.permissions.onRemoved.addListener((p) => isAllSites(p) && setSiteBoxPref(false));
+chrome.permissions.onAdded.addListener((p) => {
+  if (isAllSites(p)) setSiteBoxPref(true);
+  syncCapitalOne().catch(() => {});
+});
+chrome.permissions.onRemoved.addListener((p) => {
+  if (isAllSites(p)) setSiteBoxPref(false);
+  syncCapitalOne().catch(() => {});
+});
+
+// ---------- Capital One Offers (opt-in) ----------
+// PerkIt reads capitaloneoffers.com only if you allowed it (its popup asks, or all-sites access
+// covers it). The page scripts are registered then, not listed in the manifest, so turning
+// Capital One on never makes Chrome ask existing users to approve PerkIt again.
+const C1 = { origins: ['https://capitaloneoffers.com/*'] };
+const C1_SCRIPTS = [
+  {
+    id: 'perkit-c1-page',
+    matches: C1.origins,
+    js: ['src/banks/capitalone-data.js', 'src/page/capitalone-listen.js'],
+    runAt: 'document_start',
+    world: 'MAIN',
+  },
+  {
+    id: 'perkit-c1',
+    matches: C1.origins,
+    js: ['src/storage.js', 'src/log.js', 'src/offers.js', 'src/banks/capitalone-data.js', 'src/banks/capitalone.js'],
+    runAt: 'document_idle',
+  },
+];
+let c1Queue = Promise.resolve();
+function syncCapitalOne() {
+  const p = c1Queue.then(async () => {
+    const on = await chrome.permissions.contains(C1);
+    const have = (await chrome.scripting.getRegisteredContentScripts({ ids: C1_SCRIPTS.map((x) => x.id) })).map((x) => x.id);
+    if (on && have.length < C1_SCRIPTS.length) {
+      if (have.length) await chrome.scripting.unregisterContentScripts({ ids: have });
+      await chrome.scripting.registerContentScripts(C1_SCRIPTS);
+    } else if (!on && have.length) {
+      await chrome.scripting.unregisterContentScripts({ ids: have });
+    }
+  });
+  c1Queue = p.catch((e) => PerkLog.daily(null, 'warn', 'c1.scripts', e?.message));
+  return p;
+}
+syncCapitalOne().catch(() => {});
+
 chrome.runtime.onInstalled.addListener((details) => {
   soon(500);
   nextMidnight();
@@ -269,10 +313,11 @@ async function maybeShowBox(tabId, url, now = false) {
   boxSeen[site] = 'seen';
   await chrome.storage.session.set({ boxSeen });
 
-  const best = (a, b) =>
-    (a.status === 'added' ? 0 : 1) - (b.status === 'added' ? 0 : 1) ||
-    (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
-  const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi', wellsfargo: 'Wells Fargo' };
+  // Ready to use first (added), then Capital One's link offers (ready once you start from their link),
+  // then not added yet; within each, the best deal on a $100 order.
+  const rank = (o) => (o.status === 'added' ? 0 : o.status === 'link' ? 1 : 2);
+  const best = (a, b) => rank(a) - rank(b) || (PerkOffers.valueAt(b, 100) ?? 0) - (PerkOffers.valueAt(a, 100) ?? 0);
+  const BANK = { chase: 'Chase', amex: 'Amex', citi: 'Citi', wellsfargo: 'Wells Fargo', capitalone: 'Capital One' };
   // "Mark used" in the box sends back a random ref, never the offer's key (which names the card).
   // One ref per offer for as long as Chrome is open (so an older box keeps working), saved one
   // update at a time (two pages loading together don't overwrite each other's refs).
@@ -302,7 +347,10 @@ async function maybeShowBox(tabId, url, now = false) {
     ...(refs.has(o.key) && { ref: refs.get(o.key) }),
     merchant: o.merchant,
     deal: PerkOffers.describe(o),
-    card: shownName(cards[o.cardId], o.cardId),
+    // Capital One online offers: not tied to a card here (sources disagree on that), so the chip
+    // names the bank, and the box says how to use it.
+    ...(o.status === 'link' && { link: true }),
+    card: o.status === 'link' ? 'Capital One' : shownName(cards[o.cardId], o.cardId),
     colors: PerkArt.colors(cards[o.cardId]?.product || cards[o.cardId]?.label, o.bank || cards[o.cardId]?.bank),
     added: o.status === 'added',
     bank: BANK[o.bank || cards[o.cardId]?.bank] || 'your bank',
@@ -312,10 +360,26 @@ async function maybeShowBox(tabId, url, now = false) {
     await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
       func: perkitShowBox,
-      args: [{ site: m.site, open, logo: await logo(), maybe, stores: PerkSites.group(rows).slice(0, 6) }],
+      args: [{ site: m.site, open, logo: await logo(), maybe, fromC1: rows.some((r) => r.link) && (await cameFromC1(tabId)), stores: PerkSites.group(rows).slice(0, 6) }],
     });
   } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
 }
+
+// Was this store tab opened from Capital One Offers (its "Shop now" link)? Then the box says so,
+// instead of "start from Capital One". Needs PerkIt to be allowed on capitaloneoffers.com.
+async function cameFromC1(tabId) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (!Number.isInteger(tab.openerTabId)) return false;
+    const opener = await chrome.tabs.get(tab.openerTabId);
+    return /^https:\/\/capitaloneoffers\.com\//.test(opener.url || '');
+  } catch {
+    return false;
+  }
+}
+
+// Capital One Offers, for "Open Capital One" in the box (you then pick the store's "Shop now" there).
+const C1_URL = 'https://capitaloneoffers.com/feed';
 
 // boxRefs (session storage: random ref -> offer key), changed one update at a time.
 let refQueue = Promise.resolve();
@@ -335,6 +399,7 @@ function withBoxRefs(change) {
 let boxQueue = Promise.resolve();
 async function siteBoxChoice(action, site, tabUrl, ref) {
   if (PerkSites.base(site) !== site) return;
+  if (action === 'openC1') return void chrome.tabs.create({ url: C1_URL });
   if (action === 'used' || action === 'unused') {
     // "Mark used" (or its Undo) on one card's offer, from the box on this store's site.
     const h = PerkSites.host(tabUrl);

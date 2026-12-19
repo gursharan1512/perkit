@@ -75,14 +75,15 @@ const changeFns = [];
 const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
 const sessionBox = sc === 'boxclosed' ? { 'massageenvy.com': 'closed' } : {};
 window.chrome = {
-  permissions: { contains: async () => sc === 'boxoff' || sc === 'boxclosed', request: async () => true, remove: async () => true },
+  permissions: { contains: async () => sc === 'boxoff' || sc === 'boxclosed' || sc === 'c1', // c1 = Capital One allowed, c1off = not yet
+    request: async () => true, remove: async () => true },
   runtime: { sendMessage: async () => {}, getManifest: () => ({ version: '0.6.0' }), getURL: (u) => u.includes('chase') ? 'https://secure.chase.com/favicon.ico' : 'https://www.americanexpress.com/favicon.ico' },
   storage: { session: { get: async () => clone({ boxSeen: sessionBox }), set: async (o) => Object.assign(sessionBox, clone(o.boxSeen)) }, local: {
     get: async (keys) => { const ks = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || {}); const r = {}; ks.forEach((k) => k in store && (r[k] = clone(store[k]))); return r; },
     set: async (o) => { Object.assign(store, clone(o)); const ch = Object.fromEntries(Object.keys(o).map((k) => [k, { newValue: clone(o[k]) }])); changeFns.forEach((f) => f(ch, 'local')); }, remove: async () => {},
   }, onChanged: { addListener(f) { changeFns.push(f); } } },
   tabs: {
-    query: async () => [{ id: 1, url: { empty: 'https://example.com', site: 'https://www.massageenvy.com/spa', boxoff: 'https://www.massageenvy.com/spa', boxclosed: 'https://www.massageenvy.com/spa', maybe: 'https://www.nike.com/t/x', maybetest: 'https://www.nike.com/t/x' }[sc] || 'https://global.americanexpress.com/offers/eligible' }],
+    query: async () => [{ id: 1, url: { empty: 'https://example.com', site: 'https://www.massageenvy.com/spa', boxoff: 'https://www.massageenvy.com/spa', boxclosed: 'https://www.massageenvy.com/spa', maybe: 'https://www.nike.com/t/x', maybetest: 'https://www.nike.com/t/x', c1: 'https://capitaloneoffers.com/feed', c1off: 'https://capitaloneoffers.com/feed' }[sc] || 'https://global.americanexpress.com/offers/eligible' }],
     sendMessage: async (_, m) => m.cmd === 'ping' ? { ok: true, bank: 'amex', onOffersPage: true, running: sc === 'run', version: '0.6.0' } : m.cmd === 'listCards' ? { ok: true, cards: amexCards } : { ok: true },
     create: async () => {},
   },

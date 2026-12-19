@@ -219,4 +219,25 @@ function load(chrome) {
     delete globalThis.PerkLog;
   }
   console.log('ok read-only logged');
+
+  // Capital One (ageOut, made-up offers): 'link' and 'instore' are live; a partial save never ends
+  // anything; an offer not seen for 15 days is ended ('notSeen'), one seen 13 days ago stays.
+  {
+    const plus = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const c5 = makeChrome({ meta: { schemaVersion: 4, banks: [] } }); const P = load(c5);
+    const rec = (id, status) => ({ key: `capitalone|c1|${id}`, bank: 'capitalone', cardId: 'c1', bankOfferId: id, merchant: id, deal: '2% back', status, ageOut: true });
+    await P.applyScan({ bank: 'capitalone', cardId: 'c1', records: [rec('a', 'link'), rec('b', 'instore'), rec('old', 'link'), rec('mid', 'link')], complete: false });
+    assert.equal(P.isLive(rec('a', 'link')), true); assert.equal(P.isLive(rec('b', 'instore')), true);
+    const d = c5._data()['offers:capitalone'];
+    d['capitalone|c1|old'].lastSeenAt = plus(-15); d['capitalone|c1|mid'].lastSeenAt = plus(-13);
+    await P.applyScan({ bank: 'capitalone', cardId: 'c1', records: [rec('a', 'link')], complete: false });
+    const after = c5._data()['offers:capitalone'];
+    assert.equal(after['capitalone|c1|b'].status, 'instore', 'not seen today, partial save: kept');
+    assert.equal(after['capitalone|c1|mid'].status, 'link', 'seen 13 days ago: kept');
+    assert.equal(after['capitalone|c1|old'].status, 'ended'); assert.equal(after['capitalone|c1|old'].endReason, 'notSeen');
+    // Other banks' offers without an end date never age out
+    const t = P.tidy({ x: { status: 'available', lastSeenAt: plus(-90) } });
+    assert.equal(t.x.status, 'available');
+  }
+  console.log('ok capital one age-out');
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

@@ -1,5 +1,7 @@
 // Banks PerkIt supports, for the popup. Adding a bank = a file in src/banks/,
 // an entry here, and a content_scripts entry in manifest.json.
+// saveOnly (Capital One): PerkIt only saves its offers (nothing to add); its page scripts are
+// registered by src/background.js once you allow capitaloneoffers.com (permission: PerkBanks.C1).
 
 const PerkBanks = {
   chase: {
@@ -36,7 +38,16 @@ const PerkBanks = {
     fast: true, // has Fast mode (src/banks/wellsfargo.js step_fastAdd)
     orderHint: '',
   },
+  capitalone: {
+    id: 'capitalone',
+    name: 'Capital One',
+    offersUrl: 'https://capitaloneoffers.com/feed',
+    matches: (host) => host === 'capitaloneoffers.com',
+    saveOnly: true,
+    orderHint: '',
+  },
 };
+Object.defineProperty(PerkBanks, 'C1', { value: { origins: ['https://capitaloneoffers.com/*'] } }); // not a bank (not listed)
 
 PerkBanks.forUrl = (url) => {
   try {
