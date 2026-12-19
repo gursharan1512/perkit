@@ -7,6 +7,7 @@ const cards = {
   'amex-22004': { id: 'amex-22004', bank: 'amex', label: 'Blue Cash Everyday® …22004', product: 'Blue Cash Everyday®', last4: '22004' },
   'chase-3333': { id: 'chase-3333', bank: 'chase', label: 'Freedom Unlimited …3333', product: 'Freedom Unlimited', last4: '3333' },
   'chase-5555': { id: 'chase-5555', bank: 'chase', label: 'Prime Visa …5555', product: 'Prime Visa', last4: '5555' },
+  'capitalone-7777': { id: 'capitalone-7777', bank: 'capitalone', label: 'Savor …7777', product: 'Savor', last4: '7777' },
 };
 const off = (merchant, cardId, status, deal, minSpend, max, exp, est) => ({ merchant, cardId, status, deal, terms: { minSpend, maxReward: max }, expiry: { date: d(exp), source: est ? 'daysLeft' : 'exact' } });
 const offers = {};
@@ -28,6 +29,9 @@ const offers = {};
   off('Levi\'s', 'amex-22004', 'added', 'Earn $35 back', 175, null, 80),
   off('Levi\'s', 'chase-3333', 'added', 'Earn $35 back', 175, null, 80),
   off('Levi\'s', 'chase-5555', 'added', 'Earn $35 back', 175, null, 80),
+  // Capital One (saved from its page): online 'link' and in-store 'instore'; in My offers when you search (?s=c1search)
+  { merchant: 'Nordstrom Rack', bank: 'capitalone', cardId: 'capitalone-7777', status: 'link', deal: 'Up to 6% back', ageOut: true, lastSeenAt: d(0) },
+  { merchant: 'Nordstrom Rack', bank: 'capitalone', cardId: 'capitalone-7777', status: 'instore', deal: '5% back', ageOut: true, lastSeenAt: d(0), terms: { channel: 'in-store' } },
 ].forEach((o, i) => (offers['k' + i] = { ...o, key: 'k' + i }));
 offers.k3.bankSite = 'massageenvy.com';
 // schema 4: one cards/offers list per bank
@@ -142,3 +146,8 @@ window.addEventListener('load',()=>setTimeout(async()=>{ if(sc!=='boxclosed') re
   $('boxOn').click(); await new Promise(r=>setTimeout(r,400));
   res.push('session after:'+JSON.stringify(sessionBox)); document.title=res.join(' ;; ');
 },800));
+
+// ?s=c1search: My offers, searching "nordstrom": Capital One's online and in-store rows after the added ones
+window.addEventListener('load',()=>setTimeout(()=>{ if(sc!=='c1search') return;
+  document.getElementById('tabList').click(); const s=document.getElementById('search'); s.value='nordstrom'; s.dispatchEvent(new Event('input'));
+},600));

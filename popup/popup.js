@@ -569,6 +569,11 @@ function offerItem(o, cards, also = [], mark = null) {
   li.querySelector('.deal').textContent = PerkOffers.describe(o);
   paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
   li.querySelector('.cn').textContent = PerkOffers.cardName(card?.product || PerkStore.parseCardLabel(full).product || full);
+  // Capital One: nothing to add. Online offers aren't tied to one card here; say how to use each.
+  if (o.status === 'link') {
+    li.querySelector('.cn').textContent = 'Capital One';
+    li.querySelector('.deal').textContent += ' · online: start from Capital One, buy in that tab';
+  } else if (o.status === 'instore') li.querySelector('.deal').textContent += ' · in store: activate it on Capital One first';
   if (also.length) {
     // Two cards, then "+N" (click for the rest): each offer stays one line of cards.
     const row = document.createElement('span');
@@ -718,7 +723,9 @@ const rowButton = (text, onclick) => {
 function groupOffers(offers) {
   const by = new Map();
   for (const o of offers) {
-    const k = [o.merchantKey || PerkOffers.merchantKey(o.merchant), PerkOffers.describe(o), o.expiry?.date || ''].join('|');
+    // Capital One's online and in-store offer for one store are two rows (used differently).
+    const how = o.status === 'link' || o.status === 'instore' ? o.status : '';
+    const k = [o.merchantKey || PerkOffers.merchantKey(o.merchant), PerkOffers.describe(o), o.expiry?.date || '', how].join('|');
     if (!by.has(k)) by.set(k, []);
     const g = by.get(k);
     if (!g.some((x) => x.cardId === o.cardId)) g.push(o);
@@ -739,12 +746,18 @@ async function renderList() {
   const usedList = addedLive.filter(isUsed);
   // The same offer on several cards (same store, deal and end date) is one row with every card.
   const groups = groupOffers(addedLive.filter((o) => !isUsed(o)));
-  const hit = (g) => !q || g.some((o) => [o.merchant, o.deal, PerkOffers.describe(o), fullName(o)].join(' ').toLowerCase().includes(q));
+  const hit = (g) => !q || g.some((o) => [o.merchant, o.deal, PerkOffers.describe(o), fullName(o), bankName(o.bank || cards[o.cardId]?.bank)].join(' ').toLowerCase().includes(q));
   const list = groups.filter(hit).sort((a, b) => byExpiry(a[0], b[0]));
   const usedGroups = showUsed ? groupOffers(usedList).filter(hit).sort((a, b) => byExpiry(a[0], b[0])) : [];
+  // Capital One offers (saved from its page, nothing to add): many, so they show when you search.
+  const c1Live = live.filter((o) => o.status === 'link' || o.status === 'instore');
+  const c1Groups = q ? groupOffers(c1Live).filter(hit) : [];
+  $('c1Line').hidden = !!q || !c1Live.length;
+  $('c1Line').textContent = `${groupOffers(c1Live).length} saved Capital One offers show when you search.`;
 
   $('list').replaceChildren(
     ...list.map(([o, ...also]) => offerItem(o, cards, also, 'used')),
+    ...c1Groups.map(([o, ...also]) => offerItem(o, cards, also)),
     ...usedGroups.map(([o, ...also]) => {
       const li = offerItem(o, cards, also, 'unused');
       li.classList.add('used');
@@ -758,7 +771,7 @@ async function renderList() {
   const added = groups.map((g) => g[0]); // offers, not cards
   $('count').textContent = added.length || '';
   renderSummary(added);
-  $('empty').hidden = list.length + usedGroups.length > 0;
+  $('empty').hidden = list.length + usedGroups.length + c1Groups.length > 0;
   $('empty').querySelector('p').textContent = q ? 'Nothing matches your search.' : 'No offers here yet.';
   return live.length;
 }
