@@ -2,6 +2,18 @@
 
 Not part of the extension (not listed in manifest.json). No real personal data here: test data is made up.
 
+## End to end (run before every hand-over)
+```
+node dev/tests/e2e/run.mjs [folder for screenshots]
+```
+The real extension in a throwaway headless Chrome, with made-up offers of every kind (added on one
+or two cards, not added, used, ended, no website, Capital One online and in-store). It saves offers
+from a fake Capital One page with PerkIt's real scripts, then checks every place you'd look: My
+offers (list, count, search by store, bank and card), My cards, the Add offers tiles, the popup on a
+bank page and on a store site, the icon on store sites, and the box on store pages (its text, read
+through DevTools). Prints each check and "E2E: N passed, M failed"; screenshots for a look by eye.
+A new bank or kind of offer: add it to the made-up data and to the checks.
+
 ## Unit tests (Node)
 ```
 node dev/tests/storage.test.js src/storage.js

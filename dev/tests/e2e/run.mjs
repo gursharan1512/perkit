@@ -1,0 +1,279 @@
+// PerkIt end to end: the real extension in a throwaway headless Chrome, with made-up offers.
+// Checks every place you'd look for an offer, the way you'd use PerkIt:
+//   - a bank page saves offers (fake Capital One Offers page, PerkIt's real scripts)
+//   - My offers: the list, its count, search (by store, bank, card), used and ended offers hidden
+//   - My cards: every bank and card
+//   - Add offers: every bank's tile
+//   - the popup on a bank page (Capital One view)
+//   - store websites: the icon number, the box on the page (and its text), the popup's store section
+// Run from the PerkIt folder:  node dev/tests/e2e/run.mjs [folder for screenshots]
+// Prints each check, then "E2E: N passed, M failed". Exit code 1 if any failed.
+// Chrome 137+ ignores --load-extension, so this loads PerkIt through the DevTools pipe, from a copy
+// whose manifest already has all-sites access (only a person can grant it in Chrome's prompt).
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, cpSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const ROOT = process.cwd();
+const OUT = resolve(process.argv[2] || mkdtempSync(join(tmpdir(), 'perkit-e2e-out-')));
+const tmp = mkdtempSync(join(tmpdir(), 'perkit-e2e-'));
+const ext = join(tmp, 'ext');
+cpSync(ROOT, ext, { recursive: true, filter: (p) => !/\/(dev|\.git)(\/|$)/.test(p.slice(ROOT.length)) });
+const man = JSON.parse(readFileSync(join(ext, 'manifest.json'), 'utf8'));
+man.host_permissions = [...man.host_permissions, 'https://*/*', 'http://*/*'];
+writeFileSync(join(ext, 'manifest.json'), JSON.stringify(man));
+execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(tmp, 'k.pem'), '-out', join(tmp, 'c.pem'), '-days', '1', '-subj', '/CN=test'], { stdio: 'ignore' });
+const PORT = 8453;
+const srv = spawn('python3', ['-I', join(ROOT, 'dev/tests/e2e/serve.py'), join(tmp, 'c.pem'), join(tmp, 'k.pem'), String(PORT)], { stdio: 'ignore' });
+
+const ch = spawn(
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ['--headless=new', `--user-data-dir=${join(tmp, 'profile')}`, '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', `--host-resolver-rules=MAP * 127.0.0.1:${PORT}`, '--ignore-certificate-errors', '--window-size=1200,760', 'about:blank'],
+  { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] }
+);
+const out = ch.stdio[3], inp = ch.stdio[4];
+let buf = '';
+const waiters = new Map();
+let id = 0;
+inp.on('data', (d) => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf('\0')) >= 0) {
+    const m = JSON.parse(buf.slice(0, i));
+    buf = buf.slice(i + 1);
+    if (m.id && waiters.has(m.id)) (waiters.get(m.id)(m), waiters.delete(m.id));
+  }
+});
+const send = (method, params = {}, sessionId) =>
+  new Promise((r) => {
+    const n = ++id;
+    waiters.set(n, r);
+    out.write(JSON.stringify({ id: n, method, params, ...(sessionId && { sessionId }) }) + '\0');
+  });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ev = async (sid, expr, userGesture = false) => {
+  const r = (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture }, sid)).result;
+  if (r?.exceptionDetails) throw new Error(`${expr.slice(0, 60)}: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
+  return r?.result?.value;
+};
+const results = [];
+const check = (name, ok, got) => {
+  results.push({ name, ok: !!ok });
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `  (got: ${JSON.stringify(got)})`}`);
+};
+const finish = (code) => {
+  try { ch.kill(); srv.kill(); rmSync(tmp, { recursive: true, force: true }); } catch {}
+  process.exit(code);
+};
+setTimeout(() => (console.log('E2E: timed out'), finish(1)), 240000);
+
+// ---------- made-up data: every kind of offer ----------
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const cards = {
+  'cards:chase': { 'chase-1111': { id: 'chase-1111', bank: 'chase', label: 'Freedom Unlimited …1111', product: 'Freedom Unlimited', last4: '1111' } },
+  'cards:amex': {
+    'amex-11001': { id: 'amex-11001', bank: 'amex', label: 'Gold Card …11001', product: 'Gold Card', last4: '11001' },
+    'amex-22002': { id: 'amex-22002', bank: 'amex', label: 'Blue Cash Everyday® …22002', product: 'Blue Cash Everyday®', last4: '22002' },
+  },
+  'cards:citi': { 'citi-3333': { id: 'citi-3333', bank: 'citi', label: 'Custom Cash …3333', product: 'Custom Cash', last4: '3333' } },
+  'cards:wellsfargo': { 'wellsfargo-card': { id: 'wellsfargo-card', bank: 'wellsfargo', label: 'Wells Fargo card', product: 'Wells Fargo card' } },
+};
+const o = (bank, cardId, id, merchant, status, deal, extra = {}) => ({ key: `${bank}|${cardId}|${id}`, bank, cardId, bankOfferId: id, merchant, status, deal, firstSeenAt: day(-3), lastSeenAt: day(0), ...extra });
+const list = [
+  o('chase', 'chase-1111', 'A1', 'Store Alpha', 'added', '$10 cash back', { bankSite: 'alphaone.com', expiry: { date: day(30), source: 'exact' }, terms: { minSpend: 50 } }),
+  o('chase', 'chase-1111', 'B1', 'Store Beta', 'available', '5% cash back', { bankSite: 'betatwo.com', expiry: { date: day(20), source: 'exact' } }),
+  o('amex', 'amex-11001', 'G1', 'Store Gamma', 'added', 'Earn $15 back', { bankSite: 'gammathree.com', expiry: { date: day(40), source: 'exact' }, terms: { minSpend: 75 } }),
+  o('amex', 'amex-22002', 'G2', 'Store Gamma', 'added', 'Earn $15 back', { bankSite: 'gammathree.com', expiry: { date: day(40), source: 'exact' }, terms: { minSpend: 75 } }),
+  o('amex', 'amex-11001', 'D1', 'Store Delta', 'added', 'Earn $5 back', { bankSite: 'deltafour.com', expiry: { date: day(10), source: 'exact' } }), // marked used
+  o('citi', 'citi-3333', 'E1', 'Store Epsilon', 'added', '$20 cash back', { bankSite: 'epsilonfive.com', expiry: { date: day(-2), source: 'exact' } }), // ended
+  o('wellsfargo', 'wellsfargo-card', 'Z1', 'Store Zeta', 'added', '10% cash back', { expiry: { date: day(25), source: 'exact' } }), // no website known
+];
+const offers = {};
+for (const x of list) (offers[`offers:${x.bank}`] ||= {})[x.key] = x;
+const seed = { meta: { schemaVersion: 4, banks: [] }, prefs: { siteBox: true }, ...cards, ...offers, usedOffers: { 'amex|amex-11001|D1': day(10) } };
+
+// ---------- helpers ----------
+const target = async (url, background = false) => {
+  const { targetId } = (await send('Target.createTarget', { url, background })).result;
+  const sid = (await send('Target.attachToTarget', { targetId, flatten: true })).result.sessionId;
+  return { targetId, sid };
+};
+const close = (t) => send('Target.closeTarget', { targetId: t.targetId });
+const shot = async (t, file) => {
+  const png = (await send('Page.captureScreenshot', { format: 'png' }, t.sid)).result?.data;
+  if (png) writeFileSync(join(OUT, file), Buffer.from(png, 'base64'));
+};
+// Text of PerkIt's box on a store page (it's in a closed shadow root: DevTools can still read it).
+const boxText = async (t) => {
+  await send('DOM.enable', {}, t.sid);
+  const { root } = (await send('DOM.getDocument', { depth: -1, pierce: true }, t.sid)).result;
+  let box = null;
+  const find = (n) => {
+    if (box) return;
+    if (n.attributes && n.attributes[n.attributes.indexOf('id') + 1] === 'perkit-site-box' && n.attributes.includes('id')) box = n;
+    for (const k of [...(n.children || []), ...(n.shadowRoots || [])]) find(k);
+  };
+  find(root);
+  if (!box) return null;
+  const parts = [];
+  const walk = (n) => {
+    if (n.nodeType === 3) parts.push(n.nodeValue);
+    if (n.nodeName === 'STYLE') return;
+    for (const k of [...(n.shadowRoots || []), ...(n.children || [])]) walk(k);
+  };
+  walk(box);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+};
+// The popup, as a tab behind the active one (so "the tab you're on" is that one).
+const popup = async () => {
+  const t = await target(`chrome-extension://${extId}/popup/popup.html`, true);
+  await sleep(1500);
+  return t;
+};
+const rows = (t) => ev(t.sid, `[...document.querySelectorAll('#list > li.offer')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim())`);
+const search = async (t, q) => {
+  await ev(t.sid, `(() => { const s = document.getElementById('search'); s.value = ${JSON.stringify(q)}; s.dispatchEvent(new Event('input')); })()`);
+  await sleep(400);
+  return rows(t);
+};
+const has = (arr, ...words) => (arr || []).some((r) => words.every((w) => r.includes(w)));
+
+// ---------- run ----------
+await sleep(1500);
+const extId = (await send('Extensions.loadUnpacked', { path: ext })).result?.id;
+if (!extId) (console.log('E2E: could not load PerkIt'), finish(1));
+await sleep(2500);
+const swT = (await send('Target.getTargets')).result.targetInfos.find((x) => x.type === 'service_worker' && x.url.includes(extId));
+const sw = (await send('Target.attachToTarget', { targetId: swT.targetId, flatten: true })).result.sessionId;
+// Close the welcome page a first install opens.
+for (const t of (await send('Target.getTargets')).result.targetInfos) if (t.url.includes('/welcome/')) await send('Target.closeTarget', { targetId: t.targetId });
+await ev(sw, `chrome.storage.local.clear().then(() => chrome.storage.local.set(${JSON.stringify(seed)})).then(() => 'set')`);
+await sleep(5000); // icon rules are rebuilt a few seconds after offers change
+
+// 1. A bank page saves its offers (Capital One Offers: PerkIt's registered scripts, the page's own requests)
+const regs = await ev(sw, `chrome.scripting.getRegisteredContentScripts().then((r) => r.map((x) => x.id))`);
+check('Capital One: page scripts registered when allowed', regs?.includes('perkit-c1') && regs?.includes('perkit-c1-page'), regs);
+const c1 = await target('https://capitaloneoffers.com/feed');
+await sleep(5000);
+const saved = await ev(sw, `chrome.storage.local.get(['offers:capitalone', 'cards:capitalone']).then((s) => ({ offers: Object.values(s['offers:capitalone'] || {}), cards: Object.values(s['cards:capitalone'] || {}).map((c) => c.label), raw: JSON.stringify(s) }))`);
+check('Capital One: saves all offers from both pages of its list', saved?.offers?.length === 6, saved?.offers?.length);
+check('Capital One: card name read from the page', saved?.cards?.join() === 'Savor …1234', saved?.cards);
+check('Capital One: online = link, in-store = instore', saved?.offers?.filter((x) => x.status === 'link').length === 4 && saved?.offers?.filter((x) => x.status === 'instore').length === 2, saved?.offers?.map((x) => x.status));
+check('Capital One: no account fields or offer ids kept', !/SECRET|IDID/.test(saved?.raw || ''), 'leak');
+const self = await ev(c1.sid, `new Promise((res) => { document.addEventListener('perkit:self-check-result', (e) => res(JSON.parse(e.detail)), { once: true }); document.dispatchEvent(new CustomEvent('perkit:self-check')); setTimeout(() => res(null), 3000); })`);
+check('Capital One: self-check answers', self?.seen === 6 && self?.online === 4 && self?.inStore === 2, self);
+
+// 2. The popup on that bank page
+let p = await popup();
+const c1View = await ev(p.sid, `({ shown: !document.getElementById('c1Box').hidden, text: document.getElementById('c1Text').textContent, allow: !document.getElementById('c1Allow').hidden, buttons: !document.getElementById('buttons').hidden })`);
+check('Popup on Capital One: its own view, no Add buttons', c1View?.shown && !c1View?.buttons && !c1View?.allow, c1View);
+check('Popup on Capital One: says what was saved', /Saved 4 online and 2 in-store offers/.test(c1View?.text || ''), c1View?.text);
+await shot(p, 'popup-capitalone.png');
+await close(p);
+
+// 3. My offers (popup on a page that isn't a bank or store)
+const blank = await target('https://www.nothing-here.com/');
+await sleep(2500);
+p = await popup();
+await ev(p.sid, `document.getElementById('tabList').click()`);
+await sleep(600);
+let r = await rows(p);
+check('My offers: added offers listed', has(r, 'Store Alpha') && has(r, 'Store Gamma') && has(r, 'Store Zeta'), r);
+check('My offers: same offer on 2 cards is one row', r?.filter((x) => x.includes('Store Gamma')).length === 1 && has(r, 'Store Gamma', 'Gold Card', 'Blue Cash'), r);
+check('My offers: not-added, used and ended offers not listed', !has(r, 'Store Beta') && !has(r, 'Store Delta') && !has(r, 'Store Epsilon'), r);
+check('My offers: Capital One offers not in the plain list', !has(r, 'Store A '), r);
+const count = await ev(p.sid, `document.getElementById('count').textContent`);
+check('My offers: tab count = rows', count === String(r?.length), { count, rows: r?.length });
+const c1Line = await ev(p.sid, `document.getElementById('c1Line').hidden ? null : document.getElementById('c1Line').textContent`);
+check('My offers: says Capital One offers show when you search', /^6 saved Capital One offers/.test(c1Line || ''), c1Line);
+const usedLine = await ev(p.sid, `document.getElementById('usedLine').hidden ? null : document.getElementById('usedText').textContent`);
+check('My offers: says 1 used offer is hidden', /^1 used offer/.test(usedLine || ''), usedLine);
+await shot(p, 'popup-myoffers.png');
+r = await search(p, 'store b');
+check('Search "store b": Capital One online and in-store rows, with how to use them', r?.length === 2 && has(r, 'Store B', 'online: start from Capital One') && has(r, 'Store B', 'in store: activate'), r);
+r = await search(p, 'gamma');
+check('Search "gamma": Amex row and Capital One row', r?.length === 2 && has(r, 'Store Gamma', 'Gold Card') && has(r, 'Store Gamma', 'Capital One'), r);
+r = await search(p, 'capital one');
+check('Search by bank name "capital one": all 6', r?.length === 6, r?.length);
+r = await search(p, 'custom cash');
+check('Search by card name: ended Citi offer not shown', r?.length === 0, r);
+const empty = await ev(p.sid, `document.getElementById('empty').hidden ? null : document.getElementById('empty').textContent.trim()`);
+check('Search with no results says so', /Nothing matches/.test(empty || ''), empty);
+r = await search(p, 'freedom');
+check('Search by card name "freedom": Chase row', r?.length === 1 && has(r, 'Store Alpha'), r);
+await search(p, 'store');
+await shot(p, 'popup-search.png');
+
+// 4. My cards
+await ev(p.sid, `document.getElementById('tabCards').click()`);
+await sleep(600);
+const myCards = await ev(p.sid, `[...document.querySelectorAll('#myCards .bank-group')].map((g) => g.textContent.replace(/\\s+/g, ' ').trim())`);
+for (const [bank, card] of [['Chase', 'Freedom Unlimited'], ['American Express', 'Gold Card'], ['Citi', 'Custom Cash'], ['Wells Fargo', 'Wells Fargo card'], ['Capital One', 'Savor']]) {
+  check(`My cards: ${bank} with ${card}`, has(myCards, bank, card), myCards);
+}
+check('My cards: Capital One card says how many offers are saved', has(myCards, 'Savor', '6 offers saved'), myCards);
+check('My cards: other cards say how many are added', has(myCards, 'Gold Card', '2 offers added') && has(myCards, 'Freedom Unlimited', '1 offer added'), myCards);
+await shot(p, 'popup-mycards.png');
+
+// 5. Add offers: a tile for every bank
+await ev(p.sid, `document.getElementById('tabAdd').click()`);
+await sleep(600);
+const tiles = await ev(p.sid, `document.getElementById('openBanks').textContent.replace(/\\s+/g, ' ')`);
+for (const b of ['Chase', 'Amex', 'Citi', 'Wells Fargo', 'Capital One']) check(`Add offers: ${b} tile`, (tiles || '').includes(b), tiles);
+await close(p);
+await close(blank);
+
+// 6. Store websites: icon number, box on the page and its text
+const rules = await ev(sw, `new Promise((res) => chrome.declarativeContent.onPageChanged.getRules(undefined, (r) => res(r.flatMap((x) => x.conditions.map((c) => c.pageUrl?.hostEquals)).filter(Boolean))))`);
+for (const s of ['alphaone.com', 'gammathree.com', 'storebbb.com', 'storeaaa.com', 'betatwo.com']) check(`Icon lights up on ${s}`, rules?.includes(s), rules);
+for (const s of ['coffeeplace.com', 'deltafour.com', 'epsilonfive.com']) check(`Icon stays plain on ${s} (in-store only / used / ended)`, rules && !rules.includes(s), rules);
+
+const store = async (url, file) => {
+  const t = await target(url);
+  await sleep(3500);
+  const text = await boxText(t);
+  await shot(t, file);
+  return { t, text };
+};
+let s = await store('https://www.gammathree.com/', 'box-gamma.png');
+check('Box on gammathree.com: Amex cards and a Capital One row', /Store Gamma/.test(s.text || '') && /Gold Card/.test(s.text) && /Capital One/.test(s.text), s.text);
+check('Box: Capital One row says start from Capital One, with the warning', /start (from )?there|Start from Capital One/.test(s.text || '') && !/You came from/.test(s.text || '') && /Open Capital One/.test(s.text) && /Rakuten, Honey/.test(s.text), s.text);
+await close(s.t);
+s = await store('https://www.alphaone.com/', 'box-alpha.png');
+check('Box on alphaone.com: Chase card', /Store Alpha/.test(s.text || '') && /Freedom Unlimited/.test(s.text), s.text);
+await close(s.t);
+s = await store('https://www.betatwo.com/', 'box-beta.png');
+check('Box on betatwo.com: not added yet, add it on Chase first', /Not added yet/.test(s.text || '') && /Chase/.test(s.text), s.text);
+await close(s.t);
+s = await store('https://www.nothing-here.com/', 'box-none.png');
+check('No box on a site without offers', s.text === null, s.text);
+await close(s.t);
+// A store opened from the Capital One page (its "Shop now" opens a new tab)
+await ev(c1.sid, `window.open('https://www.storeddd.com/', '_blank'), true`, true);
+await sleep(4000);
+const opened = (await send('Target.getTargets')).result.targetInfos.find((x) => x.url.startsWith('https://www.storeddd.com/'));
+if (opened) {
+  const t = { targetId: opened.targetId, sid: (await send('Target.attachToTarget', { targetId: opened.targetId, flatten: true })).result.sessionId };
+  const text = await boxText(t);
+  check('Box on a store opened from Capital One: asks if it came from "Shop now"', /Came here from "Shop now" on Capital One\?/.test(text || ''), text);
+  await shot(t, 'box-from-c1.png');
+  await close(t);
+} else check('Box on a store opened from Capital One', false, 'tab not opened');
+
+// 7. The popup on a store site, with the box turned off: its store section
+await ev(sw, `chrome.storage.local.get('prefs').then(({ prefs }) => chrome.storage.local.set({ prefs: { ...prefs, siteBox: false } }))`);
+const st = await target('https://www.gammathree.com/');
+await sleep(2500);
+p = await popup();
+const site = await ev(p.sid, `({ shown: !document.getElementById('siteBox').hidden, rows: [...document.querySelectorAll('#siteList li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()) })`);
+check('Popup on gammathree.com (box off): store section shown', site?.shown, site);
+check('Popup store section: Amex row and Capital One row with how to use it', has(site?.rows, 'Store Gamma', 'Gold Card') && has(site?.rows, 'Store Gamma', 'start from Capital One'), site?.rows);
+await shot(p, 'popup-store.png');
+await close(p);
+await close(st);
+await close(c1);
+
+const failed = results.filter((x) => !x.ok).length;
+console.log(`E2E: ${results.length - failed} passed, ${failed} failed. Screenshots: ${OUT}`);
+finish(failed ? 1 : 0);

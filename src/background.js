@@ -365,8 +365,8 @@ async function maybeShowBox(tabId, url, now = false) {
   } catch {} // pages Chrome doesn't let extensions touch (Web Store, settings)
 }
 
-// Was this store tab opened from Capital One Offers (its "Shop now" link)? Then the box says so,
-// instead of "start from Capital One". Needs PerkIt to be allowed on capitaloneoffers.com.
+// Was this store tab opened while on Capital One Offers (maybe its "Shop now" link, maybe a new tab
+// you typed in: Chrome doesn't say)? The box then asks. Needs PerkIt to be allowed on capitaloneoffers.com.
 async function cameFromC1(tabId) {
   try {
     const tab = await chrome.tabs.get(tabId);

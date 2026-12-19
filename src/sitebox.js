@@ -288,13 +288,12 @@ function perkitShowBox(data) {
           const cards = el('div', 'cards');
           cards.append(...left.map(chip));
           const how = el('div', 'how');
-          if (data.fromC1) how.append(el('div', '', 'You came from Capital One: buy in this tab today.'));
-          else {
-            how.append(el('div', '', 'Start from Capital One, then buy in that tab today.'));
-            const go = button('go', 'Open Capital One');
-            go.onclick = () => tell('openC1');
-            how.append(go);
-          }
+          // fromC1 = opened while on Capital One. Chrome can't tell PerkIt if that was its "Shop now"
+          // link or a new tab you typed in, so this never says the offer is already set up.
+          how.append(el('div', '', data.fromC1 ? 'Came here from "Shop now" on Capital One? Then buy in this tab today. If not, start there.' : 'Start from Capital One, then buy in that tab today.'));
+          const go = button('go', 'Open Capital One');
+          go.onclick = () => tell('openC1');
+          how.append(go);
           how.append(el('div', 'tip', 'Rakuten, Honey, Capital One Shopping or an ad blocker can stop it counting.'));
           li.append(cards, how);
           return;

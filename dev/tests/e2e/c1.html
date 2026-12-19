@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Capital One Offers (fake)</title></head><body>
+<!-- Fake Capital One Offers page (made-up offers): the card name at the top, then it loads its
+     offer list, and a second page as when you scroll. PerkIt's real scripts run here. -->
+<header><span>Savor...1234</span></header>
+<main id="grid">Loading…</main>
+<script>
+  const load = (u) => fetch(u, { headers: { Accept: 'application/json' } }).then((r) => r.json()).then((j) => {
+    document.getElementById('grid').textContent = '';
+    for (const o of j.data) document.getElementById('grid').append(Object.assign(document.createElement('div'), { textContent: `${o.merchantDisplayName}: ${o.buttonText}` }));
+  });
+  load('/feed/REF1?numberOfColumnsInGrid=5&viewInstanceId=v1').then(() => setTimeout(() => load('/feed/REF1?numberOfColumnsInGrid=5&cursor=NEXT'), 500));
+</script></body></html>

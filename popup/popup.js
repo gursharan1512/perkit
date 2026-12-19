@@ -1248,6 +1248,7 @@ function myCardRow(c) {
   else if (c.kind === 'account') sub.push('Account');
   if (!c.active) sub.push(notSeenText(c));
   else if (c.addedCount) sub.push(`${c.addedCount} offer${c.addedCount === 1 ? '' : 's'} added`);
+  else if (c.savedCount) sub.push(`${c.savedCount} offer${c.savedCount === 1 ? '' : 's'} saved`);
   if (c.hidden) sub.push('Hidden');
   li.querySelector('.card-sub').textContent = sub.join(' · ');
 

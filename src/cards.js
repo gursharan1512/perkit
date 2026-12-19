@@ -53,8 +53,11 @@ const PerkCards = {
 
   build({ cards = {}, cardsCache = {}, manualCards = {}, cardSettings = {}, offers = {}, today, isLive }) {
     const added = {};
+    const saved = {}; // Capital One: offers saved from its page (nothing is added there)
     for (const o of Object.values(offers)) {
-      if (o.status === 'added' && (!isLive || isLive(o, today))) added[o.cardId] = (added[o.cardId] || 0) + 1;
+      if (isLive && !isLive(o, today)) continue;
+      if (o.status === 'added') added[o.cardId] = (added[o.cardId] || 0) + 1;
+      if (o.status === 'link' || o.status === 'instore') saved[o.cardId] = (saved[o.cardId] || 0) + 1;
     }
     const menu = (bank) => (cardsCache && !cardsCache.cards && cardsCache[bank]?.cards) || null;
     const parse = (label) => {
@@ -77,6 +80,7 @@ const PerkCards = {
         ending: c.last4 || p.ending,
         lastSeenAt: c.lastSeenAt || null,
         addedCount: added[c.id] || 0,
+        savedCount: saved[c.id] || 0,
       };
       const list = menu(c.bank);
       // Gone from the bank's card menu (closed or removed): keep it, but mark it.
