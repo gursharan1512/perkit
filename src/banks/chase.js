@@ -610,12 +610,14 @@
   async function step_fastCheck(ctx, card, api, run) {
     const sent = run.fastSent;
     if (!sent || sent.card !== card.label) return;
-    run.fastSent = undefined;
+    // Signed out on the reload (Chase does that): the run keeps fastSent and checks these after you sign in.
     await api.checkpoint(ctx, card);
     const list = () => pageData.get(sent.account);
     await waitFor(() => sent.ids.every((id) => list()?.has(id)), 20000);
     let ok = 0;
-    for (const id of sent.ids) {
+    const ids = [...sent.ids];
+    for (const id of ids) {
+      sent.ids = sent.ids.filter((x) => x !== id); // crossed off before it's counted (recordAdded saves the run): never counted twice
       const o = list()?.get(id);
       if (o?.status !== 'ACTIVATED') continue;
       const f = PerkChaseData.fields(o, PerkStore.ymd());
@@ -624,8 +626,9 @@
       await api.recordAdded(card, { ...base, bankOfferId: id, merchant: o.merchant || base.merchant, status: 'added', ...(f.reward && { reward: f.reward }), ...(f.expiry && { expiry: f.expiry }), ...(f.site && { bankSite: f.site }), ...(f.category && { bankCategory: f.category }), terms: f.terms }, run);
       ok++;
     }
-    if (ok < sent.ids.length) run.fastOff = card.label; // Chase didn't take some: the add step clicks them
-    await api.fastNote(ctx, (ok < sent.ids.length ? `Chase took ${ok} of ${sent.ids.length}` : `ok ${ok}`) + skipText(sent.skip));
+    run.fastSent = undefined;
+    if (ok < ids.length) run.fastOff = card.label; // Chase didn't take some: the add step clicks them
+    await api.fastNote(ctx, (ok < ids.length ? `Chase took ${ok} of ${ids.length}` : `ok ${ok}`) + skipText(sent.skip));
   }
 
   // { 'not in data': 1 } -> "; left 1 not in data"

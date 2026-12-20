@@ -1,5 +1,13 @@
-// PerkIt end to end: the real extension in a throwaway headless Chrome, with made-up offers.
-// Checks every place you'd look for an offer, the way you'd use PerkIt:
+// PerkIt end to end: the real extension in a throwaway headless Chrome, with made-up offers, on
+// fake bank and store websites served at their real addresses (server.mjs; pages/).
+// Part 1, as a new user, each bank's whole run, the way you'd use PerkIt:
+//   - Chase: popup → Add all offers (Fast mode) → Chase signs you out partway → you sign in → it finishes
+//   - Amex: the new-offers box on Amex's page → Add (Fast mode)
+//   - Citi: popup → Add (Fast mode), Citi's add service is down → PerkIt clicks instead
+//   - Wells Fargo: popup → Add (Fast mode)
+//   each: what the bank's server got (adds, clicks, bad requests), the run's message, the popup after
+//   (My offers, search, My cards) and the store box for that bank's offers
+// Part 2, with made-up offers of every kind, every place you'd look for an offer:
 //   - a bank page saves offers (fake Capital One Offers page, PerkIt's real scripts)
 //   - My offers: the list, its count, search (by store, bank, card), used and ended offers hidden
 //   - My cards: every bank and card
@@ -11,12 +19,14 @@
 // Chrome 137+ ignores --load-extension, so this loads PerkIt through the DevTools pipe, from a copy
 // whose manifest already has all-sites access (only a person can grant it in Chrome's prompt).
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, cpSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { start as startServer, banks, reset as resetBanks } from './server.mjs';
 
 const ROOT = process.cwd();
 const OUT = resolve(process.argv[2] || mkdtempSync(join(tmpdir(), 'perkit-e2e-out-')));
+mkdirSync(OUT, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'perkit-e2e-'));
 const ext = join(tmp, 'ext');
 cpSync(ROOT, ext, { recursive: true, filter: (p) => !/\/(dev|\.git)(\/|$)/.test(p.slice(ROOT.length)) });
@@ -24,8 +34,8 @@ const man = JSON.parse(readFileSync(join(ext, 'manifest.json'), 'utf8'));
 man.host_permissions = [...man.host_permissions, 'https://*/*', 'http://*/*'];
 writeFileSync(join(ext, 'manifest.json'), JSON.stringify(man));
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(tmp, 'k.pem'), '-out', join(tmp, 'c.pem'), '-days', '1', '-subj', '/CN=test'], { stdio: 'ignore' });
-const PORT = 8453;
-const srv = spawn('python3', ['-I', join(ROOT, 'dev/tests/e2e/serve.py'), join(tmp, 'c.pem'), join(tmp, 'k.pem'), String(PORT)], { stdio: 'ignore' });
+const PORT = 18453;
+const srv = startServer({ cert: join(tmp, 'c.pem'), key: join(tmp, 'k.pem'), port: PORT });
 
 const ch = spawn(
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -63,10 +73,10 @@ const check = (name, ok, got) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `  (got: ${JSON.stringify(got)})`}`);
 };
 const finish = (code) => {
-  try { ch.kill(); srv.kill(); rmSync(tmp, { recursive: true, force: true }); } catch {}
+  try { ch.kill(); srv.close(); rmSync(tmp, { recursive: true, force: true }); } catch {}
   process.exit(code);
 };
-setTimeout(() => (console.log('E2E: timed out'), finish(1)), 240000);
+setTimeout(() => (console.log('E2E: timed out'), finish(1)), 900000);
 
 // ---------- made-up data: every kind of offer ----------
 const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -147,7 +157,121 @@ await sleep(2500);
 const swT = (await send('Target.getTargets')).result.targetInfos.find((x) => x.type === 'service_worker' && x.url.includes(extId));
 const sw = (await send('Target.attachToTarget', { targetId: swT.targetId, flatten: true })).result.sessionId;
 // Close the welcome page a first install opens.
-for (const t of (await send('Target.getTargets')).result.targetInfos) if (t.url.includes('/welcome/')) await send('Target.closeTarget', { targetId: t.targetId });
+const welcome = (await send('Target.getTargets')).result.targetInfos.filter((t) => t.url.includes('/welcome/'));
+check('First install opens the welcome page', welcome.length === 1, welcome.map((t) => t.url));
+for (const t of welcome) await send('Target.closeTarget', { targetId: t.targetId });
+// ================= Part 1: each bank's whole run, as a new user =================
+const store1 = (k) => ev(sw, `chrome.storage.local.get(${JSON.stringify(k)}).then((s) => s[${JSON.stringify(k)}] ?? null)`);
+const waitFor = async (fn, ms, every = 1000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v || Date.now() > end) return v;
+    await sleep(every);
+  }
+};
+// The run's last message, once it's finished ('done' or 'stopped'), or what it is after ms.
+const runEnds = (bank, ms = 120000) => waitFor(async () => { const st = await store1(`status:${bank}`); return st && (st.state === 'done' || st.state === 'stopped') && !(await store1(`run:${bank}`)) ? st : null; }, ms).then(async (st) => st || store1(`status:${bank}`));
+const bankOffers = (bank) => ev(sw, `chrome.storage.local.get('offers:${bank}').then((s) => Object.values(s['offers:${bank}'] || {}).map((o) => ({ m: o.merchant, s: o.status, by: !!o.addedByPerkIt, via: o.addedVia || null, min: o.terms?.minSpend ?? null })))`);
+const navigate = (t, url) => send('Page.navigate', { url }, t.sid);
+// Open PerkIt on a bank's tab, check its Add offers view, press Add.
+async function popupAdd(name, bank, expectCard) {
+  const p = await popup();
+  const v = await waitFor(() => ev(p.sid, `document.getElementById('buttons').hidden || /Reading your cards/.test(document.getElementById('cards').textContent) ? null : ({ cards: document.getElementById('cards').textContent.replace(/\\s+/g, ' ').trim(), fast: document.getElementById('fastMode').checked, fastShown: !document.getElementById('fastRow').hidden, button: document.getElementById('addAll').textContent, disabled: document.getElementById('addAll').disabled })`), 15000);
+  check(`${name}: popup on its offers page shows the card and Add`, v && v.cards.includes(expectCard) && !v.disabled, v);
+  check(`${name}: Fast mode is on (you turned it on)`, v?.fastShown && v?.fast, v);
+  await ev(p.sid, `document.getElementById('addAll').click()`);
+  await sleep(1500);
+  const running = await ev(p.sid, `({ status: !document.getElementById('statusBox').hidden && document.getElementById('status').textContent, stop: !document.getElementById('stop').hidden })`);
+  check(`${name}: popup shows progress and Stop after Add`, running?.stop || /Adding|Saving|Added/.test(running?.status || ''), running);
+  await close(p);
+}
+// After a run: the popup lists the added offers, search finds them, My cards has the card.
+async function afterRun(name, prefix, n, card) {
+  const blank = await target('https://www.nothing-here.com/');
+  await sleep(1500);
+  const p = await popup();
+  await ev(p.sid, `document.getElementById('tabList').click()`);
+  await sleep(600);
+  const r = await search(p, prefix);
+  check(`${name}: My offers lists all ${n} added offers`, r?.length === n && r.every((x) => x.includes(card)), r);
+  await ev(p.sid, `document.getElementById('tabCards').click()`);
+  await sleep(600);
+  const mc = await ev(p.sid, `document.getElementById('myCards').textContent.replace(/\\s+/g, ' ')`);
+  check(`${name}: My cards shows ${card} with ${n} offers added`, mc?.includes(card) && mc.includes(`${n} offers added`), mc);
+  await close(p);
+  await close(blank);
+}
+
+await ev(sw, `chrome.storage.local.clear().then(() => chrome.storage.local.set({ prefs: { fast: { chase: true, amex: true, citi: true, wellsfargo: true } } })).then(() => 'set')`);
+resetBanks();
+
+// --- Chase: popup → Add → signed out partway → sign in → finishes ---
+banks.chase.signOutAfter = 2;
+const CHASE = 'https://secure.chase.com/web/auth/dashboard#/dashboard/merchantOffers/offer-hub?accountId=111';
+const chase = await target(CHASE);
+await sleep(5000);
+await popupAdd('Chase', 'chase', 'Freedom Unlimited');
+const waiting = await waitFor(async () => { const st = await store1('status:chase'); return st?.state === 'waiting' ? st : null; }, 60000);
+check('Chase: signed out partway → "sign in again and PerkIt will continue"', /signed you out\. Sign in again/.test(waiting?.text || ''), waiting || (await store1('status:chase')));
+banks.chase.signedOut = false; // you sign in; Chase takes you back to the offers page
+await send('Page.reload', { ignoreCache: true }, chase.sid);
+let st = await runEnds('chase');
+check('Chase: after signing in, the run finishes: "Added 4 offers with Fast mode."', /^Added 4 offers with Fast mode\./.test(st?.text || ''), st);
+check('Chase: server got 4 adds, no clicks, no bad requests', banks.chase.reco === 4 && banks.chase.clicks === 0 && banks.chase.bad === 0 && banks.chase.enrolled.length === 6, { reco: banks.chase.reco, clicks: banks.chase.clicks, bad: banks.chase.bad, enrolled: banks.chase.enrolled });
+let got = await bankOffers('chase');
+check('Chase: all 6 got as added, 4 by PerkIt, with min spend', got?.length === 6 && got.every((o) => o.s === 'added' && o.min === 40) && got.filter((o) => o.by).length === 4, got);
+await close(chase);
+await afterRun('Chase', 'chase store', 6, 'Freedom Unlimited');
+
+// --- Amex: the new-offers box on its page → Add ---
+const amex = await target('https://global.americanexpress.com/offers/eligible?opaqueAccountId=TOK1TOK1TOK1ABC');
+const remindText = await waitFor(() => ev(amex.sid, `(() => { const b = [...document.querySelectorAll('[data-perkit]')].find((x) => /not added yet/.test(x.innerText)); return b ? b.innerText.replace(/\\s+/g, ' ') : null; })()`), 30000);
+check('Amex: new-offers box on its page: "4 offers not added yet on Gold Card"', /4 offers not added yet on Gold Card/.test(remindText || ''), remindText);
+await shot(amex, 'amex-reminder.png');
+const pressed = await ev(amex.sid, `(() => { const b = [...document.querySelectorAll('[data-perkit] button')].find((x) => /^add/i.test(x.textContent.trim())); if (b) b.click(); return b?.textContent.trim() || null; })()`);
+check('Amex: the box has an Add button', !!pressed, pressed);
+st = await runEnds('amex');
+check('Amex: run from the box: "Added 4 offers with Fast mode."', /^Added 4 offers with Fast mode\./.test(st?.text || ''), st);
+check('Amex: server got 4 adds, no clicks, no bad requests', banks.amex.enroll === 4 && banks.amex.clicks === 0 && banks.amex.bad === 0 && banks.amex.enrolled.length === 6, { enroll: banks.amex.enroll, clicks: banks.amex.clicks, bad: banks.amex.bad });
+got = await bankOffers('amex');
+check('Amex: all 6 got as added', got?.length === 6 && got.every((o) => o.s === 'added'), got);
+await sleep(3000);
+const remindAfter = await ev(amex.sid, `[...document.querySelectorAll('[data-perkit]')].some((x) => /not added yet/.test(x.innerText))`);
+check('Amex: no new-offers box right after a clean run', remindAfter === false, remindAfter);
+await close(amex);
+await afterRun('Amex', 'amex store', 6, 'Gold Card');
+
+// --- Citi: popup → Add, its add service is down → PerkIt clicks instead ---
+banks.citi.mode = 'broken';
+const citi = await target('https://online.citi.com/US/ag/products-offers/merchantoffers');
+await sleep(5000);
+await popupAdd('Citi', 'citi', 'Custom Cash');
+st = await runEnds('citi');
+check(`Citi: Fast mode failed → added by clicking, and says so`, /Added 4/.test(st?.text || '') && /Fast mode didn't work/.test(st?.text || ''), st);
+check('Citi: server got 3 failed adds, then 4 clicks', banks.citi.enroll === 3 && banks.citi.clicks === 4 && banks.citi.enrolled.length === 6 && banks.citi.bad === 0, { enroll: banks.citi.enroll, clicks: banks.citi.clicks, bad: banks.citi.bad });
+got = await bankOffers('citi');
+check('Citi: all 6 got as added', got?.length === 6 && got.every((o) => o.s === 'added'), got);
+await close(citi);
+await afterRun('Citi', 'citi store', 6, 'Custom Cash');
+
+// --- Wells Fargo: popup → Add ---
+const wf = await target('https://web.secure.wellsfargo.com/auth/deals-portal');
+await sleep(5000);
+await popupAdd('Wells Fargo', 'wellsfargo', 'Wells Fargo card');
+st = await runEnds('wellsfargo');
+check('Wells Fargo: "Added 3 offers with Fast mode."', /^Added 3 offers with Fast mode\./.test(st?.text || ''), st);
+check('Wells Fargo: server got 3 activations, no tile clicks, no bad requests', banks.wellsfargo.calls === 3 && banks.wellsfargo.clicks === 0 && banks.wellsfargo.bad === 0, { calls: banks.wellsfargo.calls, clicks: banks.wellsfargo.clicks, bad: banks.wellsfargo.bad });
+got = await bankOffers('wellsfargo');
+check('Wells Fargo: 4 deals got as added', got?.filter((o) => o.s === 'added').length === 4, got);
+await close(wf);
+await afterRun('Wells Fargo', 'wf ', 4, 'Wells Fargo card');
+
+// --- Health log: each run recorded ---
+const health = await ev(sw, `chrome.storage.local.get(null).then((s) => Object.fromEntries(['chase', 'amex', 'citi', 'wellsfargo'].map((b) => [b, s['health:' + b]?.runs?.at(-1) || null])))`);
+for (const b of ['chase', 'amex', 'citi', 'wellsfargo']) check(`Activity log has the ${b} run`, health?.[b]?.result === 'done', health?.[b]);
+
+// ================= Part 2: every kind of offer, every place you'd look =================
 await ev(sw, `chrome.storage.local.clear().then(() => chrome.storage.local.set(${JSON.stringify(seed)})).then(() => 'set')`);
 await sleep(5000); // icon rules are rebuilt a few seconds after offers change
 
@@ -202,7 +326,8 @@ const empty = await ev(p.sid, `document.getElementById('empty').hidden ? null : 
 check('Search with no results says so', /Nothing matches/.test(empty || ''), empty);
 r = await search(p, 'freedom');
 check('Search by card name "freedom": Chase row', r?.length === 1 && has(r, 'Store Alpha'), r);
-await search(p, 'store');
+r = await search(p, 'store');
+check('Search "store": 3 added offers, then 5 Capital One offers (the list scrolls)', r?.length === 8 && r.slice(0, 3).every((x) => !/Capital One/.test(x)) && r.slice(3).every((x) => /Capital One|Savor/.test(x)), r);
 await shot(p, 'popup-search.png');
 
 // 4. My cards
@@ -263,7 +388,7 @@ if (opened) {
 
 // 7. The popup on a store site, with the box turned off: its store section
 await ev(sw, `chrome.storage.local.get('prefs').then(({ prefs }) => chrome.storage.local.set({ prefs: { ...prefs, siteBox: false } }))`);
-const st = await target('https://www.gammathree.com/');
+const storeTab = await target('https://www.gammathree.com/');
 await sleep(2500);
 p = await popup();
 const site = await ev(p.sid, `({ shown: !document.getElementById('siteBox').hidden, rows: [...document.querySelectorAll('#siteList li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()) })`);
@@ -271,7 +396,7 @@ check('Popup on gammathree.com (box off): store section shown', site?.shown, sit
 check('Popup store section: Amex row and Capital One row with how to use it', has(site?.rows, 'Store Gamma', 'Gold Card') && has(site?.rows, 'Store Gamma', 'start from Capital One'), site?.rows);
 await shot(p, 'popup-store.png');
 await close(p);
-await close(st);
+await close(storeTab);
 await close(c1);
 
 const failed = results.filter((x) => !x.ok).length;

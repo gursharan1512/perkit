@@ -1,0 +1,25 @@
+<!doctype html><html><head><title>American Express - Offers &amp; Benefits</title></head><body>
+<!-- Fake Amex offers page for the end-to-end test (served by ../server.mjs at global.americanexpress.com; made-up offers).
+     Talks to its offers service (functions.americanexpress.com, also the server) like Amex's app. -->
+<script>/*STATE*/</script>
+<div data-testid="simple_switcher_combobox" aria-expanded="false">Gold Card ••••11001</div>
+<div id="strip"></div>
+<div id="rows"></div>
+<script>
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const enrolled = [...__SRV.enrolled];
+const post = (fn, body) => fetch('https://functions.americanexpress.com/' + fn, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'ce-source': 'WEB' }, body: JSON.stringify(body) });
+post('ReadUserSession.v1', {});
+post('ReadOffersHubPresentation.web.v1', { accountNumberProxy: 'TOK1TOK1TOK1ABC', locale: 'en-US', offerPage: 'page1', requestType: 'OFFERSHUB_LANDING' });
+post('ReadOffersHubPresentation.web.v1', { accountNumberProxy: 'TOK1TOK1TOK1ABC', locale: 'en-US', offerPage: 'page1', requestType: 'ADDEDTOCARD_LANDING' });
+function draw() {
+  const on = LETTERS.filter((x) => enrolled.includes(x));
+  document.getElementById('strip').innerHTML = `<h3>Added to Card (${on.length})</h3><div data-testid="scroll-container">` +
+    on.map((x, i) => `<div data-testid="added-offer-tile-${i}"><div>Amex Store ${x}</div><div>Expires 1/31/27</div></div>`).join('') + '</div>';
+  document.getElementById('rows').innerHTML = LETTERS.filter((x) => !enrolled.includes(x)).map((x, i) =>
+    `<div class="row">${i === 0 ? '<h3>Recommended Offers</h3>' : ''}<div>Amex Store ${x}</div><div>Spend $40 or more, get $5 back</div><div>Expires 1/31/27</div><a href="#" data-testid="merchantOfferDetailsLink">View Details</a><button data-testid="merchantOfferListAddButton" data-x="${x}" title="add to card"></button></div>`).join('');
+  document.querySelectorAll('[data-testid="merchantOfferListAddButton"]').forEach((btn) => (btn.onclick = () =>
+    fetch('/__fake/click?x=' + btn.dataset.x, { method: 'POST' }).then(() => { enrolled.push(btn.dataset.x); setTimeout(draw, 100); })));
+}
+setTimeout(draw, 200);
+</script></body></html>

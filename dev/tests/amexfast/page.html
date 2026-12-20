@@ -24,7 +24,7 @@ const oid = (x) => (x === 'D' ? 'O' + x + '.&1 2:3' : 'O' + x + '.12:3');
 const full = (x) => ({ offerId: oid(x), offerType: 'MERCHANT', title: titleHtml(x), shortDescription: 'Spend $40 or more, get $5 back', ...cta(x), ...cat(x),
   longDescription: 'Get a one-time $5 statement credit.', terms: { details: 'Valid online only.' }, expiration: { text: 'Expires 1/31/27', highlight: '' } });
 // selfchecksaved: the address has no card token (like Amex's real offers page); it comes from the saved card list.
-if (mode === 'selfchecksaved') S.cardsCache = { amex: { cards: [{ label: 'Gold Card ••• …11001', index: 0, token: 'TOK1TOK1TOK1ABC' }], at: 1 } };
+if (mode === 'selfchecksaved') S.cardsCache = { amex: { cards: [{ label: 'Gold Card …11001', index: 0, token: 'TOK1TOK1TOK1ABC' }], at: 1 } };
 const srv = JSON.parse(sessionStorage.srv || '{"enrolled":["A","B"],"list":0,"enroll":0,"bad":0,"loads":0}');
 srv.loads++; const saveSrv = () => (sessionStorage.srv = JSON.stringify(srv)); saveSrv();
 const realFetch = window.fetch;

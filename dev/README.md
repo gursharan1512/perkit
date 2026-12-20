@@ -2,17 +2,30 @@
 
 Not part of the extension (not listed in manifest.json). No real personal data here: test data is made up.
 
-## End to end (run before every hand-over)
+## Every test, one command (run before every hand-over)
 ```
-node dev/tests/e2e/run.mjs [folder for screenshots]
+node dev/tests/all.mjs            # unit + fake-page + end to end (about 4 minutes)
+node dev/tests/all.mjs --quick    # unit + fake-page only (about 30 seconds)
+node dev/tests/all.mjs --only=wellsfargo   # just the tests whose name has this text
 ```
-The real extension in a throwaway headless Chrome, with made-up offers of every kind (added on one
-or two cards, not added, used, ended, no website, Capital One online and in-store). It saves offers
-from a fake Capital One page with PerkIt's real scripts, then checks every place you'd look: My
-offers (list, count, search by store, bank and card), My cards, the Add offers tiles, the popup on a
-bank page and on a store site, the icon on store sites, and the box on store pages (its text, read
-through DevTools). Prints each check and "E2E: N passed, M failed"; screenshots for a look by eye.
-A new bank or kind of offer: add it to the made-up data and to the checks.
+Prints each test, every failure in full, and `ALL TESTS: N passed, M failed`. A new test page goes
+in the PAGES list in all.mjs and must put `"ok": true|false` in its result (<title>), so nothing
+is checked only by eye.
+
+## End to end: `dev/tests/e2e/`
+`node dev/tests/e2e/run.mjs [folder for screenshots]` (all.mjs runs it). The real extension in a
+throwaway headless Chrome, on fake bank and store websites served at their real addresses
+(`server.mjs` answers every host; pages in `pages/`; made-up data only).
+- Part 1, as a new user, each bank's whole run: Chase from the popup with Fast mode, signed out
+  partway and signing back in; Amex from its new-offers box; Citi with its add service down (PerkIt
+  clicks instead); Wells Fargo from the popup. Each checks what the bank's server got (adds, clicks,
+  bad requests), the run's message, what's saved, My offers, search, My cards and the Activity log.
+- Part 2, made-up offers of every kind (added on one or two cards, not added, used, ended, no
+  website, Capital One online and in-store): My offers (list, count, search by store, bank and card),
+  My cards, the Add offers tiles, the popup on a bank page and on a store site, the icon on store
+  sites, and the box on store pages (its text, read through DevTools). Screenshots for a look by eye.
+A new bank or kind of offer: add a fake site to server.mjs/pages and its run to Part 1, its offers to
+Part 2's made-up data, and checks for each place it should show.
 
 ## Unit tests (Node)
 ```
@@ -49,7 +62,7 @@ node dev/tests/c1data.test.js src/banks/capitalone-data.js src/offers.js src/sit
 - `dev/tests/parallel/index.html?m=two|signout`: two fake banks (chase, amex iframes) run at the same time on one shared storage; every add of both must be saved, and a third bank must wait ("max"). `signout`: Chase is signed out mid-run and keeps its place (Citi waits), then continues after signing in.
 - `dev/tests/cutoff/index.html?m=same|other`: a run cut off by the bank signing you out with a full reload (sessionStorage wiped): the same tab waits, continues after sign-in and finishes; another tab leaves it alone. Uses the tab id from src/background.js.
 - `dev/tests/chasefast/index.html?m=others` (no run): the reminder asks Chase about another card with the page's own request headers and says "2 offers not added yet on Prime"; the shown card's account id is saved. `dev/tests/chasefast/index.html?m=ok|ignored|broken|skip#/dashboard/merchantOffers/offer-hub?accountId=111`: Chase Fast mode on a fake Chase page + servers: click events carry the offer's tokens, page reloads, only offers Chase's fresh list shows as added are counted; with nothing left to click, the page is never scrolled (`scrolls: 0`: the list is saved from Chase's data); `ignored` = Chase adds nothing (PerkIt clicks them), `broken` = errors (PerkIt clicks); `skip` = one offer has no token (PerkIt clicks it and saves why in `fastLast`).
-- `dev/tests/amexfast/page.html?m=ok|broken`: Amex Fast mode on a fake Amex page + offers service (`ok` saves the list from the service: `scrolls: 0`), served at the real Amex address by `dev/tests/amexfast/serve.py` (instructions inside; needs `--host-resolver-rules` and `--ignore-certificate-errors`).
+- `dev/tests/amexfast/page.html?m=ok|broken`: Amex Fast mode on a fake Amex page + offers service (`ok` saves the list from the service: `scrolls: 0`), served at the real Amex address (all.mjs does this; or `dev/tests/amexfast/serve.py`, instructions inside).
 - `dev/tests/citifast/products-offers/merchantoffers/index.html?m=ok|broken|details`: Citi Fast mode on a fake Citi page + server: enroll requests carry Citi's headers, terms read, page reloads, all saved; `broken` = server errors, falls back to clicking. The page draws offers as you scroll (2 at a time); `ok`/`details` expect `scrolls: 0` (the list is saved from Citi's download) and `details` reads terms for offers not drawn yet. `details` = "Read full terms" on: offers added before get their terms by Fast mode, no pop-ups.
 - `dev/tests/wellsfargo/auth/deals-portal/index.html?m=ok|stay|timeout|nodata|remind|fail` (serve the repo root, `--virtual-time-budget=120000 --dump-dom`): a fake Wells Fargo Deals page (clicking a tile activates it, then a deal pop-up opens; Redux-style state in the React root). `ok` starts on the Activated tab and adds 3 (never the card-picker deal), closing each pop-up with its close button only; `stay` = activated deals stay in the list; `timeout` presses the session warning's Continue; `nodata` = state unreadable, nothing clicked; `remind` = reminder counts 3; `fail` = activations never happen, stops after 3 in a row; `badshape` = the page's state throws (Wells Fargo changed it): nothing clicked, `page.parse` logged; `fast` = Fast mode: 3 activate requests with the page's token and headers, no clicks, one reload, real list saved; `fastbroken` = service errors, clicks after 3; `fastlimit` = add 2. Also checks no personal fields are saved. `dev/tests/wellsfargo/accounts/start/index.html`: a fake account summary after signing in from PerkIt: PerkIt presses "More Deals" (never a deal tile, which would activate it).
 - `dev/tests/session/finders.html`, `run.html`, `amex.html`: staying signed in during runs: the real Chase/Citi adapters find "Stay signed in"/"Continue Session"; it's pressed only during a run; Amex-style periodic reload continues the same run.

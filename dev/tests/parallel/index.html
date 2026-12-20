@@ -53,6 +53,8 @@ if (mode === 'two') setTimeout(async () => {
     res.status = { chase: S['status:chase']?.text, amex: S['status:amex']?.text };
     res.locksLeft = Object.keys(S).filter((k) => k.startsWith('lock:'));
     res.allSaved = res.chaseAdded === 8 && res.amexAdded === 8;
+    res.ok = res.chaseStarted && res.amexStarted && res.thirdWaits && res.bothRunningAtOnce && res.allSaved && !res.locksLeft.length
+      && res.status.chase === 'Added 8 offers.' && res.status.amex === 'Added 8 offers.';
     document.title = JSON.stringify(res);
   }, 60000);
 }, 1500);

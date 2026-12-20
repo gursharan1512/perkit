@@ -15,6 +15,9 @@ const U = '/svc/digital-customer-targeted-offers/v3/customer-offers?offer-count=
   await new Promise((r) => setTimeout(r, 300));
   // 5. late listener asks for cached data
   let late = 0; document.addEventListener('perkit:chase-data', () => late++); document.dispatchEvent(new CustomEvent('perkit:chase-data-request'));
-  document.title = JSON.stringify({ pageGot, pageGotJson, fetchOk: fj.customerOffers[0].offers.length, events: res.length, offers: res[0]?.offers.length, account: res[0]?.account, leaked: JSON.stringify(res).includes('SECRET'), late });
+  const out = { pageGot, pageGotJson, fetchOk: fj.customerOffers[0].offers.length, events: res.length, offers: res[0]?.offers.length, account: res[0]?.account, leaked: JSON.stringify(res).includes('SECRET'), late };
+  // The page gets Chase's reply untouched (3 ways); PerkIt gets the offers of each (3 events + 1 for the late ask), never the personal fields.
+  out.ok = out.pageGot === '999999999' && out.pageGotJson === 1 && out.fetchOk === 3 && out.events === 4 && out.offers === 3 && out.account === '123456789' && !out.leaked && out.late === 1;
+  document.title = JSON.stringify(out);
 })();
 </script>

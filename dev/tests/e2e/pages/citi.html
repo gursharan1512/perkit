@@ -1,0 +1,36 @@
+<!doctype html><html><head><title>Citibank Online - Merchant Offers</title></head><body>
+<!-- Fake Citi offers page for the end-to-end test (served by ../server.mjs at online.citi.com; made-up offers).
+     Loads its offers with Citi's headers (PerkIt's page script copies them for its own adds). -->
+<script>/*STATE*/</script>
+<button id="card-selector-cds-dropdown" aria-label="Citi Custom Cash® Card - 1234" aria-expanded="false" aria-controls="card-list">Citi Custom Cash® Card - 1234</button>
+<div id="card-list"></div>
+<script>
+// The card menu: like Citi's, its options exist only while it's open.
+const picker = document.getElementById('card-selector-cds-dropdown');
+picker.onclick = () => {
+  const open = picker.getAttribute('aria-expanded') !== 'true';
+  picker.setAttribute('aria-expanded', open);
+  document.getElementById('card-list').innerHTML = open ? '<div role="option" aria-selected="true">Citi Custom Cash® Card - 1234</div>' : '';
+};
+document.addEventListener('keydown', (e) => e.key === 'Escape' && picker.getAttribute('aria-expanded') === 'true' && picker.click());
+</script>
+<div id="tiles">Loading…</div>
+<script>
+let offers = [];
+function draw() {
+  document.getElementById('tiles').innerHTML = offers.map((o) => {
+    const on = o.offerStatus === 'ENROLLED';
+    return `<app-shared-offer-tile style="display:block;height:40px"><span id="${o.offerId}-Shopping-offer-title">${o.merchantName}</span> <span>$5 Back</span> <span>for ${o.merchantName}</span> <span>30d left</span>` +
+      (on ? `<span aria-label="Enrolled in ${o.merchantName}">✓</span>` : `<button id="${o.offerId}-Shopping-oneclick" aria-label="Enroll in Offer for ${o.merchantName}">+</button>`) + '</app-shared-offer-tile>';
+  }).join('');
+  document.querySelectorAll('[aria-label^="Enroll in Offer for"]').forEach((b) => (b.onclick = () => {
+    const id = b.id.split('-')[0];
+    fetch('/__fake/click?x=' + id, { method: 'POST' }).then(() => { offers.find((o) => o.offerId === id).offerStatus = 'ENROLLED'; setTimeout(draw, 100); });
+  }));
+}
+const x = new XMLHttpRequest();
+x.open('POST', '/gcgapi/prod/public/v1/digital/customers/creditCards/merchantOffers/retrieve');
+for (const [k, v] of [['Content-Type', 'application/json'], ['client_id', 'CLIENT'], ['TMXSessionId', 'TMX']]) x.setRequestHeader(k, v);
+x.addEventListener('load', () => { offers = JSON.parse(x.responseText).merchantOffers[0].offers; draw(); });
+x.send(JSON.stringify({ accountId: 'ACC1' }));
+</script></body></html>

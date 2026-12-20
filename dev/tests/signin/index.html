@@ -27,5 +27,11 @@ const statuses = []; setInterval(async () => { const st = (await chrome.storage.
 // × on the progress box early in the run: it must stay closed while the run carries on
 let xClosed = null;
 setTimeout(() => { const x = document.querySelector('[data-perkit-x]'); if (x) { x.click(); xClosed = true; } }, 1500);
-setTimeout(() => { document.title = JSON.stringify({ health: S["health:fake"]?.counts, healthWarn: (S["health:fake"]?.events || []).filter((e) => e.level !== "info").map((e) => e.code), final: S['status:fake']?.text, runLeft: !!S['run:fake'], lockLeft: !!S['lock:fake'], xClosed, boxAfterX: !!document.querySelector('[data-perkit-text]') }); }, 40000);
+setTimeout(() => {
+  const res = { health: S["health:fake"]?.counts, healthWarn: (S["health:fake"]?.events || []).filter((e) => e.level !== "info").map((e) => e.code), final: S['status:fake']?.text, runLeft: !!S['run:fake'], lockLeft: !!S['lock:fake'], xClosed, boxAfterX: !!document.querySelector('[data-perkit-text]'), clicks, statuses };
+  // Signed out after 3 adds: waits (says so), continues after signing in, adds all 6 once each; × closed the box for good.
+  res.ok = res.final === 'Added 6 offers.' && clicks === 6 && !res.runLeft && !res.lockLeft && res.health?.['run.signedOut'] === 1 && res.health?.['run.resumed'] === 1 && !res.healthWarn.length
+    && statuses.some((x) => /^waiting: .*signed you out/.test(x)) && res.xClosed && !res.boxAfterX;
+  document.title = JSON.stringify(res);
+}, 40000);
 </script></body>

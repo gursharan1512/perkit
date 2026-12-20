@@ -1,0 +1,40 @@
+<!doctype html><html><head><title>Chase Offers - Offers Hub</title></head><body>
+<!-- Fake Chase offers page for the end-to-end test (served by ../server.mjs at secure.chase.com; made-up offers).
+     Loads its offer list from the server like Chase's app, draws tiles; a tile click adds the offer. -->
+<script>/*STATE*/</script>
+<button data-testid="select-credit-card-account" aria-expanded="false">Freedom Unlimited (...1234)</button>
+<div id="menu"></div>
+<div id="tiles">Loading…</div>
+<script>
+// The card menu: like Chase's, its options exist only while it's open.
+const picker = document.querySelector('[data-testid="select-credit-card-account"]');
+picker.onclick = () => {
+  const open = picker.getAttribute('aria-expanded') !== 'true';
+  picker.setAttribute('aria-expanded', open);
+  document.getElementById('menu').innerHTML = open ? '<ul role="listbox"><li role="option" aria-selected="true">Freedom Unlimited (...1234)</li></ul>' : '';
+};
+document.addEventListener('keydown', (e) => e.key === 'Escape' && picker.getAttribute('aria-expanded') === 'true' && picker.click());
+</script>
+<script>
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const oid = (x) => `CDLX:100${x.charCodeAt(0)}:100${x.charCodeAt(0)}-c`;
+let enrolled = [];
+function draw() {
+  document.getElementById('tiles').innerHTML = '<div data-testid="grid-items-container">' + LETTERS.map((x, i) => {
+    const on = enrolled.includes(x);
+    return `<div data-testid="commerce-tile" id="carousel_0_${oid(x)}" aria-label="${i + 1} of 6 Chase Store ${x} $5 cash back 30 days left" style="display:block;height:40px"><span>Chase Store ${x}</span><span>$5 cash back</span><span>30 days left</span>` +
+      (on ? '<span data-testid="commerce-tile-icon">✓</span>' : '<button data-testid="commerce-tile-button">+</button>') + '</div>';
+  }).join('') + '</div>';
+  document.querySelectorAll('[data-testid="commerce-tile"]').forEach((t) => {
+    const x = LETTERS.find((i) => t.id.endsWith(oid(i)));
+    if (!enrolled.includes(x)) t.onclick = () => fetch('/__fake/click?x=' + x, { method: 'POST' }).then(() => { enrolled.push(x); setTimeout(draw, 100); });
+  });
+}
+const x = new XMLHttpRequest();
+x.open('GET', '/svc/gw/mkt/secure/gateway/ccb/marketing/offer-management/digital-customer-targeted-offers/v3/customer-offers?offer-count=&source-request-component-name=OFFERS_HUB_CAROUSELS');
+x.addEventListener('load', () => {
+  enrolled = JSON.parse(x.responseText).customerOffers[0].offers.filter((o) => o.offerStatusName === 'ACTIVATED').map((o) => LETTERS.find((l) => oid(l) === o.offerIdentifier));
+  draw();
+});
+x.send();
+</script></body></html>

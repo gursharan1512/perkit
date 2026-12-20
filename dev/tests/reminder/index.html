@@ -63,6 +63,13 @@ setTimeout(async () => {
     if (mode === 'on' || mode === 'others') { b.querySelector('[data-a="all"]').click(); await new Promise((r) => setTimeout(r, 1500)); res.runCards = (S['run:fake']?.cards || []).map((c) => c.label); res.status = S['status:fake']?.text; }
   }
   if (mode === 'stale' || mode === 'live' || mode === 'other') res.runLeft = !!(S['run:fake'] || S['run:amex']);
+  if (mode === 'on') res.ok = /^× PerkIt 3 offers not added yet on Gold\. Add for all cards/.test(res.text || '') && res.startedOn === 'Gold …1111,Silver …2222' && res.runCards?.join() === 'Gold …1111,Silver …2222' && /^Card 1 of 2/.test(res.status || '');
+  if (mode === 'later') res.ok = res.shown && res.hidden && res.seen?.includes('fake|Gold …1111');
+  if (mode === 'off') res.ok = !res.shown;
+  if (mode === 'live') res.ok = !res.shown && res.runLeft; // a live run elsewhere: no box, its run left alone
+  if (mode === 'stale') res.ok = res.shown && !res.runLeft; // a dead run: tidied, box shown
+  if (mode === 'other') res.ok = res.shown && res.runLeft; // another bank's run: box shown here, that run left alone
+  if (mode === 'grow') res.ok = /^× PerkIt 5 offers not added yet on Gold\./.test(res.text || '');
   if (mode === 'others') res.ok = res.asked === 'Silver …2222' && /^× PerkIt 2 offers not added yet on Silver\. Add them/.test(res.text) && res.startedOn === 'Silver …2222';
   if (mode === 'both') res.ok = /3 offers not added yet on Gold. 1 more on your other card\. Add for all cards/.test(res.text || '');
   if (mode === 'nofast') res.ok = !res.shown && !res.asked;

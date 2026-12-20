@@ -46,6 +46,9 @@ setTimeout(() => {
     const silver = Object.values(S['cards:fake'] || {}).find((c) => c.label === 'Silver …2222');
     res.silverSaved = silver ? Object.values(S['offers:fake']).filter((o) => o.cardId === silver.id).length : 0;
     res.saves = window.__saves; res.clicks = clicks; res.scrolls = scrolls; res.shownAnything = !!document.querySelector('[data-perkit]');
+    res.ok = res.clicks === 0 && res.scrolls === 0 && !res.shownAnything && res.oldKept && (mode === 'busy'
+      ? res.goldSaved === 0 && res.silverSaved === 0 && !res.saves.length
+      : res.goldSaved === 3 && res.goldStatuses === 'added,available,available' && res.silverSaved === 3 && res.saves.every((x) => x[3] === false)); // never "complete" (nothing marked gone)
     document.title = JSON.stringify(res);
   }, 6000);
 }, 6000);

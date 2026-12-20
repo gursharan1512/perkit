@@ -45,6 +45,7 @@ setTimeout(() => {
       res.clicksBeforeStop = stopAt; res.clicksAfter = clicks;
       res.stoppedByOtherTab = clicks <= stopAt + 1 && clicks < 8 && /^Stopped/.test(S['status:fake']?.text || '');
       res.status = S['status:fake']?.state;
+      res.ok = res.otherTabUntouched && res.doubleClick && res.lockedBy === 'one run' && res.stoppedByOtherTab && res.status === 'stopped';
       document.title = JSON.stringify(res);
     }, 8000);
   }, 6000);

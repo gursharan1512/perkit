@@ -1,0 +1,50 @@
+<!doctype html><html><head><title>Explore Latest Deals - Wells Fargo</title></head><body>
+<!-- Fake Wells Fargo Deals page for the end-to-end test (served by ../server.mjs at web.secure.wellsfargo.com/auth/deals-portal;
+     made-up deals). Like the real page: the app state is a Redux-style store in the React root, clicking a
+     tile ACTIVATES the deal (then a pop-up opens), activated deals stay drawn and marked. -->
+<script>/*STATE*/</script>
+<div id="root"><nav><a data-testid="Available" href="#">Available</a> <a data-testid="Activated" href="#">Activated</a></nav><p id="showing"></p><div id="tiles"></div></div>
+<div id="app-modal-root"></div>
+<script>
+const deal = (id, name, more = {}) => ({ customer: { name: 'Jane Doe' }, merchantOfferId: id, merchantName: name, dealAmount: '10', amountType: '%', endDate: '01/31/27', expirationDate: '01/31/27',
+  categoryName: 'SHOPPING', status: 'AVAILABLE', isActivated: false, multiCardFlag: false, cards: [],
+  longDescription: `Earn 10% cash back on your ${name} purchase, with a $7.00 cash back maximum, when you spend $40 or more. <b>Offer valid online only.</b>`, ...more });
+let state = { domain: { content: {
+  clDealsActivateAction: '/deals-portal/as/activateCLDeal?token=TOK123',
+  currentTab: { index: 0, name: 'available' },
+  activatedDeals: [deal('D1', 'WF Done Store', { isActivated: true })],
+  sortedAvailableDeals: [deal('A1', 'WF Alpha Shop'), deal('B2', 'WF Beta Cafe'), deal('C3', 'WF Gamma Travel', { amountType: '$', dealAmount: '20' })],
+} } };
+for (const d of state.domain.content.sortedAvailableDeals) if (__SRV.activated.includes(d.merchantOfferId)) d.isActivated = true;
+const subs = [];
+const store = { getState: () => state, subscribe: (f) => (subs.push(f), () => {}), dispatch() {} };
+const setState = (fn) => { const c = JSON.parse(JSON.stringify(state.domain.content)); fn(c); state = { domain: { content: c } }; subs.forEach((f) => f()); draw(); };
+document.getElementById('root').__reactContainer$test = { memoizedProps: {}, sibling: null, child: { memoizedProps: { other: 1 }, sibling: { memoizedProps: { store }, child: null, sibling: null }, child: null } };
+function draw() {
+  const c = state.domain.content;
+  const tab = c.currentTab.name;
+  const list = tab === 'available' ? c.sortedAvailableDeals : c.activatedDeals;
+  document.getElementById('showing').textContent = `Showing ${list.filter((d) => tab !== 'available' || !d.isActivated).length} deals`;
+  document.getElementById('tiles').innerHTML = list.map((d) => {
+    const amt = d.amountType === '$' ? `$${d.dealAmount}` : `${d.dealAmount}%`;
+    return `<div data-testid="deal-tile" role="button" tabindex="0" id="${tab}-deal-tile-${d.merchantOfferId}" data-id="${d.merchantOfferId}" style="display:inline-block;width:120px;height:60px" aria-label=" ${d.merchantName} , ${amt} cash back on ${d.merchantName} , Expires 01/31/27 , ${d.isActivated ? 'Activated' : 'Activate'} ${d.merchantName} deal. Opens a dialog."><p>${amt} cash back</p><p>Expires 01/31/27</p><p>${d.isActivated ? 'Activated' : 'Activate'}</p></div>`;
+  }).join('');
+  document.querySelectorAll('[data-testid="deal-tile"]').forEach((t) => (t.onclick = () => click(t.getAttribute('data-id'))));
+}
+// Wells Fargo's handleDealClick: activate now, then a pop-up with the deal.
+function click(id) {
+  const d = state.domain.content.sortedAvailableDeals.find((x) => x.merchantOfferId === id);
+  if (!d || d.isActivated) return;
+  fetch('/__fake/click?x=' + id, { method: 'POST' });
+  setTimeout(() => setState((c) => { const x = c.sortedAvailableDeals.find((y) => y.merchantOfferId === id); x.isActivated = true; c.activatedDeals.push(x); }), 400);
+  setTimeout(() => {
+    const m = document.getElementById('app-modal-root');
+    m.innerHTML = `<div id="dealDetailsmodal-${id}" role="dialog" aria-modal="true">Deal activated: ${d.merchantName} 10% cash back <button aria-label="Close dialog">×</button></div>`;
+    m.querySelector('[aria-label="Close dialog"]').onclick = () => (m.innerHTML = '');
+  }, 600);
+}
+document.querySelectorAll('nav a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); setState((c) => (c.currentTab = { index: 0, name: a.dataset.testid.toLowerCase() })); }));
+draw();
+// The page's own event log on load (a POST with its headers), like Wells Fargo's trackEvent.
+{ const x = new XMLHttpRequest(); x.open('POST', '/deals-portal/as/trackEvent'); for (const [k, v] of [['Accept', 'application/json'], ['Content-Type', 'application/json'], ['ADRUM', 'isAjax:true']]) x.setRequestHeader(k, v); x.send('{}'); }
+</script></body></html>
