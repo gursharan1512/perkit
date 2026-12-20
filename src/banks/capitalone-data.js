@@ -39,7 +39,8 @@ const PerkC1Data = {
       online: sources.includes('affiliate'),
       inStore: sources.includes('cardLinked'),
     };
-    return out.name && out.deal && (out.online || out.inStore) ? out : null;
+    // A reward has a number ("2% back"); "Shop Now" is a teaser for an offer not revealed yet: skipped.
+    return out.name && /\d/.test(out.deal || '') && (out.online || out.inStore) ? out : null;
   },
 
   // The feed's reply -> slim offers (null if it isn't a feed reply).

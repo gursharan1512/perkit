@@ -571,7 +571,6 @@ function offerItem(o, cards, also = [], mark = null) {
   li.querySelector('.cn').textContent = PerkOffers.cardName(card?.product || PerkStore.parseCardLabel(full).product || full);
   // Capital One: nothing to add. Online offers aren't tied to one card here; say how to use each.
   if (o.status === 'link') {
-    li.querySelector('.cn').textContent = 'Capital One';
     li.querySelector('.deal').textContent += ' · online: start from Capital One, buy in that tab';
   } else if (o.status === 'instore') li.querySelector('.deal').textContent += ' · in store: activate it on Capital One first';
   if (also.length) {

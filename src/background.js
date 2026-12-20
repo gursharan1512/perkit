@@ -350,7 +350,7 @@ async function maybeShowBox(tabId, url, now = false) {
     // Capital One online offers: not tied to a card here (sources disagree on that), so the chip
     // names the bank, and the box says how to use it.
     ...(o.status === 'link' && { link: true }),
-    card: o.status === 'link' ? 'Capital One' : shownName(cards[o.cardId], o.cardId),
+    card: shownName(cards[o.cardId], o.cardId),
     colors: PerkArt.colors(cards[o.cardId]?.product || cards[o.cardId]?.label, o.bank || cards[o.cardId]?.bank),
     added: o.status === 'added',
     bank: BANK[o.bank || cards[o.cardId]?.bank] || 'your bank',
