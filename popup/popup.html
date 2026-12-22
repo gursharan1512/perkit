@@ -56,12 +56,15 @@
 
       <div id="c1Box" class="c1-box" hidden>
         <h2>Capital One</h2>
-        <p id="c1Text"></p>
+        <p id="c1Count" class="c1-count" hidden></p>
+        <p id="c1Text" class="c1-text"></p>
         <button id="c1Allow" class="primary small" type="button" hidden>Allow on this site</button>
-        <ul class="c1-how">
-          <li><strong>Online offers</strong> pay only if you start from Capital One's link and buy in that tab. <span id="c1Remind"></span></li>
-          <li><strong>In-store offers</strong>: activate up to 3 on this page, then pay with that card.</li>
-        </ul>
+        <dl class="c1-how">
+          <dt><span class="tag not">Online</span></dt>
+          <dd>Pays only if you start at Capital One's link and buy in that tab. <span id="c1Remind"></span></dd>
+          <dt><span class="tag not">In store</span></dt>
+          <dd id="c1InStoreText"></dd>
+        </dl>
       </div>
 
       <div id="buttons">

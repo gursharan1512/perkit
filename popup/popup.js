@@ -71,22 +71,28 @@ async function showCapitalOne() {
   const allowed = await chrome.permissions.contains(PerkBanks.C1);
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   $('c1Remind').textContent = prefs.siteBox
-    ? "PerkIt reminds you on the store's website."
-    : 'Turn on "Offers on store sites" below, and PerkIt reminds you on the store\'s website.';
+    ? "PerkIt reminds you on the store's site."
+    : 'Turn on "Offers on store sites" below and PerkIt reminds you on the store\'s site.';
   $('c1Allow').hidden = allowed;
-  const { offers } = await PerkStore.getAll();
+  const { cards, offers } = await PerkStore.getAll();
   const mine = Object.values(offers).filter((o) => o.bank === 'capitalone' && PerkStore.isLive(o));
   const online = mine.filter((o) => o.status === 'link').length;
   const inStore = mine.filter((o) => o.status === 'instore').length;
+  const cardIds = [...new Set(mine.map((o) => o.cardId))];
+  const cardName = cardIds.length === 1 ? PerkOffers.cardName(cards[cardIds[0]]?.product || 'card') : null;
+  $('c1InStoreText').textContent = `Activate up to 3 on this page, then pay with ${cardName || 'that card'}.`;
+  // The count leads; under it, where they came from (or what to do first).
+  $('c1Count').hidden = !allowed || !mine.length;
+  $('c1Count').textContent = `${mine.length} ${mine.length === 1 ? 'offer' : 'offers'} saved`;
   $('c1Text').textContent = !allowed
-    ? 'PerkIt can save your Capital One offers from this page (on this computer only), so they show up on store websites.'
+    ? 'PerkIt can save the offers on this page, on this computer only, so they show up on store sites.'
     : mine.length
-      ? `Saved ${online} online and ${inStore} in-store offers. They update each time you open this page.`
-      : 'Refresh this page: PerkIt saves the offers it shows.';
+      ? `${online} online, ${inStore} in store${cardName ? `, from your ${cardName} card` : ''}. Updated each time you open this page.`
+      : 'Refresh this page and PerkIt saves the offers it shows.';
   $('c1Allow').onclick = async () => {
     // Chrome's prompt must open straight from the click, so this comes first.
     const ok = await chrome.permissions.request(PerkBanks.C1).catch(() => false);
-    if (ok) $('c1Text').textContent = 'Allowed. Refresh this page: PerkIt saves the offers it shows.';
+    if (ok) $('c1Text').textContent = 'Allowed. Refresh this page and PerkIt saves the offers it shows.';
     $('c1Allow').hidden = ok;
   };
 }
@@ -569,10 +575,14 @@ function offerItem(o, cards, also = [], mark = null) {
   li.querySelector('.deal').textContent = PerkOffers.describe(o);
   paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
   li.querySelector('.cn').textContent = PerkOffers.cardName(card?.product || PerkStore.parseCardLabel(full).product || full);
-  // Capital One: nothing to add. Online offers aren't tied to one card here; say how to use each.
-  if (o.status === 'link') {
-    li.querySelector('.deal').textContent += ' · online: start from Capital One, buy in that tab';
-  } else if (o.status === 'instore') li.querySelector('.deal').textContent += ' · in store: activate it on Capital One first';
+  // Capital One: nothing to add. A tag says which kind, one line says how to use it.
+  if (o.status === 'link' || o.status === 'instore') {
+    const online = o.status === 'link';
+    li.querySelector('.offer-top').append(Object.assign(document.createElement('span'), { className: 'tag not', textContent: online ? 'Online' : 'In store' }));
+    const cardName = li.querySelector('.cn').textContent;
+    li.querySelector('.grow').append(Object.assign(document.createElement('span'), { className: 'how-line',
+      textContent: online ? "Start at Capital One's link, then buy in that tab." : `Activate it on Capital One, then pay with ${cardName}.` }));
+  }
   if (also.length) {
     // Two cards, then "+N" (click for the rest): each offer stays one line of cards.
     const row = document.createElement('span');
@@ -752,7 +762,8 @@ async function renderList() {
   const c1Live = live.filter((o) => o.status === 'link' || o.status === 'instore');
   const c1Groups = q ? groupOffers(c1Live).filter(hit) : [];
   $('c1Line').hidden = !!q || !c1Live.length;
-  $('c1Line').textContent = `${groupOffers(c1Live).length} saved Capital One offers show when you search.`;
+  const nC1 = groupOffers(c1Live).length;
+  $('c1Line').textContent = `${nC1} Capital One ${nC1 === 1 ? 'offer' : 'offers'} saved. Search to see them.`;
 
   $('list').replaceChildren(
     ...list.map(([o, ...also]) => offerItem(o, cards, also, 'used')),
@@ -855,8 +866,7 @@ async function renderSite() {
   if (sureKeys.length === 1) $('siteWrong').onclick = notThis(sureKeys[0]);
   const row = (o, sure) => {
     const li = offerItem(o, cards);
-    if (o.status === 'link') li.querySelector('.deal').textContent += ' · start from Capital One, then buy in that tab today';
-    else if (o.status !== 'added') {
+    if (o.status !== 'added' && o.status !== 'link') {
       li.classList.add('not-added');
       li.querySelector('.deal').textContent += ` · not added yet: add it on ${PerkBanks[o.bank || cards[o.cardId]?.bank]?.name || 'your bank'} first`;
     }

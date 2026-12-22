@@ -98,7 +98,8 @@ function perkitShowBox(data) {
   .warn { margin-top: 5px; color: var(--warn); font-size: 12px; }
   .how { margin-top: 6px; font-size: 12px; line-height: 1.4; }
   .how .go { margin-top: 7px; padding: 5px 11px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 600; }
-  .how .tip { margin-top: 6px; color: var(--muted); }
+  .how .tip { margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+  .kind { align-self: center; padding: 0 7px; border-radius: 999px; background: var(--line); color: var(--muted); font-size: 10.5px; font-weight: 700; line-height: 18px; }
   .ask { display: flex; align-items: center; gap: 8px; margin: 10px 10px 0; padding: 9px 10px; border-radius: 10px; background: var(--accent-soft); }
   .ask span { flex: 1; font-weight: 600; font-size: 12.5px; }
   .btn { padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 13px; line-height: 1.2; }
@@ -286,15 +287,15 @@ function perkitShowBox(data) {
         // Capital One online offer: how to get it (nothing to add, nothing to mark used).
         if (o.link) {
           const cards = el('div', 'cards');
-          cards.append(...left.map(chip));
+          cards.append(...left.map(chip), el('span', 'kind', 'Online'));
           const how = el('div', 'how');
           // fromC1 = opened while on Capital One. Chrome can't tell PerkIt if that was its "Shop now"
           // link or a new tab you typed in, so this never says the offer is already set up.
-          how.append(el('div', '', data.fromC1 ? 'Came here from "Shop now" on Capital One? Then buy in this tab today. If not, start there.' : 'Start from Capital One, then buy in that tab today.'));
+          how.append(el('div', '', data.fromC1 ? "Came from Capital One's link? Then buy in this tab." : "Start at Capital One's link, then buy in that tab."));
           const go = button('go', 'Open Capital One');
           go.onclick = () => tell('openC1');
           how.append(go);
-          how.append(el('div', 'tip', 'Rakuten, Honey, Capital One Shopping or an ad blocker can stop it counting.'));
+          how.append(el('div', 'tip', 'Rakuten, Honey or an ad blocker can stop it counting.'));
           li.append(cards, how);
           return;
         }

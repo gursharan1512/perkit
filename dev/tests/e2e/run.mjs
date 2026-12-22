@@ -292,7 +292,7 @@ check('Capital One: self-check answers', self?.seen === 6 && self?.online === 4 
 let p = await popup();
 const c1View = await ev(p.sid, `({ shown: !document.getElementById('c1Box').hidden, text: document.getElementById('c1Text').textContent, allow: !document.getElementById('c1Allow').hidden, buttons: !document.getElementById('buttons').hidden })`);
 check('Popup on Capital One: its own view, no Add buttons', c1View?.shown && !c1View?.buttons && !c1View?.allow, c1View);
-check('Popup on Capital One: says what was saved', /Saved 4 online and 2 in-store offers/.test(c1View?.text || ''), c1View?.text);
+check('Popup on Capital One: says what was saved', /^4 online, 2 in store, from your Savor card\./.test(c1View?.text || ''), c1View?.text);
 await shot(p, 'popup-capitalone.png');
 await close(p);
 
@@ -310,14 +310,14 @@ check('My offers: Capital One offers not in the plain list', !has(r, 'Store A ')
 const count = await ev(p.sid, `document.getElementById('count').textContent`);
 check('My offers: tab count = rows', count === String(r?.length), { count, rows: r?.length });
 const c1Line = await ev(p.sid, `document.getElementById('c1Line').hidden ? null : document.getElementById('c1Line').textContent`);
-check('My offers: says Capital One offers show when you search', /^6 saved Capital One offers/.test(c1Line || ''), c1Line);
+check('My offers: says Capital One offers show when you search', /^6 Capital One offers saved\. Search to see them\./.test(c1Line || ''), c1Line);
 const usedLine = await ev(p.sid, `document.getElementById('usedLine').hidden ? null : document.getElementById('usedText').textContent`);
 check('My offers: says 1 used offer is hidden', /^1 used offer/.test(usedLine || ''), usedLine);
 await shot(p, 'popup-myoffers.png');
 r = await search(p, 'store b');
-check('Search "store b": Capital One online and in-store rows, with how to use them', r?.length === 2 && has(r, 'Store B', 'online: start from Capital One') && has(r, 'Store B', 'in store: activate'), r);
+check('Search "store b": Capital One online and in-store rows, with how to use them', r?.length === 2 && has(r, 'Store B', 'Online', "Start at Capital One's link") && has(r, 'Store B', 'In store', 'Activate it on Capital One, then pay with Savor'), r);
 r = await search(p, 'gamma');
-check('Search "gamma": Amex row and Capital One row', r?.length === 2 && has(r, 'Store Gamma', 'Gold Card') && has(r, 'Store Gamma', 'Capital One'), r);
+check('Search "gamma": Amex row and Capital One row', r?.length === 2 && has(r, 'Store Gamma', 'Gold Card') && has(r, 'Store Gamma', 'Savor', 'Online'), r);
 r = await search(p, 'capital one');
 check('Search by bank name "capital one": all 6', r?.length === 6, r?.length);
 r = await search(p, 'custom cash');
@@ -327,7 +327,7 @@ check('Search with no results says so', /Nothing matches/.test(empty || ''), emp
 r = await search(p, 'freedom');
 check('Search by card name "freedom": Chase row', r?.length === 1 && has(r, 'Store Alpha'), r);
 r = await search(p, 'store');
-check('Search "store": 3 added offers, then 5 Capital One offers (the list scrolls)', r?.length === 8 && r.slice(0, 3).every((x) => !/Capital One/.test(x)) && r.slice(3).every((x) => /Capital One|Savor/.test(x)), r);
+check('Search "store": 3 added offers, then 5 Capital One offers (the list scrolls)', r?.length === 8 && r.slice(0, 3).every((x) => !/Capital One/.test(x)) && r.slice(3).every((x) => /Savor/.test(x) && /Online|In store/.test(x)), r);
 await shot(p, 'popup-search.png');
 
 // 4. My cards
@@ -362,8 +362,8 @@ const store = async (url, file) => {
   return { t, text };
 };
 let s = await store('https://www.gammathree.com/', 'box-gamma.png');
-check('Box on gammathree.com: Amex cards and a Capital One row', /Store Gamma/.test(s.text || '') && /Gold Card/.test(s.text) && /Capital One/.test(s.text), s.text);
-check('Box: Capital One row says start from Capital One, with the warning', /start (from )?there|Start from Capital One/.test(s.text || '') && !/You came from/.test(s.text || '') && /Open Capital One/.test(s.text) && /Rakuten, Honey/.test(s.text), s.text);
+check('Box on gammathree.com: Amex cards and a Capital One row', /Store Gamma/.test(s.text || '') && /Gold Card/.test(s.text) && /Savor Online/.test(s.text), s.text);
+check('Box: Capital One row says start from Capital One, with the warning', /Start at Capital One's link, then buy in that tab\.|Came from Capital One's link\? Then buy in this tab\./.test(s.text || '') && /Open Capital One/.test(s.text) && /Rakuten, Honey/.test(s.text), s.text);
 await close(s.t);
 s = await store('https://www.alphaone.com/', 'box-alpha.png');
 check('Box on alphaone.com: Chase card', /Store Alpha/.test(s.text || '') && /Freedom Unlimited/.test(s.text), s.text);
@@ -381,7 +381,7 @@ const opened = (await send('Target.getTargets')).result.targetInfos.find((x) => 
 if (opened) {
   const t = { targetId: opened.targetId, sid: (await send('Target.attachToTarget', { targetId: opened.targetId, flatten: true })).result.sessionId };
   const text = await boxText(t);
-  check('Box on a store opened from Capital One: asks if it came from "Shop now"', /Came here from "Shop now" on Capital One\?/.test(text || ''), text);
+  check('Box on a store opened from Capital One: asks if it came from "Shop now"', /Came from Capital One's link\? Then buy in this tab\./.test(text || ''), text);
   await shot(t, 'box-from-c1.png');
   await close(t);
 } else check('Box on a store opened from Capital One', false, 'tab not opened');
@@ -393,7 +393,7 @@ await sleep(2500);
 p = await popup();
 const site = await ev(p.sid, `({ shown: !document.getElementById('siteBox').hidden, rows: [...document.querySelectorAll('#siteList li')].map((li) => li.textContent.replace(/\\s+/g, ' ').trim()) })`);
 check('Popup on gammathree.com (box off): store section shown', site?.shown, site);
-check('Popup store section: Amex row and Capital One row with how to use it', has(site?.rows, 'Store Gamma', 'Gold Card') && has(site?.rows, 'Store Gamma', 'start from Capital One'), site?.rows);
+check('Popup store section: Amex row and Capital One row with how to use it', has(site?.rows, 'Store Gamma', 'Gold Card') && has(site?.rows, 'Store Gamma', 'Savor', "Start at Capital One's link"), site?.rows);
 await shot(p, 'popup-store.png');
 await close(p);
 await close(storeTab);

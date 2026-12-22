@@ -479,9 +479,13 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .health-foot { font-size: 11px; color: var(--muted); margin-top: 10px; }
 
 /* Capital One Offers: nothing to add, PerkIt saves them (popup on capitaloneoffers.com) */
-.c1-box h2 { margin: 0 0 6px; font-size: 15px; }
-.c1-box p { margin: 0 0 10px; }
-.c1-box .primary { margin-bottom: 12px; }
-.c1-how { margin: 0 0 14px; padding: 0 0 0 18px; color: var(--muted); font-size: 12px; line-height: 1.45; }
-.c1-how li + li { margin-top: 6px; }
-.c1-how strong { color: var(--fg); font-weight: 600; }
+.c1-box h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.c1-count { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
+.c1-text { margin: 4px 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.c1-box .primary { margin-bottom: 14px; }
+.c1-how { display: grid; grid-template-columns: auto 1fr; gap: 10px 10px; margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 12px; line-height: 1.45; }
+.c1-how dt { margin: 0; padding-top: 1px; }
+.c1-how dt .tag { display: inline-block; min-width: 52px; text-align: center; }
+.c1-how dd { margin: 0; }
+/* how to use a Capital One offer, under its card in a list row */
+.offer .how-line { display: block; margin-top: 3px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
