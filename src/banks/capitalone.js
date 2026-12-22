@@ -10,6 +10,13 @@
   let saves = 0;
   let lastCard = null;
   let termsSaved = 0;
+  // Saves one at a time: each rewrites the whole offers list, so two at once would lose one.
+  let chain = Promise.resolve();
+  const serial = (fn) => {
+    const p = chain.then(fn);
+    chain = p.catch(() => {});
+    return p;
+  };
   const TERMS_DAYS = 30; // read an offer's terms again after this long
 
   // The card shown at the top of the page ("Savor...1234"), from the page's text.
@@ -39,7 +46,7 @@
       key: `${BANK}|${cardId}|${r.bankOfferId}`,
     }));
     // Never "complete": the list comes in pages, so offers not seen are left alone (they age out).
-    await PerkStore.applyScan({ bank: BANK, cardId, records, complete: false });
+    await serial(() => PerkStore.applyScan({ bank: BANK, cardId, records, complete: false }));
     saves++;
     lastCard = cardId;
     PerkLog.count(BANK, 'silentSave.ok');
@@ -51,6 +58,15 @@
       .map((r) => ({ site: r.bankSite, kind: r.status === 'instore' ? 'cardLinked' : 'affiliate' }));
     if (items.length) document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items }) }));
   }
+
+  // Reading terms: started / done / stopped (the popup shows it). Only these three words are kept.
+  document.addEventListener('perkit:c1-progress', (e) => {
+    let state = null;
+    try {
+      state = JSON.parse(e.detail).state;
+    } catch {}
+    if (['reading', 'done', 'stopped'].includes(state)) chrome.storage.local.set({ c1Terms: { state, at: new Date().toISOString() } }).catch(() => {});
+  });
 
   // One offer's terms, from the page script. Any script on the page can send this: re-checked.
   document.addEventListener('perkit:c1-details', async (e) => {
@@ -72,7 +88,7 @@
     const inStore = d.kind === 'cardLinked';
     const key = `${BANK}|${lastCard}|${site}|${inStore ? 'instore' : 'online'}`;
     try {
-      if (await PerkStore.saveDetails(key, PerkC1Data.saved(clean, inStore))) termsSaved++;
+      if (await serial(() => PerkStore.saveDetails(key, PerkC1Data.saved(clean, inStore)))) termsSaved++;
     } catch (err) {
       PerkLog.daily(BANK, 'warn', 'terms.fail', err?.message);
     }

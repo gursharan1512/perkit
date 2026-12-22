@@ -2,8 +2,8 @@
 // registered by src/background.js, not in the manifest). Reads a copy of the offer list the page
 // itself downloads and hands PerkIt only store name, website, reward and online/in-store
 // (PerkC1Data.slim). Then it reads each offer's terms (minimum spend, new customers only, end
-// date): the same details request the page makes when you open an offer, slowly, one at a time,
-// only for offers PerkIt has no terms for (the content script asks, 'perkit:c1-want'). It changes no
+// date): the same details request the page makes when you open an offer, 3 at a time with a pause
+// between (about a minute for 150 offers), only for offers PerkIt has no terms for (the content script asks, 'perkit:c1-want'). It changes no
 // links, clicks nothing and never opens "Shop now", so it can't get in the way of Capital One's
 // tracking of your purchases.
 (() => {
@@ -71,36 +71,44 @@
     return b64({ v: base.v ?? 1, viewContext: base.viewContext, inventory: { source: 'standard', merchantTLD: site }, offers: [kind] });
   };
 
-  // Read the terms PerkIt asks for: one every few seconds, stop at the first sign Capital One
-  // doesn't want it (signed out, refused, too many), at most 200 a visit.
+  // Read the terms PerkIt asks for: 3 at a time, a second or so apart; stop at the first sign
+  // Capital One doesn't want it (signed out, refused, too many), at most 200 a visit.
   const queue = [];
   const asked = new Set();
   let running = false;
   let done = 0;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const progress = (state) => document.dispatchEvent(new CustomEvent('perkit:c1-progress', { detail: JSON.stringify({ state }) }));
+  async function readOne({ site, kind }) {
+    const t = ref && token(site, kind);
+    if (!t) return 'stop';
+    done++;
+    try {
+      const r = await realFetch(`/xhr/feed/${ref}/offers/${t}`, { credentials: 'include', headers: { Accept: 'application/json' } });
+      if ([401, 403, 429].includes(r.status)) return 'stop';
+      const j = r.ok ? await r.json() : null;
+      if (j?.success && j.offer) {
+        sendDetails(j, kind);
+        return 'ok';
+      }
+    } catch {}
+    return 'fail';
+  }
   async function readTerms() {
     if (running) return;
     running = true;
-    await pause(4000); // let the page finish loading first
+    progress('reading');
+    await pause(2000); // let the page finish loading first
     let fails = 0;
-    while (queue.length && done < 200 && fails < 3) {
-      const { site, kind } = queue.shift();
-      const t = ref && token(site, kind);
-      if (!t) break;
-      done++;
-      try {
-        const r = await realFetch(`/xhr/feed/${ref}/offers/${t}`, { credentials: 'include', headers: { Accept: 'application/json' } });
-        if ([401, 403, 429].includes(r.status)) break;
-        const j = r.ok ? await r.json() : null;
-        if (j?.success && j.offer) {
-          sendDetails(j, kind);
-          fails = 0;
-        } else fails++;
-      } catch {
-        fails++;
-      }
-      await pause(2500 + Math.random() * 1500);
+    let stopped = false;
+    while (queue.length && done < 200) {
+      const got = await Promise.all(queue.splice(0, Math.min(3, 200 - done)).map(readOne));
+      if (got.includes('stop')) stopped = true;
+      fails = got.includes('ok') ? 0 : fails + got.filter((x) => x === 'fail').length;
+      if (stopped || fails >= 3) break;
+      await pause(800 + Math.random() * 700);
     }
+    progress(stopped || fails >= 3 ? 'stopped' : 'done');
     queue.length = 0;
     running = false;
   }

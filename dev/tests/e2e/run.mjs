@@ -290,10 +290,12 @@ check('Capital One: self-check answers', self?.seen === 6 && self?.online === 4 
 check('Capital One: "Shop Now" teaser not saved', !saved?.offers?.some((x) => /Teaser/.test(x.merchant)), saved?.offers?.map((x) => x.merchant));
 // Terms: PerkIt reads each offer's details slowly (a few seconds apart), one request per offer.
 let det = null;
+const t0 = Date.now();
 for (let i = 0; i < 25 && !(det?.length >= 6); i++) {
   await sleep(2000);
   det = banks.c1.details;
 }
+check('Capital One terms: all 6 read within 15 seconds', det?.length === 6 && Date.now() - t0 < 15000, Date.now() - t0);
 check('Capital One terms: one details request per offer (6), none for the teaser', det?.length === 6 && !det.some((d) => d.site === 'teaserstore.com'), det);
 check('Capital One terms: in-store offers asked as cardLinked, online as affiliate', det?.filter((d) => d.kind === 'cardLinked').map((d) => d.site).sort().join() === 'coffeeplace.com,storebbb.com', det);
 check("Capital One terms: the page's own view id and cookies", det?.every((d) => d.view === 'v1-test-0001' && d.cookie), det);
@@ -311,6 +313,10 @@ let p = await popup();
 const c1View = await ev(p.sid, `({ shown: !document.getElementById('c1Box').hidden, text: document.getElementById('c1Text').textContent, allow: !document.getElementById('c1Allow').hidden, buttons: !document.getElementById('buttons').hidden })`);
 check('Popup on Capital One: its own view, no Add buttons', c1View?.shown && !c1View?.buttons && !c1View?.allow, c1View);
 check('Popup on Capital One: says what was saved', /^4 online, 2 in store, from your Savor card\./.test(c1View?.text || ''), c1View?.text);
+const c1Terms = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
+check('Popup on Capital One: says terms are saved for all offers', /^Terms saved for all 6 offers/.test(c1Terms || ''), c1Terms);
+const c1State = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s.c1Terms?.state)`);
+check('Capital One terms: reading marked done', c1State === 'done', c1State);
 await shot(p, 'popup-capitalone.png');
 await close(p);
 

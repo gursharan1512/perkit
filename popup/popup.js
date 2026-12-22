@@ -89,6 +89,34 @@ async function showCapitalOne() {
     : mine.length
       ? `${online} online, ${inStore} in store${cardName ? `, from your ${cardName} card` : ''}. Updated each time you open this page.`
       : 'Refresh this page and PerkIt saves the offers it shows.';
+  // Terms: how many offers have theirs saved, while PerkIt reads them on this page.
+  const { c1Terms } = await chrome.storage.local.get('c1Terms');
+  const withSite = mine.filter((o) => o.bankSite);
+  const known = withSite.filter((o) => o.terms?.at).length;
+  const recent = c1Terms && Date.now() - Date.parse(c1Terms.at) < 10 * 60e3;
+  const reading = recent && c1Terms.state === 'reading' && known < withSite.length;
+  const box = $('c1Terms');
+  box.hidden = !allowed || !withSite.length;
+  box.classList.toggle('done', !reading);
+  box.querySelector('.bar span').style.width = `${Math.round((known / Math.max(1, withSite.length)) * 100)}%`;
+  box.querySelector('.words').textContent =
+    known >= withSite.length
+      ? `Terms saved for all ${withSite.length} offers (minimum spend, new customers only).`
+      : reading
+        ? `Reading terms: ${known} of ${withSite.length}. Keep this tab open, about a minute.`
+        : recent && c1Terms.state === 'stopped'
+          ? `Terms saved for ${known} of ${withSite.length}. Capital One stopped answering; refresh this page later to read the rest.`
+          : `Terms saved for ${known} of ${withSite.length}. Refresh this page to read the rest.`;
+  if (!showCapitalOne.watching) {
+    // Update the line while the popup is open.
+    showCapitalOne.watching = true;
+    chrome.storage.onChanged.addListener((ch) => {
+      if (!$('c1Box').hidden && (ch['offers:capitalone'] || ch.c1Terms)) {
+        clearTimeout(showCapitalOne.t);
+        showCapitalOne.t = setTimeout(() => showCapitalOne(), 300);
+      }
+    });
+  }
   $('c1Allow').onclick = async () => {
     // Chrome's prompt must open straight from the click, so this comes first.
     const ok = await chrome.permissions.request(PerkBanks.C1).catch(() => false);

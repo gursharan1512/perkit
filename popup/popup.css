@@ -482,6 +482,11 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .c1-box h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .c1-count { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
 .c1-text { margin: 4px 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.c1-terms { display: grid; gap: 6px; margin: -6px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.c1-terms .bar { display: block; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.c1-terms .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+.c1-terms.done .bar { display: none; }
+@media (prefers-reduced-motion: reduce) { .c1-terms .bar span { transition: none; } }
 .c1-box .primary { margin-bottom: 14px; }
 .c1-how { display: grid; grid-template-columns: auto 1fr; gap: 10px 10px; margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 12px; line-height: 1.45; }
 .c1-how dt { margin: 0; padding-top: 1px; }
