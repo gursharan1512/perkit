@@ -278,7 +278,8 @@ await sleep(5000); // icon rules are rebuilt a few seconds after offers change
 // 1. A bank page saves its offers (Capital One Offers: PerkIt's registered scripts, the page's own requests)
 const regs = await ev(sw, `chrome.scripting.getRegisteredContentScripts().then((r) => r.map((x) => x.id))`);
 check('Capital One: page scripts registered when allowed', regs?.includes('perkit-c1') && regs?.includes('perkit-c1-page'), regs);
-const c1 = await target('https://capitaloneoffers.com/feed?viewInstanceId=v1-test-0001&initialContentSlug=ease-web-l1');
+// Like the real page: the address is just /feed; the view id is only in the page's own list request.
+const c1 = await target('https://capitaloneoffers.com/feed');
 await sleep(5000);
 const saved = await ev(sw, `chrome.storage.local.get(['offers:capitalone', 'cards:capitalone']).then((s) => ({ offers: Object.values(s['offers:capitalone'] || {}), cards: Object.values(s['cards:capitalone'] || {}).map((c) => c.label), raw: JSON.stringify(s) }))`);
 check('Capital One: saves all offers from both pages of its list', saved?.offers?.length === 6, saved?.offers?.length);
@@ -304,7 +305,7 @@ const tsaved = await ev(sw, `chrome.storage.local.get('offers:capitalone').then(
 const tg = tsaved?.find((o) => o.id === 'gammathree.com|online');
 const tb = tsaved?.find((o) => o.id === 'storebbb.com|instore');
 check('Capital One terms: Store Gamma minimum $10, new customers only, end date', tg?.terms?.minSpend === 10 && tg.terms.newOnly && tg.terms.catch === 'New customers only' && /^\d{4}-\d{2}-\d{2}$/.test(tg.expiry?.date || ''), tg);
-check('Capital One terms: Store B in store minimum $25, still in-store', tb?.terms?.minSpend === 25 && tb.terms.channel === 'in-store' && !tb.terms.newOnly, tb);
+check('Capital One terms: Store B in store "$5 back on $25+" from its reward tier, use-by date, still in-store', tb?.terms?.minSpend === 25 && tb.terms.tiers?.[0]?.reward === '$5 back' && tb.terms.channel === 'in-store' && !tb.terms.newOnly && /^\d{4}-\d{2}-\d{2}$/.test(tb.expiry?.date || ''), tb);
 check('Capital One terms: every offer has its terms saved', tsaved?.length === 6 && tsaved.every((o) => o.terms?.at), tsaved?.map((o) => o.id + ':' + !!o.terms?.at));
 check('Capital One terms: no account fields or offer ids kept', !/SECRET|IDID/.test(JSON.stringify(tsaved || '')), 'leak');
 

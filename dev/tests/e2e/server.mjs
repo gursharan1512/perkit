@@ -225,10 +225,14 @@ function c1Details(tok, headers) {
   const end = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`;
   const terms = {
     'gammathree.com|affiliate': [`Only eligible for the first purchase to new customers. Not eligible for gift cards.`, `Purchase of $10 or more required. Offer ends ${end}.`],
-    'storebbb.com|cardLinked': [``, `Minimum purchase of $25 required. Pay with your enrolled card.`],
+    'storebbb.com|cardLinked': [``, `Pay with the card you activated this offer on.`],
   }[`${site}|${kind}`] || [``, `To earn the rebate you must make an eligible purchase.`];
   if (!site) return [400, { success: false }];
   return [200, { success: true, offer: { id: 'ID'.repeat(100), merchantTLD: site, merchantDisplayName: site, rewardDisplayText: 'x', accountRef: 'SECRETREF',
     termsAndConditions: [{ title: 'How to receive the payout', markdownTextSections: [terms[1]] }], disclaimer: 'Payouts are usually issued within 45 days.',
-    affiliate: { callouts: terms[0] ? [{ type: 'exclusion', markdownText: `**Review exclusions:** ${terms[0]}` }] : [] } } }];
+    ...(kind === 'cardLinked'
+      ? { cardLinked: { header: 'Shop In-Store', displayAmount: 'Up to $5 back',
+          categories: site === 'storebbb.com' ? [{ name: 'Purchases $25 and up', displayAmount: '$5 back' }] : [],
+          callouts: [{ type: 'duration', markdownText: `**Use by** ${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}th` }] } }
+      : { affiliate: { callouts: terms[0] ? [{ type: 'exclusion', markdownText: `**Review exclusions:** ${terms[0]}` }] : [] } }) } }];
 }

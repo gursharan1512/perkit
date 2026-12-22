@@ -83,6 +83,10 @@
       exclusions: PerkC1Data.str(d.exclusions, 300) || null,
       newOnly: d.newOnly === true,
       minSpend: Number.isFinite(d.minSpend) && d.minSpend > 0 && d.minSpend < 100000 ? d.minSpend : null,
+      tiers: (Array.isArray(d.tiers) ? d.tiers : [])
+        .filter((t) => Number.isFinite(t?.min) && t.min > 0 && t.min < 100000 && /\d/.test(PerkC1Data.str(t.reward, 40)))
+        .slice(0, 5)
+        .map((t) => ({ min: t.min, reward: PerkC1Data.str(t.reward, 40) })),
       endDate: typeof d.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.endDate) && d.endDate >= PerkStore.ymd() ? d.endDate : null,
     };
     const inStore = d.kind === 'cardLinked';

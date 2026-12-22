@@ -81,24 +81,45 @@ const PerkC1Data = {
     const name = this.str(o.merchantDisplayName, 120);
     if (!site && !name) return null;
     const md = (t) => this.str(String(t || '').replace(/\*\*|__|\[([^\]]*)\]\([^)]*\)/g, (m, x) => x || ''), 2000);
-    const callouts = [o.affiliate, o.cardLinked].flatMap((x) => (Array.isArray(x?.callouts) ? x.callouts : []));
+    const parts = [o.affiliate, o.cardLinked].filter((x) => x && typeof x === 'object');
+    const callouts = parts.flatMap((x) => (Array.isArray(x.callouts) ? x.callouts : []));
+    // Reward tiers: { name: "Purchases $200 and up", displayAmount: "$50 back" } -> { min: 200, reward: "$50 back" }.
+    const tiers = parts
+      .flatMap((x) => (Array.isArray(x.categories) ? x.categories : []))
+      .map((c) => {
+        const m = this.str(c?.name, 80).match(/\$\s?([\d,]+(?:\.\d{2})?)\s*(?:and up|or more|\+)/i);
+        const reward = this.str(c?.displayAmount, 40);
+        return m && /\d/.test(reward) ? { min: Number(m[1].replace(/,/g, '')), reward } : null;
+      })
+      .filter((t) => t && t.min > 0 && t.min < 100000)
+      .sort((a, b) => a.min - b.min)
+      .slice(0, 5);
+    // "**Use by** Tuesday, December 29th" (no year: the next such date from today).
+    const useBy = callouts.filter((c) => c?.type === 'duration').map((c) => md(c.markdownText)).join(' ').match(/([A-Z][a-z]{2,8})\.? (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?/);
     const excl = callouts.filter((c) => c?.type === 'exclusion').map((c) => md(c.markdownText).replace(/^review exclusions:\s*/i, '')).join(' ');
     const terms = (Array.isArray(o.termsAndConditions) ? o.termsAndConditions : []).flatMap((t) => (Array.isArray(t?.markdownTextSections) ? t.markdownTextSections : [])).map(md);
     const all = [excl, ...terms, md(o.disclaimer)].join(' ');
-    const newOnly = /\bnew (customers?|members?|subscribers?|accounts?)\b|\bfirst[- ]time (customers?|purchase|order)|\bfirst (purchase|order)\b/i.test(excl || all);
+    const newOnly = /\bnew (customers?|members?|subscribers?|accounts?)\b|\bfirst[- ]time (customers?|purchase|order)|\bfirst (purchase|order)\b|\bfirst (paid )?subscription\b/i.test(excl || all);
     const money = (x) => Number(String(x).replace(/,/g, ''));
     const min =
       all.match(/minimum (?:purchase|spend|order|transaction)(?: amount)?(?: of)?\s*\$\s?([\d,]+(?:\.\d{2})?)/i) ||
       all.match(/(?:spend|purchase|order) of \$\s?([\d,]+(?:\.\d{2})?) or more/i) ||
       all.match(/\$\s?([\d,]+(?:\.\d{2})?) or more/i);
-    const end = all.match(/(?:expires?|ends?|valid (?:through|until)|available (?:through|until))\s*(?:on\s*)?(\d{1,2}\/\d{1,2}\/\d{2,4}|[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})/);
-    const endDate = end ? this.ymd(end[1]) : null;
+    const end0 = all.match(/(?:expires?|ends?|valid (?:through|until)|available (?:through|until))\s*(?:on\s*)?(\d{1,2}\/\d{1,2}\/\d{2,4}|[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})/);
+    const t0 = today || new Date().toISOString().slice(0, 10);
+    let endDate = end0 ? this.ymd(end0[1]) : null;
+    if (!endDate && useBy) {
+      const y = Number(t0.slice(0, 4));
+      endDate = this.ymd(`${useBy[1].slice(0, 3)} ${useBy[2]}, ${useBy[3] || y}`);
+      if (endDate && !useBy[3] && endDate < t0) endDate = this.ymd(`${useBy[1].slice(0, 3)} ${useBy[2]}, ${y + 1}`);
+    }
     return {
       key: this.key({ site, name }),
       catch: newOnly ? 'New customers only' : null,
       ...(excl && { exclusions: excl.slice(0, 300) }),
       newOnly,
-      minSpend: min && money(min[1]) > 0 && money(min[1]) < 100000 ? money(min[1]) : null,
+      minSpend: tiers.length ? tiers[0].min : min && money(min[1]) > 0 && money(min[1]) < 100000 ? money(min[1]) : null,
+      ...(tiers.length && { tiers }),
       endDate: endDate && (!today || endDate >= today) ? endDate : null,
     };
   },
@@ -118,7 +139,7 @@ const PerkC1Data = {
 
   // Turn read details into what saveDetails keeps on an offer (channel kept for in-store offers).
   saved(d, inStore) {
-    const terms = { ...(inStore && { channel: 'in-store' }), ...(d.minSpend && { minSpend: d.minSpend }), ...(d.catch && { catch: d.catch }), ...(d.exclusions && { exclusions: d.exclusions }), newOnly: !!d.newOnly };
+    const terms = { ...(inStore && { channel: 'in-store' }), ...(d.minSpend && { minSpend: d.minSpend }), ...(d.tiers?.length && { tiers: d.tiers }), ...(d.catch && { catch: d.catch }), ...(d.exclusions && { exclusions: d.exclusions }), newOnly: !!d.newOnly };
     return { terms, expiry: d.endDate ? { date: d.endDate, source: 'exact' } : undefined };
   },
 

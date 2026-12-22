@@ -11,6 +11,14 @@
   window.__perkitC1 = true;
   const EVENT = 'perkit:c1-offers';
   // The feed: /feed/<account ref>?numberOfColumnsInGrid=…; more pages: the same with a cursor.
+  const learnView = (url) => {
+    try {
+      const u = new URL(url, location.href);
+      ref = ref || u.pathname.split('/')[2];
+      const id = u.searchParams.get('viewInstanceId');
+      if (id && !view) view = { id, slug: u.searchParams.get('contentSlug') || u.searchParams.get('initialContentSlug') };
+    } catch {}
+  };
   const isFeed = (url) => {
     try {
       const u = new URL(url, location.href);
@@ -29,6 +37,7 @@
   // { v, viewContext, inventory: { source, merchantTLD }, offers: ['affiliate' | 'cardLinked'] }.
   const DETAILS = /^\/xhr\/feed\/([^/]+)\/offers\/([A-Za-z0-9_-]+=*)$/;
   let ref = null; // the account ref, from the page's own feed request
+  let view = null; // { id, slug }: the page's view id, from that request's address (?viewInstanceId=…&contentSlug=…)
   let template = null; // a token the page itself used (decoded), if you opened an offer
   const path = (url) => {
     try {
@@ -62,11 +71,12 @@
   const token = (site, kind) => {
     let base = template;
     if (!base) {
-      // The page's own view id, from its address (feed?viewInstanceId=…&initialContentSlug=…).
+      // The page's own view id: from its feed request, else its address (feed?viewInstanceId=…).
       const q = new URLSearchParams(location.search);
-      const id = q.get('viewInstanceId');
-      if (!id || !/^[\w-]{8,64}$/.test(id)) return null;
-      base = { v: 1, viewContext: JSON.stringify({ id, org: 'capitaloneoffers', src: q.get('initialContentSlug') || 'feed', rwd: 'feed' }) };
+      const id = view?.id || q.get('viewInstanceId');
+      const src = view?.slug || q.get('initialContentSlug') || q.get('contentSlug') || 'ease-web-l1';
+      if (!id || !/^[\w-]{8,64}$/.test(id) || !/^[\w-]{1,40}$/.test(src)) return null;
+      base = { v: 1, viewContext: JSON.stringify({ id, org: 'capitaloneoffers', src, rwd: 'feed' }) };
     }
     return b64({ v: base.v ?? 1, viewContext: base.viewContext, inventory: { source: 'standard', merchantTLD: site }, offers: [kind] });
   };
@@ -136,7 +146,7 @@
       try {
         const url = typeof input === 'string' || input instanceof URL ? String(input) : input?.url;
         if (isFeed(url)) {
-          ref = ref || path(url).split('/')[2];
+          learnView(url);
           p.then((r) => r.clone().json()).then(send).catch(() => {});
         } else if (DETAILS.test(path(url) || '')) seeDetails(url, p.then((r) => r.clone().json()));
       } catch {}
@@ -155,7 +165,7 @@
         })));
       }
       if (isFeed(url)) {
-        ref = ref || path(url).split('/')[2];
+        learnView(url);
         this.addEventListener('load', () => {
           try {
             send(this.responseType === 'json' ? this.response : JSON.parse(this.responseText));

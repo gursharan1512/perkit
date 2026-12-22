@@ -148,6 +148,9 @@ const PerkOffers = {
   // How one offer reads. "$10 back on $50+", "15% back up to $25", "5% back up to $100 on $20+"
   describe(o) {
     // "Up to 15% back": the most, not the rate (plus a minimum, if the terms name one).
+    // One reward tier ("Purchases $200 and up: $50 back") says it exactly: "$50 back on $200+".
+    const tiers = o.terms?.tiers;
+    if (tiers?.length === 1) return `${tiers[0].reward} on ${this.money(tiers[0].min)}+`;
     if (/^up to\b/i.test(o.deal || '')) return o.deal + (o.terms?.minSpend ? ` on ${this.money(o.terms.minSpend)}+` : '');
     const r = this.reward(o);
     if (!r) return o.deal || '';

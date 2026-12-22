@@ -65,6 +65,9 @@ t('terms: new customers only, minimum and end date', () => {
   assert.equal(d.minSpend, 50); assert.equal(d.endDate, '2027-01-31');
   assert.equal(d.exclusions, 'Only eligible for the first purchase to new customers. Not eligible for gift cards.');
 });
+t('terms: "first paid subscription" is new customers only', () => {
+  assert.equal(D.details(det('Only eligible for first paid subscription. Use of other codes may invalidate it.', 'x')).newOnly, true);
+});
 t('terms: other wordings of a minimum', () => {
   assert.equal(D.details(det('', 'Minimum purchase of $1,250.00 required.')).minSpend, 1250);
   assert.equal(D.details(det('', 'Make a minimum spend $35 at the store.')).minSpend, 35);
@@ -93,5 +96,18 @@ t('"Up to" deals show a known minimum', () => {
 });
 t('teasers ("Shop Now") are not offers', () => {
   assert.equal(D.slim({ merchantDisplayName: 'Teaser', merchantTLD: 'teaser.com', buttonText: 'Shop Now', offerSources: ['affiliate'] }), null);
+});
+t('terms: in-store reward tiers and "Use by" date (no year)', () => {
+  const j = { success: true, offer: { merchantTLD: 'storeccc.com', merchantDisplayName: 'Store C', termsAndConditions: [{ title: 'x', markdownTextSections: ['Use the card you activated it on.'] }],
+    cardLinked: { displayAmount: 'Up to $50 back', categories: [{ name: 'Purchases $200 and up', displayAmount: '$50 back' }], callouts: [{ type: 'duration', markdownText: '**Use by** Tuesday, December 29th' }] } } };
+  const d = D.details(j, '2026-12-22');
+  assert.equal(d.minSpend, 200); assert.deepEqual(d.tiers, [{ min: 200, reward: '$50 back' }]);
+  assert.equal(d.endDate, '2026-12-29');
+  assert.equal(D.details(j, '2026-12-30').endDate, '2027-12-29'); // a date already gone this year means next year
+  assert.equal(O.describe({ deal: 'Up to $50 back', terms: D.saved(d, true).terms }), '$50 back on $200+');
+  const two = { ...j, offer: { ...j.offer, cardLinked: { ...j.offer.cardLinked, categories: [{ name: 'Purchases $500 and up', displayAmount: '$100 back' }, { name: 'Purchases $200 and up', displayAmount: '$50 back' }] } } };
+  const d2 = D.details(two, '2026-12-22');
+  assert.equal(d2.minSpend, 200); assert.equal(d2.tiers.length, 2);
+  assert.equal(O.describe({ deal: 'Up to $100 back', terms: { minSpend: 200, tiers: d2.tiers } }), 'Up to $100 back on $200+');
 });
 console.log(`ALL CAPITAL ONE DATA TESTS PASSED (${n})`);
