@@ -66,6 +66,10 @@ const PerkC1Data = {
     return out;
   },
 
+  // A dollar reward ("$30 back", "Up to $50 back", "Spend $5, earn $5"): the offers whose terms
+  // PerkIt reads (Capital One allows only a few detail requests a day).
+  dollar: (deal) => /\$\s?\d/.test(String(deal || '')),
+
   // The id PerkIt uses for a store (the same in records() and the details reader).
   key: (s) => s.site || String(s.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
 

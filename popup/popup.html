@@ -58,7 +58,15 @@
         <h2>Capital One</h2>
         <p id="c1Count" class="c1-count" hidden></p>
         <p id="c1Text" class="c1-text"></p>
-        <p id="c1Terms" class="c1-terms" hidden><span class="bar"><span></span></span><span class="words"></span></p>
+        <section id="c1Terms" class="c1-terms" aria-label="Offer terms" hidden>
+          <div class="head">
+            <span class="label">Terms of dollar offers</span>
+            <span class="count"></span>
+            <button id="c1Stop" class="stop" type="button" hidden>Stop</button>
+          </div>
+          <span class="bar" role="progressbar" aria-valuemin="0"><span></span></span>
+          <p class="words"></p>
+        </section>
         <button id="c1Allow" class="primary small" type="button" hidden>Allow on this site</button>
         <dl class="c1-how">
           <dt><span class="tag not">Online</span></dt>
@@ -199,6 +207,7 @@
     <script src="../src/cardart.js"></script>
     <script src="../src/cards.js"></script>
     <script src="../src/banks/index.js"></script>
+    <script src="../src/banks/capitalone-data.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

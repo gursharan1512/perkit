@@ -20,7 +20,7 @@ export function reset() {
   banks.amex = { mode: 'ok', enrolled: ['A', 'B'], enroll: 0, bad: 0, clicks: 0, loads: 0 };
   banks.citi = { mode: 'ok', enrolled: ['A', 'B'], enroll: 0, bad: 0, clicks: 0, loads: 0 };
   banks.wellsfargo = { mode: 'ok', activated: [], calls: 0, bad: 0, clicks: 0, loads: 0 };
-  banks.c1 = { feeds: 0, details: [] };
+  banks.c1 = { feeds: 0, details: [], block: false };
   banks.log = []; // every request PerkIt or a page made: "host path"
 }
 reset();
@@ -178,6 +178,11 @@ export function start({ cert, key, port }) {
           return html(withState(page('wellsfargo.html'), 'wellsfargo'));
         case 'capitaloneoffers.com':
           if (/^\/xhr\/feed\/REF1\/offers\//.test(path)) {
+            if (banks.c1.block) {
+              // Capital One's firewall (Cloudflare 1015): blocked, try again in an hour.
+              banks.c1.details.push({ blocked: true });
+              return json(429, { title: 'Error 1015: You are being rate limited', status: 429, retry_after: 30 }, { 'Retry-After': '3600' });
+            }
             const [status, out] = c1Details(path.split('/offers/')[1], req.headers);
             return json(status, out);
           }
@@ -199,9 +204,9 @@ export function start({ cert, key, port }) {
 const c1 = (site, name, where, deal, sources) => ({ merchantTLD: site, merchantDisplayName: name, type: 'Standard', id: 'ID'.repeat(150), imageSrc: 'x', text: where, buttonText: deal, offerSources: sources });
 const C1_PAGE1 = { cursor: 'NEXT', accountRef: 'SECRETREF', data: [
   c1('storeaaa.com', 'Store A', 'Online', '2% back', ['affiliate']),
-  c1('storebbb.com', 'Store B', 'In-Store & Online', 'Up to 21% back', ['affiliate', 'cardLinked']),
+  c1('storebbb.com', 'Store B', 'In-Store & Online', 'Up to $50 back', ['affiliate', 'cardLinked']),
   c1('coffeeplace.com', 'Coffee Place', 'In-Store & In-App', 'Spend $5, earn $5', ['cardLinked']),
-  c1('gammathree.com', 'Store Gamma', 'Online', '3% back', ['affiliate']),
+  c1('gammathree.com', 'Store Gamma', 'Online', '$15 back', ['affiliate']),
 ] };
 const C1_PAGE2 = { cursor: null, data: [
   c1('storeddd.com', 'Store D', 'Online', '6% back', ['affiliate']),

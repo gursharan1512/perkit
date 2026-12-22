@@ -289,37 +289,97 @@ check('Capital One: no account fields or offer ids kept', !/SECRET|IDID/.test(sa
 const self = await ev(c1.sid, `new Promise((res) => { document.addEventListener('perkit:self-check-result', (e) => res(JSON.parse(e.detail)), { once: true }); document.dispatchEvent(new CustomEvent('perkit:self-check')); setTimeout(() => res(null), 3000); })`);
 check('Capital One: self-check answers', self?.seen === 6 && self?.online === 4 && self?.inStore === 2, self);
 check('Capital One: "Shop Now" teaser not saved', !saved?.offers?.some((x) => /Teaser/.test(x.merchant)), saved?.offers?.map((x) => x.merchant));
-// Terms: PerkIt reads each offer's details slowly (a few seconds apart), one request per offer.
+// Terms: only dollar offers ($15 back, Up to $50 back, Spend $5 earn $5), one at a time, 4-5 s apart.
 let det = null;
-const t0 = Date.now();
-for (let i = 0; i < 25 && !(det?.length >= 6); i++) {
+for (let i = 0; i < 25 && !(det?.length >= 4); i++) {
   await sleep(2000);
   det = banks.c1.details;
 }
-check('Capital One terms: all 6 read within 15 seconds', det?.length === 6 && Date.now() - t0 < 15000, Date.now() - t0);
-check('Capital One terms: one details request per offer (6), none for the teaser', det?.length === 6 && !det.some((d) => d.site === 'teaserstore.com'), det);
+await sleep(6000); // nothing more should come
+det = banks.c1.details;
+check('Capital One terms: one request per dollar offer (4), none for % offers or the teaser', det?.length === 4 && !det.some((d) => /storeaaa|storeddd|teaser/.test(d.site)), det);
 check('Capital One terms: in-store offers asked as cardLinked, online as affiliate', det?.filter((d) => d.kind === 'cardLinked').map((d) => d.site).sort().join() === 'coffeeplace.com,storebbb.com', det);
 check("Capital One terms: the page's own view id and cookies", det?.every((d) => d.view === 'v1-test-0001' && d.cookie), det);
-await sleep(1500);
 const tsaved = await ev(sw, `chrome.storage.local.get('offers:capitalone').then((s) => Object.values(s['offers:capitalone'] || {}).map((o) => ({ id: o.bankOfferId, terms: o.terms, expiry: o.expiry })))`);
 const tg = tsaved?.find((o) => o.id === 'gammathree.com|online');
 const tb = tsaved?.find((o) => o.id === 'storebbb.com|instore');
 check('Capital One terms: Store Gamma minimum $10, new customers only, end date', tg?.terms?.minSpend === 10 && tg.terms.newOnly && tg.terms.catch === 'New customers only' && /^\d{4}-\d{2}-\d{2}$/.test(tg.expiry?.date || ''), tg);
 check('Capital One terms: Store B in store "$5 back on $25+" from its reward tier, use-by date, still in-store', tb?.terms?.minSpend === 25 && tb.terms.tiers?.[0]?.reward === '$5 back' && tb.terms.channel === 'in-store' && !tb.terms.newOnly && /^\d{4}-\d{2}-\d{2}$/.test(tb.expiry?.date || ''), tb);
-check('Capital One terms: every offer has its terms saved', tsaved?.length === 6 && tsaved.every((o) => o.terms?.at), tsaved?.map((o) => o.id + ':' + !!o.terms?.at));
+check('Capital One terms: the 4 dollar offers have terms', tsaved?.filter((o) => o.terms?.at).map((o) => o.id).sort().join() === 'coffeeplace.com|instore,gammathree.com|online,storebbb.com|instore,storebbb.com|online', tsaved?.map((o) => o.id + ':' + !!o.terms?.at));
 check('Capital One terms: no account fields or offer ids kept', !/SECRET|IDID/.test(JSON.stringify(tsaved || '')), 'leak');
+const c1T = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s.c1Terms)`);
+check("Capital One terms: today's count is 4, reading done", c1T?.used === 4 && c1T.state === 'done', c1T);
 
 // 2. The popup on that bank page
 let p = await popup();
 const c1View = await ev(p.sid, `({ shown: !document.getElementById('c1Box').hidden, text: document.getElementById('c1Text').textContent, allow: !document.getElementById('c1Allow').hidden, buttons: !document.getElementById('buttons').hidden })`);
 check('Popup on Capital One: its own view, no Add buttons', c1View?.shown && !c1View?.buttons && !c1View?.allow, c1View);
 check('Popup on Capital One: says what was saved', /^4 online, 2 in store, from your Savor card\./.test(c1View?.text || ''), c1View?.text);
-const c1Terms = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
-check('Popup on Capital One: says terms are saved for all offers', /^Terms saved for all 6 offers/.test(c1Terms || ''), c1Terms);
-const c1State = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s.c1Terms?.state)`);
-check('Capital One terms: reading marked done', c1State === 'done', c1State);
+const c1Terms = await ev(p.sid, `document.querySelector('#c1Terms .count')?.textContent + ' | ' + document.querySelector('#c1Terms .words')?.textContent`);
+check('Popup on Capital One: terms saved for all 4 dollar offers', /^4 of 4 \| Minimum spend and catches saved for every dollar offer\.$/.test(c1Terms || ''), c1Terms);
 await shot(p, 'popup-capitalone.png');
 await close(p);
+
+// 2b. Terms: Stop, the daily allowance, and Capital One's block. Forget the terms first (as if new offers).
+const forget = `chrome.storage.local.get('offers:capitalone').then((s) => { for (const o of Object.values(s['offers:capitalone'])) delete o.terms; return chrome.storage.local.set({ 'offers:capitalone': s['offers:capitalone'], c1Terms: {} }); })`;
+const reloadC1 = async () => {
+  await send('Page.reload', { ignoreCache: true }, c1.sid);
+  await sleep(3500); // the list is saved, reading starts
+};
+await ev(sw, forget);
+let n0 = banks.c1.details.length;
+await reloadC1();
+p = await popup();
+const readingText = await ev(p.sid, `({ words: document.querySelector('#c1Terms .words')?.textContent, count: document.querySelector('#c1Terms .count')?.textContent, stop: !document.getElementById('c1Stop').hidden, reading: document.querySelector('#c1Terms').classList.contains('reading') })`);
+check('Popup while reading: "N of 4", "Reading one every few seconds", Stop button', readingText?.reading && readingText.stop && /^[0-3] of 4$/.test(readingText.count || '') && /^Reading one every few seconds\./.test(readingText.words || ''), readingText);
+await shot(p, 'popup-c1-reading.png');
+await ev(p.sid, `document.getElementById('c1Stop').click(), true`);
+await sleep(7000);
+const afterStop = banks.c1.details.length - n0;
+const stopText = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
+check('Stop: reading stops (fewer than 4 asked)', afterStop >= 1 && afterStop < 4, afterStop);
+check('Stop: popup says stopped, more tomorrow', stopText === 'Stopped. PerkIt reads more tomorrow.', stopText);
+await close(p);
+n0 = banks.c1.details.length;
+await reloadC1();
+await sleep(6000);
+check('Stop: a refresh the same day reads nothing more', banks.c1.details.length === n0, banks.c1.details.length - n0);
+
+// Daily allowance used up: nothing asked.
+await ev(sw, `chrome.storage.local.set({ c1Terms: { day: ${JSON.stringify(new Date().toISOString().slice(0, 10))}, used: 15, state: 'done', at: new Date().toISOString() } })`);
+await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s.c1Terms.day)`).then(async (d) => {
+  // PerkStore.ymd() is the local date: use the same in the test.
+  const local = await ev(sw, `(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()`);
+  if (d !== local) await ev(sw, `chrome.storage.local.set({ c1Terms: { day: '${local}', used: 15, state: 'done', at: new Date().toISOString() } })`);
+});
+n0 = banks.c1.details.length;
+await reloadC1();
+await sleep(6000);
+check('Daily allowance: 15 used today, nothing asked', banks.c1.details.length === n0, banks.c1.details.length - n0);
+p = await popup();
+const fullText = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
+check('Daily allowance: popup says 15 more tomorrow', /15 more tomorrow/.test(fullText || ''), fullText);
+await close(p);
+
+// Capital One blocks (429, retry in an hour): PerkIt stops at once and waits.
+await ev(sw, `chrome.storage.local.set({ c1Terms: {} })`);
+banks.c1.block = true;
+n0 = banks.c1.details.length;
+await reloadC1();
+await sleep(5000);
+const blk = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => ({ ...s.c1Terms, inMin: Math.round((s.c1Terms.blockedUntil - Date.now()) / 60000) }))`);
+check('Block: one request, then stops', banks.c1.details.length - n0 === 1, banks.c1.details.length - n0);
+check('Block: waits the time Capital One gives (about 60 min)', blk?.state === 'blocked' && blk.inMin >= 58 && blk.inMin <= 60, blk);
+p = await popup();
+const blkText = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
+check('Block: popup says Capital One paused it, until when', /^Capital One paused reading until .+\.$/.test(blkText || ''), blkText);
+await shot(p, 'popup-c1-blocked.png');
+await close(p);
+banks.c1.block = false;
+n0 = banks.c1.details.length;
+await reloadC1();
+await sleep(6000);
+check('Block: a refresh while blocked asks nothing', banks.c1.details.length === n0, banks.c1.details.length - n0);
 
 // 3. My offers (popup on a page that isn't a bank or store)
 const blank = await target('https://www.nothing-here.com/');

@@ -2,8 +2,8 @@
 // registered by src/background.js, not in the manifest). Reads a copy of the offer list the page
 // itself downloads and hands PerkIt only store name, website, reward and online/in-store
 // (PerkC1Data.slim). Then it reads each offer's terms (minimum spend, new customers only, end
-// date): the same details request the page makes when you open an offer, 3 at a time with a pause
-// between (about a minute for 150 offers), only for offers PerkIt has no terms for (the content script asks, 'perkit:c1-want'). It changes no
+// date): the same details request the page makes when you open an offer, one every 4-5 seconds,
+// at most 15 a day, only for dollar offers PerkIt has no terms for (the content script asks, 'perkit:c1-want'). It changes no
 // links, clicks nothing and never opens "Shop now", so it can't get in the way of Capital One's
 // tracking of your purchases.
 (() => {
@@ -81,21 +81,26 @@
     return b64({ v: base.v ?? 1, viewContext: base.viewContext, inventory: { source: 'standard', merchantTLD: site }, offers: [kind] });
   };
 
-  // Read the terms PerkIt asks for: 3 at a time, a second or so apart; stop at the first sign
-  // Capital One doesn't want it (signed out, refused, too many), at most 200 a visit.
+  // Read the terms PerkIt asks for, one at a time, 4-5 seconds apart, at most `max` (the content
+  // script's daily allowance: Capital One's firewall blocks a browser for a day after ~50 quick
+  // requests). Stops at the first block and says for how long (retry-after), or when told to stop.
   const queue = [];
   const asked = new Set();
   let running = false;
-  let done = 0;
+  let stopNow = false;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const progress = (state) => document.dispatchEvent(new CustomEvent('perkit:c1-progress', { detail: JSON.stringify({ state }) }));
+  const progress = (state, extra = {}) => document.dispatchEvent(new CustomEvent('perkit:c1-progress', { detail: JSON.stringify({ state, ...extra }) }));
+  // -> 'ok' | 'fail' | { blocked: seconds } | 'stop'
   async function readOne({ site, kind }) {
     const t = ref && token(site, kind);
     if (!t) return 'stop';
-    done++;
     try {
       const r = await realFetch(`/xhr/feed/${ref}/offers/${t}`, { credentials: 'include', headers: { Accept: 'application/json' } });
-      if ([401, 403, 429].includes(r.status)) return 'stop';
+      if (r.status === 429) {
+        const sec = Number(r.headers.get('retry-after'));
+        return { blocked: Number.isFinite(sec) && sec > 0 ? Math.min(sec, 2 * 86400) : 86400 };
+      }
+      if (r.status === 401 || r.status === 403) return 'stop';
       const j = r.ok ? await r.json() : null;
       if (j?.success && j.offer) {
         sendDetails(j, kind);
@@ -104,39 +109,62 @@
     } catch {}
     return 'fail';
   }
-  async function readTerms() {
+  async function readTerms(max) {
     if (running) return;
     running = true;
-    progress('reading');
+    stopNow = false;
     await pause(2000); // let the page finish loading first
+    let n = 0;
     let fails = 0;
-    let stopped = false;
-    while (queue.length && done < 200) {
-      const got = await Promise.all(queue.splice(0, Math.min(3, 200 - done)).map(readOne));
-      if (got.includes('stop')) stopped = true;
-      fails = got.includes('ok') ? 0 : fails + got.filter((x) => x === 'fail').length;
-      if (stopped || fails >= 3) break;
-      await pause(800 + Math.random() * 700);
+    let end = 'done';
+    let extra = {};
+    while (queue.length && n < max && !stopNow) {
+      const got = await readOne(queue.shift());
+      n++;
+      progress('asked');
+      if (got?.blocked) {
+        end = 'blocked';
+        extra = { retryAfter: got.blocked };
+        break;
+      }
+      if (got === 'stop') {
+        end = 'stopped';
+        break;
+      }
+      fails = got === 'ok' ? 0 : fails + 1;
+      if (fails >= 3) {
+        end = 'stopped';
+        break;
+      }
+      if (queue.length && n < max) await pause(4000 + Math.random() * 1000);
     }
-    progress(stopped || fails >= 3 ? 'stopped' : 'done');
+    if (stopNow) end = 'paused';
+    progress(end, extra);
     queue.length = 0;
     running = false;
   }
+  document.addEventListener('perkit:c1-stop', () => {
+    stopNow = true;
+  });
   document.addEventListener('perkit:c1-want', (e) => {
-    let items;
+    let msg;
     try {
-      items = JSON.parse(e.detail).items;
+      msg = JSON.parse(e.detail);
     } catch {
       return;
     }
-    for (const it of Array.isArray(items) ? items.slice(0, 500) : []) {
+    const max = Number.isInteger(msg?.max) ? Math.min(Math.max(msg.max, 0), 50) : 0;
+    for (const it of Array.isArray(msg?.items) ? msg.items.slice(0, 500) : []) {
       const site = PerkC1Data.site(it?.site);
       const kind = it?.kind === 'cardLinked' ? 'cardLinked' : 'affiliate';
       if (!site || asked.has(`${site}|${kind}`)) continue;
       asked.add(`${site}|${kind}`);
       queue.push({ site, kind });
     }
-    readTerms();
+    if (queue.length && max) {
+      progress('reading', { total: Math.min(queue.length, max) });
+      readTerms(max);
+    }
   });
 
   const realFetch = window.fetch;

@@ -18,6 +18,14 @@
     return p;
   };
   const TERMS_DAYS = 30; // read an offer's terms again after this long
+  const PER_DAY = 15; // Capital One's firewall blocks a browser for a day after ~50 quick detail requests
+  // Terms reading, shared with the popup: { day, used, state, at, blockedUntil }.
+  const termsState = async () => {
+    const { c1Terms: t = {} } = await chrome.storage.local.get('c1Terms');
+    // A new day: a fresh allowance (a block keeps its own end time).
+    return t.day === PerkStore.ymd() ? t : { day: PerkStore.ymd(), used: 0, ...(t.blockedUntil && { blockedUntil: t.blockedUntil }) };
+  };
+  const setTerms = (fn) => serial(async () => chrome.storage.local.set({ c1Terms: { ...fn(await termsState()), at: new Date().toISOString() } }));
 
   // The card shown at the top of the page ("Savor...1234"), from the page's text.
   function cardLabel() {
@@ -50,22 +58,36 @@
     saves++;
     lastCard = cardId;
     PerkLog.count(BANK, 'silentSave.ok');
-    // Ask the page script to read terms for offers that have none (or old ones).
+    // Ask the page script to read terms for dollar offers ("$30 back", "Up to $50 back": where a
+    // minimum or "new customers only" matters) that have none, within today's allowance.
+    const t = await termsState();
+    if (t.blockedUntil > Date.now() || t.state === 'paused' || t.state === 'stopping') return; // Stop = no more today
     const { offers } = await PerkStore.getAll();
     const old = new Date(Date.now() - TERMS_DAYS * 864e5).toISOString();
     const items = records
-      .filter((r) => r.bankSite && !(offers[r.key]?.terms?.at > old))
+      .filter((r) => r.bankSite && PerkC1Data.dollar(r.deal) && !(offers[r.key]?.terms?.at > old))
       .map((r) => ({ site: r.bankSite, kind: r.status === 'instore' ? 'cardLinked' : 'affiliate' }));
-    if (items.length) document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items }) }));
+    const max = PER_DAY - (t.used || 0);
+    if (items.length && max > 0) document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items, max }) }));
   }
 
-  // Reading terms: started / done / stopped (the popup shows it). Only these three words are kept.
+  // Terms reading progress from the page script (the popup shows it). Only known words are kept.
   document.addEventListener('perkit:c1-progress', (e) => {
-    let state = null;
+    let m = null;
     try {
-      state = JSON.parse(e.detail).state;
+      m = JSON.parse(e.detail);
     } catch {}
-    if (['reading', 'done', 'stopped'].includes(state)) chrome.storage.local.set({ c1Terms: { state, at: new Date().toISOString() } }).catch(() => {});
+    const state = m?.state;
+    if (state === 'asked') setTerms((t) => ({ ...t, used: (t.used || 0) + 1 })).catch(() => {});
+    else if (['reading', 'done', 'stopped', 'paused'].includes(state)) setTerms((t) => ({ ...t, state })).catch(() => {});
+    else if (state === 'blocked') {
+      const sec = Number.isFinite(m.retryAfter) && m.retryAfter > 0 ? Math.min(m.retryAfter, 2 * 86400) : 86400;
+      setTerms((t) => ({ ...t, state, blockedUntil: Date.now() + sec * 1000 })).catch(() => {});
+    }
+  });
+  // Stop button in the popup: it sets state 'stopping'; stop the reader on this page.
+  chrome.storage.onChanged.addListener((ch) => {
+    if (ch.c1Terms?.newValue?.state === 'stopping') document.dispatchEvent(new CustomEvent('perkit:c1-stop'));
   });
 
   // One offer's terms, from the page script. Any script on the page can send this: re-checked.

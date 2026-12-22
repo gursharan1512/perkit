@@ -87,26 +87,44 @@ async function showCapitalOne() {
   $('c1Text').textContent = !allowed
     ? 'PerkIt can save the offers on this page, on this computer only, so they show up on store sites.'
     : mine.length
-      ? `${online} online, ${inStore} in store${cardName ? `, from your ${cardName} card` : ''}. Updated each time you open this page.`
+      ? `${online} online, ${inStore} in store${cardName ? `, from your ${cardName} card` : ''}.`
       : 'Refresh this page and PerkIt saves the offers it shows.';
-  // Terms: how many offers have theirs saved, while PerkIt reads them on this page.
-  const { c1Terms } = await chrome.storage.local.get('c1Terms');
-  const withSite = mine.filter((o) => o.bankSite);
-  const known = withSite.filter((o) => o.terms?.at).length;
-  const recent = c1Terms && Date.now() - Date.parse(c1Terms.at) < 10 * 60e3;
-  const reading = recent && c1Terms.state === 'reading' && known < withSite.length;
+  // Terms of dollar offers: how many have theirs, and what PerkIt is doing about the rest.
+  const { c1Terms: ts = {} } = await chrome.storage.local.get('c1Terms');
+  const dollar = mine.filter((o) => o.bankSite && PerkC1Data.dollar(o.deal));
+  const known = dollar.filter((o) => o.terms?.at).length;
+  const today = ts.day === PerkStore.ymd();
+  const fresh = ts.at && Date.now() - Date.parse(ts.at) < 2 * 60e3; // a reader that went quiet isn't "reading"
+  const blocked = ts.blockedUntil > Date.now();
+  const reading = !blocked && fresh && ['reading', 'stopping'].includes(ts.state) && known < dollar.length;
   const box = $('c1Terms');
-  box.hidden = !allowed || !withSite.length;
-  box.classList.toggle('done', !reading);
-  box.querySelector('.bar span').style.width = `${Math.round((known / Math.max(1, withSite.length)) * 100)}%`;
+  box.hidden = !allowed || !dollar.length;
+  box.classList.toggle('reading', reading);
+  box.querySelector('.count').textContent = `${known} of ${dollar.length}`;
+  const bar = box.querySelector('.bar');
+  bar.setAttribute('aria-valuemax', String(dollar.length));
+  bar.setAttribute('aria-valuenow', String(known));
+  bar.firstElementChild.style.width = `${Math.round((known / Math.max(1, dollar.length)) * 100)}%`;
+  const when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   box.querySelector('.words').textContent =
-    known >= withSite.length
-      ? `Terms saved for all ${withSite.length} offers (minimum spend, new customers only).`
+    known >= dollar.length
+      ? 'Minimum spend and catches saved for every dollar offer.'
       : reading
-        ? `Reading terms: ${known} of ${withSite.length}. Keep this tab open, about a minute.`
-        : recent && c1Terms.state === 'stopped'
-          ? `Terms saved for ${known} of ${withSite.length}. Capital One stopped answering; refresh this page later to read the rest.`
-          : `Terms saved for ${known} of ${withSite.length}. Refresh this page to read the rest.`;
+        ? ts.state === 'stopping'
+          ? 'Stopping…'
+          : 'Reading one every few seconds. Keep this tab open.'
+        : blocked
+          ? `Capital One paused reading until ${when(ts.blockedUntil)}.`
+          : today && ts.state === 'paused'
+            ? 'Stopped. PerkIt reads more tomorrow.'
+            : today && (ts.used || 0) >= 15
+              ? '15 more tomorrow. Capital One allows only a few a day.'
+              : 'Refresh this page to read more.';
+  $('c1Stop').hidden = !reading || ts.state === 'stopping';
+  $('c1Stop').onclick = async () => {
+    const { c1Terms: t = {} } = await chrome.storage.local.get('c1Terms');
+    await chrome.storage.local.set({ c1Terms: { ...t, state: 'stopping', at: new Date().toISOString() } });
+  };
   if (!showCapitalOne.watching) {
     // Update the line while the popup is open.
     showCapitalOne.watching = true;
