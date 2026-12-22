@@ -572,7 +572,8 @@ function offerItem(o, cards, also = [], mark = null) {
     '<span class="deal"></span><span class="card-chip"><span class="mini-art"></span><span class="cn"></span></span></span>' +
     '<span class="side"><span class="exp"></span></span>';
   li.querySelector('.merchant').textContent = o.merchant;
-  li.querySelector('.deal').textContent = PerkOffers.describe(o);
+  li.querySelector('.deal').textContent = PerkOffers.describe(o) + (o.terms?.catch ? ` · ${o.terms.catch}` : '');
+  if (o.terms?.exclusions) li.querySelector('.deal').title = o.terms.exclusions;
   paint(li.querySelector('.mini-art'), card?.product || card?.label, card?.bank);
   li.querySelector('.cn').textContent = PerkOffers.cardName(card?.product || PerkStore.parseCardLabel(full).product || full);
   // Capital One: nothing to add. A tag says which kind, one line says how to use it.

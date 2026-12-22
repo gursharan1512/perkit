@@ -12,7 +12,7 @@ Banks give you "card-linked offers" (for example *$10 back on $50 at a store*), 
 | Wells Fargo (Deals) | ✅ | ✅ | ✅ |
 | Capital One (Offers) | Saved only ¹ | — | — |
 
-¹ Capital One's offers work differently: online offers pay only if you start from Capital One's link and buy in that tab, and in-store offers are activated on Capital One's page, 3 at a time. So there's nothing for PerkIt to add. If you allow it on capitaloneoffers.com, PerkIt saves the offers that page shows, and the box on store sites reminds you to start from Capital One (offers not seen for 14 days are dropped, since Capital One's list has no end dates).
+¹ Capital One's offers work differently: online offers pay only if you start from Capital One's link and buy in that tab, and in-store offers are activated on Capital One's page, 3 at a time. So there's nothing for PerkIt to add. If you allow it on capitaloneoffers.com, PerkIt saves the offers that page shows and reads each one's terms (minimum spend, new customers only), and the box on store sites reminds you to start from Capital One (offers not seen for 14 days are dropped, since Capital One's list has no end dates).
 
 More banks are planned (Bank of America, U.S. Bank). Help is welcome: see [Adding a bank](#adding-a-bank).
 

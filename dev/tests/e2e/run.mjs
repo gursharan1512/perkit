@@ -278,7 +278,7 @@ await sleep(5000); // icon rules are rebuilt a few seconds after offers change
 // 1. A bank page saves its offers (Capital One Offers: PerkIt's registered scripts, the page's own requests)
 const regs = await ev(sw, `chrome.scripting.getRegisteredContentScripts().then((r) => r.map((x) => x.id))`);
 check('Capital One: page scripts registered when allowed', regs?.includes('perkit-c1') && regs?.includes('perkit-c1-page'), regs);
-const c1 = await target('https://capitaloneoffers.com/feed');
+const c1 = await target('https://capitaloneoffers.com/feed?viewInstanceId=v1-test-0001&initialContentSlug=ease-web-l1');
 await sleep(5000);
 const saved = await ev(sw, `chrome.storage.local.get(['offers:capitalone', 'cards:capitalone']).then((s) => ({ offers: Object.values(s['offers:capitalone'] || {}), cards: Object.values(s['cards:capitalone'] || {}).map((c) => c.label), raw: JSON.stringify(s) }))`);
 check('Capital One: saves all offers from both pages of its list', saved?.offers?.length === 6, saved?.offers?.length);
@@ -287,6 +287,24 @@ check('Capital One: online = link, in-store = instore', saved?.offers?.filter((x
 check('Capital One: no account fields or offer ids kept', !/SECRET|IDID/.test(saved?.raw || ''), 'leak');
 const self = await ev(c1.sid, `new Promise((res) => { document.addEventListener('perkit:self-check-result', (e) => res(JSON.parse(e.detail)), { once: true }); document.dispatchEvent(new CustomEvent('perkit:self-check')); setTimeout(() => res(null), 3000); })`);
 check('Capital One: self-check answers', self?.seen === 6 && self?.online === 4 && self?.inStore === 2, self);
+check('Capital One: "Shop Now" teaser not saved', !saved?.offers?.some((x) => /Teaser/.test(x.merchant)), saved?.offers?.map((x) => x.merchant));
+// Terms: PerkIt reads each offer's details slowly (a few seconds apart), one request per offer.
+let det = null;
+for (let i = 0; i < 25 && !(det?.length >= 6); i++) {
+  await sleep(2000);
+  det = banks.c1.details;
+}
+check('Capital One terms: one details request per offer (6), none for the teaser', det?.length === 6 && !det.some((d) => d.site === 'teaserstore.com'), det);
+check('Capital One terms: in-store offers asked as cardLinked, online as affiliate', det?.filter((d) => d.kind === 'cardLinked').map((d) => d.site).sort().join() === 'coffeeplace.com,storebbb.com', det);
+check("Capital One terms: the page's own view id and cookies", det?.every((d) => d.view === 'v1-test-0001' && d.cookie), det);
+await sleep(1500);
+const tsaved = await ev(sw, `chrome.storage.local.get('offers:capitalone').then((s) => Object.values(s['offers:capitalone'] || {}).map((o) => ({ id: o.bankOfferId, terms: o.terms, expiry: o.expiry })))`);
+const tg = tsaved?.find((o) => o.id === 'gammathree.com|online');
+const tb = tsaved?.find((o) => o.id === 'storebbb.com|instore');
+check('Capital One terms: Store Gamma minimum $10, new customers only, end date', tg?.terms?.minSpend === 10 && tg.terms.newOnly && tg.terms.catch === 'New customers only' && /^\d{4}-\d{2}-\d{2}$/.test(tg.expiry?.date || ''), tg);
+check('Capital One terms: Store B in store minimum $25, still in-store', tb?.terms?.minSpend === 25 && tb.terms.channel === 'in-store' && !tb.terms.newOnly, tb);
+check('Capital One terms: every offer has its terms saved', tsaved?.length === 6 && tsaved.every((o) => o.terms?.at), tsaved?.map((o) => o.id + ':' + !!o.terms?.at));
+check('Capital One terms: no account fields or offer ids kept', !/SECRET|IDID/.test(JSON.stringify(tsaved || '')), 'leak');
 
 // 2. The popup on that bank page
 let p = await popup();

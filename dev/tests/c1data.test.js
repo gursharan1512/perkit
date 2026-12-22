@@ -57,4 +57,41 @@ t('card label from the page', () => {
   assert.equal(D.cardLabel('Venture X …9876'), 'Venture X …9876');
   assert.equal(D.cardLabel('Earn 2% back'), null);
 });
+const det = (excl, text, extra = {}) => ({ success: true, offer: { merchantTLD: 'storeaaa.com', merchantDisplayName: 'Store A', termsAndConditions: [{ title: 'x', markdownTextSections: [text] }], affiliate: { callouts: excl ? [{ type: 'exclusion', markdownText: `**Review exclusions:** ${excl}` }] : [] }, ...extra } });
+t('terms: new customers only, minimum and end date', () => {
+  const d = D.details(det('Only eligible for the first purchase to new customers. Not eligible for gift cards.', 'Purchase of $50 or more required. Offer ends 1/31/27.'));
+  assert.equal(d.key, 'storeaaa.com');
+  assert.equal(d.newOnly, true); assert.equal(d.catch, 'New customers only');
+  assert.equal(d.minSpend, 50); assert.equal(d.endDate, '2027-01-31');
+  assert.equal(d.exclusions, 'Only eligible for the first purchase to new customers. Not eligible for gift cards.');
+});
+t('terms: other wordings of a minimum', () => {
+  assert.equal(D.details(det('', 'Minimum purchase of $1,250.00 required.')).minSpend, 1250);
+  assert.equal(D.details(det('', 'Make a minimum spend $35 at the store.')).minSpend, 35);
+  assert.equal(D.details(det('', 'Spend of $20 or more.')).minSpend, 20);
+});
+t('terms: none named stays unknown (not $0, not new-only)', () => {
+  const d = D.details(det('Not eligible for gift cards.', 'To earn the rebate you must make an eligible purchase. Payouts within 45 days.'));
+  assert.equal(d.minSpend, null); assert.equal(d.newOnly, false); assert.equal(d.endDate, null);
+  assert.equal(d.catch, null);
+});
+t('terms: past end dates dropped, bad replies ignored', () => {
+  assert.equal(D.details(det('', 'Offer ends Jan 5, 2026.'), '2026-12-21').endDate, null);
+  assert.equal(D.details(det('', 'Offer ends Jan 5, 2027.'), '2026-12-21').endDate, '2027-01-05');
+  assert.equal(D.details(null), null); assert.equal(D.details({ offer: {} }), null); assert.equal(D.details({ offer: 'x' }), null);
+});
+t('terms: only the offer facts are kept', () => {
+  const d = D.details(det('', 'x', { id: 'SECRET', accountRef: 'SECRET' }));
+  assert.ok(!/SECRET/.test(JSON.stringify(d)));
+  const sv = D.saved({ minSpend: 25, newOnly: false, catch: null, endDate: '2027-01-05' }, true);
+  assert.deepEqual(sv.terms, { channel: 'in-store', minSpend: 25, newOnly: false });
+  assert.deepEqual(sv.expiry, { date: '2027-01-05', source: 'exact' });
+});
+t('"Up to" deals show a known minimum', () => {
+  assert.equal(O.describe({ deal: 'Up to 21% back', terms: { minSpend: 25 } }), 'Up to 21% back on $25+');
+  assert.equal(O.describe({ deal: '$30 back', reward: { kind: 'fixed', value: 30 }, terms: { minSpend: 50 } }), '$30 back on $50+');
+});
+t('teasers ("Shop Now") are not offers', () => {
+  assert.equal(D.slim({ merchantDisplayName: 'Teaser', merchantTLD: 'teaser.com', buttonText: 'Shop Now', offerSources: ['affiliate'] }), null);
+});
 console.log(`ALL CAPITAL ONE DATA TESTS PASSED (${n})`);

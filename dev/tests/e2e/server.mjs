@@ -20,7 +20,7 @@ export function reset() {
   banks.amex = { mode: 'ok', enrolled: ['A', 'B'], enroll: 0, bad: 0, clicks: 0, loads: 0 };
   banks.citi = { mode: 'ok', enrolled: ['A', 'B'], enroll: 0, bad: 0, clicks: 0, loads: 0 };
   banks.wellsfargo = { mode: 'ok', activated: [], calls: 0, bad: 0, clicks: 0, loads: 0 };
-  banks.c1 = { feeds: 0 };
+  banks.c1 = { feeds: 0, details: [] };
   banks.log = []; // every request PerkIt or a page made: "host path"
 }
 reset();
@@ -177,6 +177,10 @@ export function start({ cert, key, port }) {
           banks.wellsfargo.loads++;
           return html(withState(page('wellsfargo.html'), 'wellsfargo'));
         case 'capitaloneoffers.com':
+          if (/^\/xhr\/feed\/REF1\/offers\//.test(path)) {
+            const [status, out] = c1Details(path.split('/offers/')[1], req.headers);
+            return json(status, out);
+          }
           if (path.startsWith('/feed/')) {
             banks.c1.feeds++;
             return json(200, url.searchParams.get('cursor') === 'NEXT' ? C1_PAGE2 : C1_PAGE1);
@@ -199,4 +203,32 @@ const C1_PAGE1 = { cursor: 'NEXT', accountRef: 'SECRETREF', data: [
   c1('coffeeplace.com', 'Coffee Place', 'In-Store & In-App', 'Spend $5, earn $5', ['cardLinked']),
   c1('gammathree.com', 'Store Gamma', 'Online', '3% back', ['affiliate']),
 ] };
-const C1_PAGE2 = { cursor: null, data: [c1('storeddd.com', 'Store D', 'Online', '6% back', ['affiliate'])] };
+const C1_PAGE2 = { cursor: null, data: [
+  c1('storeddd.com', 'Store D', 'Online', '6% back', ['affiliate']),
+  // "New Offers Revealed Daily" teaser: no reward yet, must not be saved.
+  c1('teaserstore.com', 'Teaser Store', 'Online', 'Shop Now', ['affiliate']),
+] };
+// One offer's details (what the page gets when you open an offer). Records each request.
+function c1Details(tok, headers) {
+  let t = null;
+  try {
+    t = JSON.parse(Buffer.from(tok.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+  } catch {}
+  const site = t?.inventory?.merchantTLD;
+  const kind = t?.offers?.[0];
+  let view = null;
+  try {
+    view = JSON.parse(t.viewContext).id;
+  } catch {}
+  banks.c1.details.push({ site, kind, view, cookie: /c1session=ok/.test(headers.cookie || '') });
+  const d = new Date(Date.now() + 60 * 864e5);
+  const end = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`;
+  const terms = {
+    'gammathree.com|affiliate': [`Only eligible for the first purchase to new customers. Not eligible for gift cards.`, `Purchase of $10 or more required. Offer ends ${end}.`],
+    'storebbb.com|cardLinked': [``, `Minimum purchase of $25 required. Pay with your enrolled card.`],
+  }[`${site}|${kind}`] || [``, `To earn the rebate you must make an eligible purchase.`];
+  if (!site) return [400, { success: false }];
+  return [200, { success: true, offer: { id: 'ID'.repeat(100), merchantTLD: site, merchantDisplayName: site, rewardDisplayText: 'x', accountRef: 'SECRETREF',
+    termsAndConditions: [{ title: 'How to receive the payout', markdownTextSections: [terms[1]] }], disclaimer: 'Payouts are usually issued within 45 days.',
+    affiliate: { callouts: terms[0] ? [{ type: 'exclusion', markdownText: `**Review exclusions:** ${terms[0]}` }] : [] } } }];
+}

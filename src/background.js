@@ -346,7 +346,7 @@ async function maybeShowBox(tabId, url, now = false) {
   const rows = shown.map((o) => ({
     ...(refs.has(o.key) && { ref: refs.get(o.key) }),
     merchant: o.merchant,
-    deal: PerkOffers.describe(o),
+    deal: PerkOffers.describe(o) + (o.terms?.catch ? ` · ${o.terms.catch}` : ''),
     // Capital One online offers: not tied to a card here (sources disagree on that), so the chip
     // names the bank, and the box says how to use it.
     ...(o.status === 'link' && { link: true }),

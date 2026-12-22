@@ -2,12 +2,15 @@
 // computer. Nothing to add here (see src/banks/capitalone-data.js): online offers work through
 // Capital One's own link each time, in-store offers are activated on Capital One's page (3 at a time).
 // Registered by src/background.js only if you allowed PerkIt on capitaloneoffers.com.
-// Reads only what the page itself downloaded (src/page/capitalone-listen.js). No clicks, no requests.
+// Reads what the page itself downloaded, and each offer's terms (src/page/capitalone-listen.js). No clicks.
 (() => {
   const BANK = 'capitalone';
   const seen = new Map(); // bankOfferId -> record, everything seen on this page so far
   let timer = null;
   let saves = 0;
+  let lastCard = null;
+  let termsSaved = 0;
+  const TERMS_DAYS = 30; // read an offer's terms again after this long
 
   // The card shown at the top of the page ("Savor...1234"), from the page's text.
   function cardLabel() {
@@ -38,8 +41,42 @@
     // Never "complete": the list comes in pages, so offers not seen are left alone (they age out).
     await PerkStore.applyScan({ bank: BANK, cardId, records, complete: false });
     saves++;
+    lastCard = cardId;
     PerkLog.count(BANK, 'silentSave.ok');
+    // Ask the page script to read terms for offers that have none (or old ones).
+    const { offers } = await PerkStore.getAll();
+    const old = new Date(Date.now() - TERMS_DAYS * 864e5).toISOString();
+    const items = records
+      .filter((r) => r.bankSite && !(offers[r.key]?.terms?.at > old))
+      .map((r) => ({ site: r.bankSite, kind: r.status === 'instore' ? 'cardLinked' : 'affiliate' }));
+    if (items.length) document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items }) }));
   }
+
+  // One offer's terms, from the page script. Any script on the page can send this: re-checked.
+  document.addEventListener('perkit:c1-details', async (e) => {
+    let d;
+    try {
+      d = typeof e.detail === 'string' && e.detail.length < 20000 ? JSON.parse(e.detail) : null;
+    } catch {
+      return;
+    }
+    const site = PerkC1Data.site(d?.key);
+    if (!site || !lastCard) return;
+    const clean = {
+      catch: d.newOnly === true ? 'New customers only' : null,
+      exclusions: PerkC1Data.str(d.exclusions, 300) || null,
+      newOnly: d.newOnly === true,
+      minSpend: Number.isFinite(d.minSpend) && d.minSpend > 0 && d.minSpend < 100000 ? d.minSpend : null,
+      endDate: typeof d.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.endDate) && d.endDate >= PerkStore.ymd() ? d.endDate : null,
+    };
+    const inStore = d.kind === 'cardLinked';
+    const key = `${BANK}|${lastCard}|${site}|${inStore ? 'instore' : 'online'}`;
+    try {
+      if (await PerkStore.saveDetails(key, PerkC1Data.saved(clean, inStore))) termsSaved++;
+    } catch (err) {
+      PerkLog.daily(BANK, 'warn', 'terms.fail', err?.message);
+    }
+  });
 
   document.addEventListener('perkit:c1-offers', (e) => {
     let msg;
@@ -77,6 +114,7 @@
       inStore: recs.filter((r) => r.status === 'instore').length,
       withSite: recs.filter((r) => r.bankSite).length,
       saves,
+      termsSaved,
     };
     document.dispatchEvent(new CustomEvent('perkit:self-check-result', { detail: JSON.stringify(out) }));
   });

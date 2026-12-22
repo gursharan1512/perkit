@@ -8,5 +8,6 @@
     document.getElementById('grid').textContent = '';
     for (const o of j.data) document.getElementById('grid').append(Object.assign(document.createElement('div'), { textContent: `${o.merchantDisplayName}: ${o.buttonText}` }));
   });
+  document.cookie = 'c1session=ok; path=/; secure';
   load('/feed/REF1?numberOfColumnsInGrid=5&viewInstanceId=v1').then(() => setTimeout(() => load('/feed/REF1?numberOfColumnsInGrid=5&cursor=NEXT'), 500));
 </script></body></html>

@@ -52,7 +52,7 @@ const PerkC1Data = {
   // A slim offer -> a PerkIt offer record (without bank/cardId/key: the content script adds those).
   // Online and in-store are two records when a store has both (they work differently).
   records(s) {
-    const id = s.site || s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const id = this.key(s);
     const base = {
       merchant: s.name,
       deal: s.deal,
@@ -64,6 +64,62 @@ const PerkC1Data = {
     if (s.online) out.push({ ...base, bankOfferId: `${id}|online`, status: 'link' });
     if (s.inStore) out.push({ ...base, bankOfferId: `${id}|instore`, status: 'instore', terms: { channel: 'in-store' } });
     return out;
+  },
+
+  // The id PerkIt uses for a store (the same in records() and the details reader).
+  key: (s) => s.site || String(s.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+
+  // One offer's details, as the page gets them when you open an offer (Dec 2026):
+  //   { success, offer: { merchantTLD, merchantDisplayName, rewardDisplayText,
+  //     termsAndConditions: [{ title, markdownTextSections: [text] }], disclaimer,
+  //     affiliate: { callouts: [{ type: 'exclusion' | 'redirect_info' | 'usage_info', markdownText }] } } }
+  // -> only the facts PerkIt keeps: { key, catch, exclusions, newOnly, minSpend, endDate }, or null.
+  details(j, today = null) {
+    const o = j && typeof j === 'object' ? j.offer : null;
+    if (!o || typeof o !== 'object') return null;
+    const site = this.site(o.merchantTLD);
+    const name = this.str(o.merchantDisplayName, 120);
+    if (!site && !name) return null;
+    const md = (t) => this.str(String(t || '').replace(/\*\*|__|\[([^\]]*)\]\([^)]*\)/g, (m, x) => x || ''), 2000);
+    const callouts = [o.affiliate, o.cardLinked].flatMap((x) => (Array.isArray(x?.callouts) ? x.callouts : []));
+    const excl = callouts.filter((c) => c?.type === 'exclusion').map((c) => md(c.markdownText).replace(/^review exclusions:\s*/i, '')).join(' ');
+    const terms = (Array.isArray(o.termsAndConditions) ? o.termsAndConditions : []).flatMap((t) => (Array.isArray(t?.markdownTextSections) ? t.markdownTextSections : [])).map(md);
+    const all = [excl, ...terms, md(o.disclaimer)].join(' ');
+    const newOnly = /\bnew (customers?|members?|subscribers?|accounts?)\b|\bfirst[- ]time (customers?|purchase|order)|\bfirst (purchase|order)\b/i.test(excl || all);
+    const money = (x) => Number(String(x).replace(/,/g, ''));
+    const min =
+      all.match(/minimum (?:purchase|spend|order|transaction)(?: amount)?(?: of)?\s*\$\s?([\d,]+(?:\.\d{2})?)/i) ||
+      all.match(/(?:spend|purchase|order) of \$\s?([\d,]+(?:\.\d{2})?) or more/i) ||
+      all.match(/\$\s?([\d,]+(?:\.\d{2})?) or more/i);
+    const end = all.match(/(?:expires?|ends?|valid (?:through|until)|available (?:through|until))\s*(?:on\s*)?(\d{1,2}\/\d{1,2}\/\d{2,4}|[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})/);
+    const endDate = end ? this.ymd(end[1]) : null;
+    return {
+      key: this.key({ site, name }),
+      catch: newOnly ? 'New customers only' : null,
+      ...(excl && { exclusions: excl.slice(0, 300) }),
+      newOnly,
+      minSpend: min && money(min[1]) > 0 && money(min[1]) < 100000 ? money(min[1]) : null,
+      endDate: endDate && (!today || endDate >= today) ? endDate : null,
+    };
+  },
+
+  // "1/31/27", "12/31/2026", "Jan 31, 2027" -> "2027-01-31" (or null).
+  ymd(t) {
+    const pad = (n) => String(n).padStart(2, '0');
+    let m = String(t).match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (m) {
+      const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+      return Number(m[1]) <= 12 && Number(m[2]) <= 31 ? `${y}-${pad(m[1])}-${pad(m[2])}` : null;
+    }
+    m = String(t).match(/^([A-Z][a-z]{2})[a-z]*\.? (\d{1,2}),? (\d{4})$/);
+    const mo = m && ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(m[1]);
+    return m && mo >= 0 ? `${m[3]}-${pad(mo + 1)}-${pad(m[2])}` : null;
+  },
+
+  // Turn read details into what saveDetails keeps on an offer (channel kept for in-store offers).
+  saved(d, inStore) {
+    const terms = { ...(inStore && { channel: 'in-store' }), ...(d.minSpend && { minSpend: d.minSpend }), ...(d.catch && { catch: d.catch }), ...(d.exclusions && { exclusions: d.exclusions }), newOnly: !!d.newOnly };
+    return { terms, expiry: d.endDate ? { date: d.endDate, source: 'exact' } : undefined };
   },
 
   // "Savor...1234" / "Savor …1234" (the card shown at the top of the page) -> "Savor …1234".
