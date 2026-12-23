@@ -191,6 +191,7 @@ export function start({ cert, key, port }) {
             banks.c1.feeds++;
             return json(200, url.searchParams.get('cursor') === 'NEXT' ? C1_PAGE2 : C1_PAGE1);
           }
+          if (path === '/login') return html(page('c1-login.html'));
           return html(page('c1.html'));
         default:
           return html(page('store.html'));

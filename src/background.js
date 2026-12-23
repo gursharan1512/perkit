@@ -217,7 +217,7 @@ const C1_SCRIPTS = [
   {
     id: 'perkit-c1',
     matches: C1.origins,
-    js: ['src/storage.js', 'src/log.js', 'src/offers.js', 'src/banks/capitalone-data.js', 'src/banks/capitalone.js'],
+    js: ['src/storage.js', 'src/log.js', 'src/offers.js', 'src/logo.js', 'src/banks/capitalone-data.js', 'src/banks/capitalone.js'],
     runAt: 'document_idle',
   },
 ];

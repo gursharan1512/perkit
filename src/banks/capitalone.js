@@ -165,6 +165,66 @@
     timer = setTimeout(() => save().catch((err) => PerkLog.daily(BANK, 'warn', 'silentSave.fail', err?.message)), 1500);
   });
 
+  // Capital One's offers login page links only to capitalone.com, which lands on your account
+  // page, not back here. A small tip says the one click that brings you back: "View all offers".
+  function loginTip() {
+    const ID = 'perkit-c1-login-tip';
+    if (!/^\/login\b/.test(location.pathname) || document.getElementById(ID) || sessionStorage.getItem(ID)) return;
+    const host = document.createElement('div');
+    host.id = ID;
+    host.style.cssText = 'all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;';
+    const root = host.attachShadow({ mode: 'closed' });
+    root.innerHTML = `
+<style>
+  :host { all: initial; }
+  * { box-sizing: border-box; }
+  .box {
+    --bg: #ffffff; --fg: #14161a; --muted: #6b7280; --line: #e5e7eb; --soft: #f4f5f7;
+    --accent: #0b7a72; --accent-fg: #ffffff; --shadow: 0 10px 30px rgba(16, 24, 40, 0.18);
+    width: min(320px, calc(100vw - 32px)); padding: 10px 14px 14px; background: var(--bg); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    .box { --bg: #1b1d21; --fg: #f3f4f6; --muted: #9ca3af; --line: #2a2d33; --soft: #24272c; --accent: #2fbfae; --accent-fg: #04231f; --shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+  }
+  @media (prefers-reduced-motion: no-preference) { .box { animation: in .18s ease-out; } }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14px; }
+  .brand img { width: 18px; height: 18px; border-radius: 4px; }
+  .brand .x { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-family: inherit; font-size: 19px; line-height: 26px; cursor: pointer; }
+  .brand .x:hover { background: var(--soft); color: var(--fg); }
+  h2 { margin: 8px 0 10px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
+  li { counter-increment: s; display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; }
+  li::before { content: counter(s); width: 20px; height: 20px; border-radius: 50%; background: var(--soft); color: var(--muted); font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; }
+  /* The button's label as it looks on Capital One's page, inline (a picture of a label, not a button). */
+  .label { display: inline-block; padding: 0 7px; border: 1.25px solid currentColor; border-radius: 5px; font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+  .where { color: var(--muted); }
+  .go { display: block; margin-top: 14px; padding: 8px 12px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-weight: 600; text-align: center; text-decoration: none; }
+  .go:hover { filter: brightness(1.06); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<div class="box" role="dialog" aria-label="PerkIt: how to get to your offers">
+  <div class="brand"><img alt="" src="${PerkLogo}">PerkIt<button class="x" type="button" aria-label="Close">×</button></div>
+  <h2>Offers open from your account page</h2>
+  <ol>
+    <li><span>Sign in to Capital One.</span></li>
+    <li><span>Press <span class="label">View all offers</span> <span class="where">under "Activate shopping offers"</span>. You'll be back here.</span></li>
+  </ol>
+  <a class="go" href="https://www.capitalone.com/">Sign in to Capital One</a>
+</div>`;
+    root.querySelector('.x').onclick = () => {
+      sessionStorage.setItem(ID, '1'); // not again in this tab
+      host.remove();
+    };
+    document.documentElement.append(host);
+  }
+  loginTip();
+  // The site can move to /login without a page load: look again for a little while.
+  let looks = 0;
+  const look = setInterval(() => (++looks > 20 ? clearInterval(look) : loginTip()), 1000);
+
   // PerkIt's read-only self-check (see dev/README.md): what this page has seen and saved.
   document.addEventListener('perkit:self-check', () => {
     const recs = [...seen.values()];

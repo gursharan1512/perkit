@@ -2,7 +2,7 @@
 // One fake bank page for parallel/index.html (bank id from ?b=). Uses the parent's shared storage.
 window.chrome = parent.makeChrome(window);
 </script>
-<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/logo.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
 const bank = new URLSearchParams(location.search).get('b');
 const added = new Set(); window.__clicks = 0;

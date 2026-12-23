@@ -20,7 +20,7 @@ if (mode === 'busy') { S['run:fake'] = { token: 'r', bank: 'fake', tabId: 'gone'
 if (mode === 'other') { S['run:amex'] = { token: 'r', bank: 'amex', tabId: 'gone', cards: [], i: 0, step: 0, totalAdded: 0, lines: [] }; S['lock:amex'] = { token: 'r', beat: Date.now() }; }
 let scrolls = 0; const realScroll = window.scrollTo; window.scrollTo = (...a) => { scrolls++; return realScroll.apply(window, a); };
 </script>
-<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/logo.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
 let card = 'Gold …1111'; let clicks = 0; const t0 = performance.now(); window.__saves = [];
 const realApply = PerkStore.applyScan.bind(PerkStore); PerkStore.applyScan = (a) => { window.__saves.push([Math.round(performance.now() - t0), a.cardId, a.records.length, a.complete]); return realApply(a); };

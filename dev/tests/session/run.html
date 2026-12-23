@@ -7,7 +7,7 @@ window.chrome = { runtime: { getManifest: () => ({ version: 't' }), onMessage: {
     set: async (o) => { const ch = {}; for (const k in o) ch[k] = { oldValue: S[k], newValue: JSON.parse(JSON.stringify(o[k])) }; Object.assign(S, JSON.parse(JSON.stringify(o))); fire(ch); },
     remove: async (k) => { const ch = {}; [].concat(k).forEach((x) => { ch[x] = { oldValue: S[x] }; delete S[x]; }); fire(ch); } } } };
 </script>
-<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/core/runner.js"></script>
+<script src="../../../src/storage.js"></script><script src="../../../src/log.js"></script><script src="../../../src/offers.js"></script><script src="../../../src/logo.js"></script><script src="../../../src/core/runner.js"></script>
 <script>
 const added = new Set(); let presses = 0; let warning = null;
 const showWarning = () => { warning = document.createElement('button'); warning.textContent = 'Stay signed in'; warning.onclick = () => { presses++; warning.remove(); warning = null; }; document.body.append(warning); };

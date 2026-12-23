@@ -115,6 +115,27 @@ const shot = async (t, file) => {
   if (png) writeFileSync(join(OUT, file), Buffer.from(png, 'base64'));
 };
 // Text of PerkIt's box on a store page (it's in a closed shadow root: DevTools can still read it).
+// Text of a box in a closed shadow root, by its host's id.
+const shadowText = async (t, id) => {
+  await send('DOM.enable', {}, t.sid);
+  const { root } = (await send('DOM.getDocument', { depth: -1, pierce: true }, t.sid)).result;
+  let host = null;
+  const find = (n) => {
+    if (host) return;
+    if (n.attributes && n.attributes.includes('id') && n.attributes[n.attributes.indexOf('id') + 1] === id) host = n;
+    for (const k of [...(n.children || []), ...(n.shadowRoots || [])]) find(k);
+  };
+  find(root);
+  if (!host) return null;
+  const parts = [];
+  const walk = (n) => {
+    if (n.nodeType === 3) parts.push(n.nodeValue);
+    if (n.nodeName === 'STYLE') return;
+    for (const k of [...(n.shadowRoots || []), ...(n.children || [])]) walk(k);
+  };
+  walk(host);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+};
 const boxText = async (t) => {
   await send('DOM.enable', {}, t.sid);
   const { root } = (await send('DOM.getDocument', { depth: -1, pierce: true }, t.sid)).result;
@@ -322,6 +343,16 @@ const c1T = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s.c1Te
 check("Capital One terms: today's count is 4, reading done", c1T?.used === 4 && c1T.state === 'done', c1T);
 
 const ST = `document.querySelector('#c1Terms .state-text')?.textContent + ' | ' + document.querySelector('#c1Terms .words')?.textContent`;
+// 1b. Capital One's offers login page (signed out): a tip with the one click that comes back here.
+const c1login = await target('https://capitaloneoffers.com/login');
+await sleep(3000);
+const tip = await shadowText(c1login, 'perkit-c1-login-tip');
+check('Capital One login page: tip says sign in, then press View all offers', /Offers open from your account page/.test(tip || '') && /Sign in to Capital One\./.test(tip) && /View all offers/.test(tip) && /Activate shopping offers/.test(tip), tip);
+await shot(c1login, 'c1-login-tip.png');
+await close(c1login);
+const c1feedTip = await shadowText(c1, 'perkit-c1-login-tip');
+check('Capital One offers page: no login tip', c1feedTip === null, c1feedTip);
+
 // 2. The popup on that bank page
 let p = await popup();
 const c1View = await ev(p.sid, `({ shown: !document.getElementById('c1Box').hidden, text: document.getElementById('c1Text').textContent, allow: !document.getElementById('c1Allow').hidden, buttons: !document.getElementById('buttons').hidden })`);
