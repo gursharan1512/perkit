@@ -310,13 +310,14 @@ check('Capital One terms: no account fields or offer ids kept', !/SECRET|IDID/.t
 const c1T = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s.c1Terms)`);
 check("Capital One terms: today's count is 4, reading done", c1T?.used === 4 && c1T.state === 'done', c1T);
 
+const ST = `document.querySelector('#c1Terms .state-text')?.textContent + ' | ' + document.querySelector('#c1Terms .words')?.textContent`;
 // 2. The popup on that bank page
 let p = await popup();
 const c1View = await ev(p.sid, `({ shown: !document.getElementById('c1Box').hidden, text: document.getElementById('c1Text').textContent, allow: !document.getElementById('c1Allow').hidden, buttons: !document.getElementById('buttons').hidden })`);
 check('Popup on Capital One: its own view, no Add buttons', c1View?.shown && !c1View?.buttons && !c1View?.allow, c1View);
 check('Popup on Capital One: says what was saved', /^4 online, 2 in store, from your Savor card\./.test(c1View?.text || ''), c1View?.text);
-const c1Terms = await ev(p.sid, `document.querySelector('#c1Terms .count')?.textContent + ' | ' + document.querySelector('#c1Terms .words')?.textContent`);
-check('Popup on Capital One: terms saved for all 4 dollar offers', /^4 of 4 \| Minimum spend and catches saved for every dollar offer\.$/.test(c1Terms || ''), c1Terms);
+const c1Terms = await ev(p.sid, `${ST} + ' | bar ' + document.querySelector('#c1Terms .bar').hidden`);
+check('Popup on Capital One: "All saved", no bar', c1Terms === 'All saved | All 4 have their minimum spend and catches. | bar true', c1Terms);
 await shot(p, 'popup-capitalone.png');
 await close(p);
 
@@ -330,15 +331,15 @@ await ev(sw, forget);
 let n0 = banks.c1.details.length;
 await reloadC1();
 p = await popup();
-const readingText = await ev(p.sid, `({ words: document.querySelector('#c1Terms .words')?.textContent, count: document.querySelector('#c1Terms .count')?.textContent, stop: !document.getElementById('c1Stop').hidden, reading: document.querySelector('#c1Terms').classList.contains('reading') })`);
-check('Popup while reading: "N of 4", "Reading one every few seconds", Stop button', readingText?.reading && readingText.stop && /^[0-3] of 4$/.test(readingText.count || '') && /^Reading one every few seconds\./.test(readingText.words || ''), readingText);
+const readingText = await ev(p.sid, `({ s: ${ST}, stop: !document.getElementById('c1Stop').hidden, bar: !document.querySelector('#c1Terms .bar').hidden })`);
+check('Popup while reading: "Reading" pill, live bar, Stop button', readingText?.bar && readingText.stop && /^Reading \| [0-3] of 4 saved\. Keep this tab open\.$/.test(readingText.s || ''), readingText);
 await shot(p, 'popup-c1-reading.png');
 await ev(p.sid, `document.getElementById('c1Stop').click(), true`);
 await sleep(7000);
 const afterStop = banks.c1.details.length - n0;
-const stopText = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
+const stopText = await ev(p.sid, `${ST}`);
 check('Stop: reading stops (fewer than 4 asked)', afterStop >= 1 && afterStop < 4, afterStop);
-check('Stop: popup says stopped, more tomorrow', stopText === 'Stopped. PerkIt reads more tomorrow.', stopText);
+check('Stop: "Stopped" pill, more tomorrow', /^Stopped \| [1-3] of 4 saved\. More tomorrow\.$/.test(stopText || ''), stopText);
 await close(p);
 n0 = banks.c1.details.length;
 await reloadC1();
@@ -357,8 +358,8 @@ await reloadC1();
 await sleep(6000);
 check('Daily allowance: 15 used today, nothing asked', banks.c1.details.length === n0, banks.c1.details.length - n0);
 p = await popup();
-const fullText = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
-check('Daily allowance: popup says 15 more tomorrow', /15 more tomorrow/.test(fullText || ''), fullText);
+const fullText = await ev(p.sid, `${ST}`);
+check('Daily allowance: "Resumes tomorrow" pill', /^Resumes tomorrow \| \d of 4 saved\. Capital One allows only a few a day\.$/.test(fullText || ''), fullText);
 await close(p);
 
 // Capital One blocks (429, retry in an hour): PerkIt stops at once and waits.
@@ -371,8 +372,8 @@ const blk = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => ({ ...
 check('Block: one request, then stops', banks.c1.details.length - n0 === 1, banks.c1.details.length - n0);
 check('Block: waits the time Capital One gives (about 60 min)', blk?.state === 'blocked' && blk.inMin >= 58 && blk.inMin <= 60, blk);
 p = await popup();
-const blkText = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
-check('Block: popup says Capital One paused it, until when', /^Capital One limits how often terms can be read\. Open this page after .+ and PerkIt reads more; nothing to do till then\.$/.test(blkText || ''), blkText);
+const blkText = await ev(p.sid, `${ST} + ' | bar ' + document.querySelector('#c1Terms .bar').hidden`);
+check('Block: popup says Capital One paused it, until when', /^Resumes .*\d:\d\d[\s\u202f]?[AP]M \| \d of 4 saved\. Capital One allows only a few a day\. \| bar true$/.test(blkText || ''), blkText);
 await shot(p, 'popup-c1-blocked.png');
 await close(p);
 banks.c1.block = false;

@@ -482,18 +482,28 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .c1-box h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .c1-count { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
 .c1-text { margin: 4px 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
-/* Terms of dollar offers: a small meter (how many have their terms), then what's happening. */
+/* Terms of dollar offers: the state in a pill by the title; a live bar only while reading. */
 .c1-terms { margin: 0 0 14px; padding: 10px 12px 11px; border-radius: var(--radius); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
-.c1-terms .head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.c1-terms .head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .c1-terms .label { font-weight: 600; }
-.c1-terms .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
-.c1-terms .stop { padding: 1px 8px; border: 0; border-radius: 999px; background: var(--line); color: var(--fg); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
-.c1-terms .stop:hover { background: var(--accent-soft); color: var(--accent); }
+.c1-terms .state { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 999px; background: var(--line); color: var(--fg); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.c1-terms .ico { width: 12px; height: 12px; fill: currentColor; flex: none; }
+.c1-terms[data-mode='reading'] .state { background: var(--accent-soft); color: var(--accent); }
+.c1-terms[data-mode='reading'] .ico { animation: c1-pulse 1.2s ease-in-out infinite; }
+.c1-terms[data-mode='all'] .state { background: var(--accent-soft); color: var(--accent); }
+.c1-terms[data-mode='stopped'] .state { color: var(--muted); }
+.c1-terms .stop { padding: 2px 9px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.c1-terms .stop:hover { color: var(--fg); }
 .c1-terms .stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.c1-terms .bar { display: block; height: 6px; margin: 8px 0 7px; border-radius: 999px; background: var(--line); overflow: hidden; }
-.c1-terms .bar span { display: block; height: 100%; min-width: 6px; width: 0; border-radius: inherit; background: var(--accent); transition: width .4s ease; }
-.c1-terms .words { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
-@media (prefers-reduced-motion: reduce) { .c1-terms .bar span { transition: none; } }
+.c1-terms .bar { display: block; height: 6px; margin: 9px 0 0; border-radius: 999px; background: var(--line); overflow: hidden; }
+.c1-terms .bar[hidden] { display: none; }
+.c1-terms .bar span { display: block; height: 100%; min-width: 8px; width: 0; border-radius: inherit; transition: width .4s ease;
+  background: linear-gradient(90deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 55%, white) 50%, var(--accent) 100%) 0 0 / 200% 100%;
+  animation: c1-sheen 1.6s linear infinite; }
+.c1-terms .words { margin: 7px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+@keyframes c1-pulse { 50% { opacity: .35; } }
+@keyframes c1-sheen { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .c1-terms .bar span, .c1-terms .ico { animation: none; transition: none; } }
 .c1-box .primary { margin-bottom: 14px; }
 .c1-how { display: grid; grid-template-columns: auto 1fr; gap: 10px 10px; margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 12px; line-height: 1.45; }
 .c1-how dt { margin: 0; padding-top: 1px; }

@@ -99,27 +99,41 @@ async function showCapitalOne() {
   const reading = !blocked && fresh && ['reading', 'stopping'].includes(ts.state) && known < dollar.length;
   const box = $('c1Terms');
   box.hidden = !allowed || !dollar.length;
-  box.classList.toggle('reading', reading);
-  box.querySelector('.count').textContent = `${known} of ${dollar.length}`;
-  const bar = box.querySelector('.bar');
-  bar.setAttribute('aria-valuemax', String(dollar.length));
-  bar.setAttribute('aria-valuenow', String(known));
-  bar.firstElementChild.style.width = `${Math.round((known / Math.max(1, dollar.length)) * 100)}%`;
-  const when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  box.querySelector('.words').textContent =
-    known >= dollar.length
-      ? 'Minimum spend and catches saved for every dollar offer.'
+  // The state goes in a pill next to the title (people skip small text); the bar shows only while reading.
+  const ICON = {
+    reading: '<circle cx="8" cy="8" r="4"/>',
+    wait: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    stopped: '<rect x="4.5" y="4" width="2.4" height="8" rx=".8"/><rect x="9.1" y="4" width="2.4" height="8" rx=".8"/>',
+    all: '<path d="M3.5 8.4 6.6 11.4 12.5 4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  };
+  const day = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? '' : new Date(ms).toLocaleDateString([], { weekday: 'short' }) + ' ');
+  const time = (ms) => day(ms) + new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const n = dollar.length;
+  const saved = `${known} of ${n} saved.`;
+  const few = 'Capital One allows only a few a day.';
+  const [mode, pill, words] =
+    known >= n
+      ? ['all', 'All saved', `All ${n} have their minimum spend and catches.`]
       : reading
         ? ts.state === 'stopping'
-          ? 'Stopping…'
-          : 'Reading one every few seconds. Keep this tab open.'
+          ? ['reading', 'Stopping', saved]
+          : ['reading', 'Reading', `${saved} Keep this tab open.`]
         : blocked
-          ? `Capital One limits how often terms can be read. Open this page after ${when(ts.blockedUntil)} and PerkIt reads more; nothing to do till then.`
+          ? ['wait', `Resumes ${time(ts.blockedUntil)}`, `${saved} ${few}`]
           : today && ts.state === 'paused'
-            ? 'Stopped. PerkIt reads more tomorrow.'
+            ? ['stopped', 'Stopped', `${saved} More tomorrow.`]
             : today && (ts.used || 0) >= 15
-              ? '15 more tomorrow. Capital One allows only a few a day.'
-              : 'Refresh this page to read more.';
+              ? ['wait', 'Resumes tomorrow', `${saved} ${few}`]
+              : ['stopped', 'Refresh to read', saved];
+  box.dataset.mode = mode;
+  box.querySelector('.ico').innerHTML = ICON[mode];
+  box.querySelector('.state-text').textContent = pill;
+  box.querySelector('.words').textContent = words;
+  const bar = box.querySelector('.bar');
+  bar.hidden = mode !== 'reading';
+  bar.setAttribute('aria-valuemax', String(n));
+  bar.setAttribute('aria-valuenow', String(known));
+  bar.firstElementChild.style.width = `${Math.round((known / Math.max(1, n)) * 100)}%`;
   $('c1Stop').hidden = !reading || ts.state === 'stopping';
   $('c1Stop').onclick = async () => {
     const { c1Terms: t = {} } = await chrome.storage.local.get('c1Terms');
