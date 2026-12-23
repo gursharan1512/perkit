@@ -120,7 +120,7 @@ async function showCapitalOne() {
           : ['reading', 'Reading', `${saved} Keep this tab open.`]
         : blocked
           ? ['wait', `Resumes ${time(ts.blockedUntil)}`, `${saved} ${few}`]
-          : today && ts.state === 'paused'
+          : today && (ts.state === 'paused' || ts.state === 'stopping')
             ? ['stopped', 'Stopped', `${saved} More tomorrow.`]
             : today && (ts.used || 0) >= 15
               ? ['wait', 'Resumes tomorrow', `${saved} ${few}`]

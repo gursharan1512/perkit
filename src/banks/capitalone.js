@@ -25,6 +25,8 @@
     // A new day: a fresh allowance (a block keeps its own end time).
     return t.day === PerkStore.ymd() ? t : { day: PerkStore.ymd(), used: 0, ...(t.blockedUntil && { blockedUntil: t.blockedUntil }) };
   };
+  const pageId = Math.random().toString(36).slice(2); // this tab, for "one tab reads at a time"
+  let reading = false; // this tab's page script is reading terms
   const setTerms = (fn) => serial(async () => chrome.storage.local.set({ c1Terms: { ...fn(await termsState()), at: new Date().toISOString() } }));
 
   // The card shown at the top of the page ("Savor...1234"), from the page's text.
@@ -62,13 +64,19 @@
     // minimum or "new customers only" matters) that have none, within today's allowance.
     const t = await termsState();
     if (t.blockedUntil > Date.now() || t.state === 'paused' || t.state === 'stopping') return; // Stop = no more today
+    // Another Capital One tab is reading (it updates `at` every few seconds): one at a time.
+    if (t.state === 'reading' && t.owner && t.owner !== pageId && Date.now() - Date.parse(t.at || 0) < 30000) return;
+    if (reading) return; // this tab's reader picks up new offers on its own next visit
     const { offers } = await PerkStore.getAll();
     const old = new Date(Date.now() - TERMS_DAYS * 864e5).toISOString();
     const items = records
       .filter((r) => r.bankSite && PerkC1Data.dollar(r.deal) && !(offers[r.key]?.terms?.at > old))
       .map((r) => ({ site: r.bankSite, kind: r.status === 'instore' ? 'cardLinked' : 'affiliate' }));
     const max = PER_DAY - (t.used || 0);
-    if (items.length && max > 0) document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items, max }) }));
+    if (!items.length || max <= 0) return;
+    reading = true;
+    await setTerms((s) => ({ ...s, state: 'reading', owner: pageId })); // claim it before asking
+    document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items, max }) }));
   }
 
   // Terms reading progress from the page script (the popup shows it). Only known words are kept.
@@ -78,16 +86,29 @@
       m = JSON.parse(e.detail);
     } catch {}
     const state = m?.state;
+    if (!reading) return; // only this tab's own reader (another script could send these)
+    // Stop in the popup ('stopping') ends as 'paused', whatever the reader says last.
+    const end = (t, s) => ({ ...t, state: t.state === 'stopping' ? 'paused' : s });
     if (state === 'asked') setTerms((t) => ({ ...t, used: (t.used || 0) + 1 })).catch(() => {});
-    else if (['reading', 'done', 'stopped', 'paused'].includes(state)) setTerms((t) => ({ ...t, state })).catch(() => {});
-    else if (state === 'blocked') {
+    else if (state === 'reading') setTerms((t) => ({ ...t, state: t.state === 'stopping' ? 'stopping' : 'reading', owner: pageId })).catch(() => {});
+    else if (['done', 'stopped', 'paused'].includes(state)) {
+      reading = false;
+      setTerms((t) => end(t, state)).catch(() => {});
+    } else if (state === 'blocked') {
+      reading = false;
       const sec = Number.isFinite(m.retryAfter) && m.retryAfter > 0 ? Math.min(m.retryAfter, 2 * 86400) : 86400;
       setTerms((t) => ({ ...t, state, blockedUntil: Date.now() + sec * 1000 })).catch(() => {});
     }
   });
-  // Stop button in the popup: it sets state 'stopping'; stop the reader on this page.
+  // Stop button in the popup: it sets state 'stopping'. This tab's reader stops; if no tab is
+  // reading any more, it becomes 'paused' right away (nobody else would answer).
   chrome.storage.onChanged.addListener((ch) => {
-    if (ch.c1Terms?.newValue?.state === 'stopping') document.dispatchEvent(new CustomEvent('perkit:c1-stop'));
+    const v = ch.c1Terms?.newValue;
+    if (v?.state !== 'stopping') return;
+    if (reading) document.dispatchEvent(new CustomEvent('perkit:c1-stop'));
+    else if (!v.owner || v.owner === pageId || Date.now() - Date.parse(v.at || 0) > 30000) {
+      setTimeout(() => setTerms((t) => (t.state === 'stopping' ? { ...t, state: 'paused' } : t)).catch(() => {}), 1500);
+    }
   });
 
   // One offer's terms, from the page script. Any script on the page can send this: re-checked.

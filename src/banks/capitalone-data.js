@@ -103,7 +103,10 @@ const PerkC1Data = {
     const excl = callouts.filter((c) => c?.type === 'exclusion').map((c) => md(c.markdownText).replace(/^review exclusions:\s*/i, '')).join(' ');
     const terms = (Array.isArray(o.termsAndConditions) ? o.termsAndConditions : []).flatMap((t) => (Array.isArray(t?.markdownTextSections) ? t.markdownTextSections : [])).map(md);
     const all = [excl, ...terms, md(o.disclaimer)].join(' ');
-    const newOnly = /\bnew (customers?|members?|subscribers?|accounts?)\b|\bfirst[- ]time (customers?|purchase|order)|\bfirst (purchase|order)\b|\bfirst (paid )?subscription\b/i.test(excl || all);
+    // New customers only: in the exclusions, or said plainly in the terms. Not "your first purchase
+    // with the enrolled card" (card-linked offers say that for everyone).
+    const NEW = /\bnew (customers?|members?|subscribers?)\b|\bfirst[- ]time (customers?|buyers?|shoppers?)\b|\bfirst (paid )?subscription\b/i;
+    const newOnly = NEW.test(excl) || /\b(only|exclusively) (eligible |available |valid )?(for|to) new (customers?|members?|subscribers?)\b|\bnew (customers?|members?|subscribers?) only\b/i.test(all);
     const money = (x) => Number(String(x).replace(/,/g, ''));
     const min =
       all.match(/minimum (?:purchase|spend|order|transaction)(?: amount)?(?: of)?\s*\$\s?([\d,]+(?:\.\d{2})?)/i) ||

@@ -14,9 +14,16 @@
   const learnView = (url) => {
     try {
       const u = new URL(url, location.href);
-      ref = ref || u.pathname.split('/')[2];
+      const r = u.pathname.split('/')[2];
+      if (r && ref && r !== ref) {
+        // Another card's list: what was queued belongs to the old card (its offers get asked again).
+        queue.length = 0;
+        asked.clear();
+        template = null;
+      }
+      ref = r || ref;
       const id = u.searchParams.get('viewInstanceId');
-      if (id && !view) view = { id, slug: u.searchParams.get('contentSlug') || u.searchParams.get('initialContentSlug') };
+      if (id) view = { id, slug: u.searchParams.get('contentSlug') || u.searchParams.get('initialContentSlug') };
     } catch {}
   };
   const isFeed = (url) => {
@@ -56,7 +63,9 @@
   };
   const b64 = (o) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const sendDetails = (j, kind) => {
-    const d = PerkC1Data.details(j);
+    const now = new Date(); // the local date: a "Use by" date without a year is judged against today here
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const d = PerkC1Data.details(j, today);
     if (d) document.dispatchEvent(new CustomEvent('perkit:c1-details', { detail: JSON.stringify({ ...d, kind }) }));
   };
   // The page's own details reply (you opened an offer): kept too, and teaches the token's shape.

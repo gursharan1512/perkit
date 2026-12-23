@@ -393,6 +393,22 @@ await reloadC1();
 await sleep(6000);
 check('Block: a refresh while blocked asks nothing', banks.c1.details.length === n0, banks.c1.details.length - n0);
 
+// Two Capital One tabs: only one reads (the daily allowance isn't spent twice).
+await ev(sw, forget);
+n0 = banks.c1.details.length;
+await send('Page.reload', { ignoreCache: true }, c1.sid);
+await sleep(2500);
+const c1b = await target('https://capitaloneoffers.com/feed');
+await sleep(25000);
+const two = banks.c1.details.slice(n0);
+check('Two Capital One tabs: one reads, each dollar offer asked once', two.length === 4 && new Set(two.map((d) => d.site + d.kind)).size === 4, two);
+// Stop pressed when no tab is reading: it doesn't hang on "Stopping".
+await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => chrome.storage.local.set({ c1Terms: { ...s.c1Terms, state: 'stopping', at: new Date().toISOString() } }))`);
+await sleep(3500);
+const stopIdle = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s.c1Terms.state)`);
+check('Stop with no reader running: becomes stopped', stopIdle === 'paused', stopIdle);
+await close(c1b);
+
 // 3. My offers (popup on a page that isn't a bank or store)
 const blank = await target('https://www.nothing-here.com/');
 await sleep(2500);

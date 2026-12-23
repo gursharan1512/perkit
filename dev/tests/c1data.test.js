@@ -65,6 +65,11 @@ t('terms: new customers only, minimum and end date', () => {
   assert.equal(d.minSpend, 50); assert.equal(d.endDate, '2027-01-31');
   assert.equal(d.exclusions, 'Only eligible for the first purchase to new customers. Not eligible for gift cards.');
 });
+t('terms: "your first purchase with the card" is not new customers only', () => {
+  assert.equal(D.details(det('', 'Earn $10 back on your first purchase of $50 or more with your enrolled card.')).newOnly, false);
+  assert.equal(D.details(det('', 'This offer is only available to new customers.')).newOnly, true);
+  assert.equal(D.details(det('Not eligible for gift cards.', 'Valid for new customers only.')).newOnly, true);
+});
 t('terms: "first paid subscription" is new customers only', () => {
   assert.equal(D.details(det('Only eligible for first paid subscription. Use of other codes may invalidate it.', 'x')).newOnly, true);
 });
