@@ -372,7 +372,7 @@ check('Block: one request, then stops', banks.c1.details.length - n0 === 1, bank
 check('Block: waits the time Capital One gives (about 60 min)', blk?.state === 'blocked' && blk.inMin >= 58 && blk.inMin <= 60, blk);
 p = await popup();
 const blkText = await ev(p.sid, `document.querySelector('#c1Terms .words')?.textContent`);
-check('Block: popup says Capital One paused it, until when', /^Capital One paused reading until .+\.$/.test(blkText || ''), blkText);
+check('Block: popup says Capital One paused it, until when', /^Capital One limits how often terms can be read\. Open this page after .+ and PerkIt reads more; nothing to do till then\.$/.test(blkText || ''), blkText);
 await shot(p, 'popup-c1-blocked.png');
 await close(p);
 banks.c1.block = false;

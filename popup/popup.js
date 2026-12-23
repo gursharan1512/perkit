@@ -114,7 +114,7 @@ async function showCapitalOne() {
           ? 'Stopping…'
           : 'Reading one every few seconds. Keep this tab open.'
         : blocked
-          ? `Capital One paused reading until ${when(ts.blockedUntil)}.`
+          ? `Capital One limits how often terms can be read. Open this page after ${when(ts.blockedUntil)} and PerkIt reads more; nothing to do till then.`
           : today && ts.state === 'paused'
             ? 'Stopped. PerkIt reads more tomorrow.'
             : today && (ts.used || 0) >= 15
