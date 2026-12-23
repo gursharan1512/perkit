@@ -119,11 +119,15 @@
   const FAST = 'perkit:chase-fast';
   const TOKEN_RE = /^[\x21-\x7e]{1,400}$/; // printable, no spaces
   const tok = (v) => (typeof v === 'string' && TOKEN_RE.test(v) ? v : null);
+  // Impression tokens are sometimes longer (seen on a real offer, Dec 2026): allowed up to 2000.
+  const LONG_RE = /^[\x21-\x7e]{1,2000}$/;
+  const longTok = (v) => (typeof v === 'string' && LONG_RE.test(v) ? v : null);
 
   let eci = null; // the signed-in customer's id, as Chase's page sends it with each click
   const tokens = new Map(); // account -> Map(offer id -> { reco, impr, session, comp })
   const skipped = new Map(); // offer id -> why it has no tokens (no values, only a short reason)
-  const why = (v) => (v == null ? 'none' : typeof v !== 'string' ? 'type' : v.length > 400 ? 'long' : 'chars');
+  // A short reason, with the length bucket for long ones (no value): "long 2500+".
+  const why = (v) => (v == null ? 'none' : typeof v !== 'string' ? 'type' : v.length > 2000 ? `long ${Math.floor(v.length / 500) * 500}+` : 'chars');
 
   function noteTokens(raw, url) {
     const id = tok(raw?.primaryIndividualEnterprisePartyIdentifier);
@@ -140,7 +144,7 @@
       const known = tokens.get(account) || new Map();
       for (const o of Array.isArray(g.offers) ? g.offers.slice(0, D.MAX_OFFERS) : []) {
         const offerId = tok(o?.offerIdentifier);
-        const impr = tok(o?.offerImpressionTokenIdentifier);
+        const impr = longTok(o?.offerImpressionTokenIdentifier);
         if (offerId && impr) {
           known.set(offerId, { reco: tok(o.recommendationIdentifier), impr, session, comp });
           skipped.delete(offerId);

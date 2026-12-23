@@ -35,7 +35,8 @@ const chaseList = () => ({
     digitalAccountIdentifier: 111, customerOfferSessionTokenIdentifier: chaseSession(), totalAvailableOfferCount: 6,
     offers: LETTERS.map((x) => ({
       offerIdentifier: chaseId(x), offerStatusName: banks.chase.enrolled.includes(x) ? 'ACTIVATED' : 'SERVED', recommendationIdentifier: 'rec_' + x,
-      offerImpressionTokenIdentifier: `IMP:${x}/${banks.chase.session}`, merchantDetails: { merchantName: 'Chase Store ' + x },
+      // One offer's token is long (real Chase sends some over 400 characters).
+      offerImpressionTokenIdentifier: `IMP:${x}/${banks.chase.session}` + (x === 'C' ? '~'.repeat(900) : ''), merchantDetails: { merchantName: 'Chase Store ' + x },
       offerDetails: { offerEndTimestamp: '2027-01-31T04:59:59Z', offerOptions: [{ offerRewardTypeCode: 'DOLLAR', offerAmount: 5, minimumSpendingAmount: 40 }] },
     })),
   }],
@@ -45,7 +46,7 @@ function chaseReco(q) {
   c.reco++;
   const x = LETTERS.find((i) => chaseId(i) === q.get('offer-identifier'));
   if (q.get('recommendation-event-type-code') !== 'CLICK' || q.get('enterprise-party-identifier') !== 'ECI1' || q.get('offer-session-token-identifier') !== chaseSession() ||
-    q.get('offer-impression-token-identifier') !== `IMP:${x}/${c.session}` || q.get('digital-account-identifier') !== '111') c.bad++;
+    q.get('offer-impression-token-identifier') !== `IMP:${x}/${c.session}` + (x === 'C' ? '~'.repeat(900) : '') || q.get('digital-account-identifier') !== '111') c.bad++;
   if (c.mode === 'broken') return 500;
   if (x && !c.enrolled.includes(x)) c.enrolled.push(x);
   if (c.signOutAfter && c.reco >= c.signOutAfter) c.signedOut = true; // the next page load is the sign-in page
