@@ -246,6 +246,17 @@ await afterRun('Amex', 'amex store', 6, 'Gold Card');
 banks.citi.mode = 'broken';
 const citi = await target('https://online.citi.com/US/ag/products-offers/merchantoffers');
 await sleep(5000);
+// First with the hidden developer switch: Fast mode fails → PerkIt stops, clicks nothing.
+await ev(sw, `chrome.storage.local.set({ dev: { fastOnly: true } })`);
+await popupAdd('Citi', 'citi', 'Custom Cash');
+st = await runEnds('citi');
+check('Citi (developer switch): Fast mode failed → stopped instead of clicking, says why', /Developer test: Fast mode left 4 offers/.test(st?.text || '') && /3 adds failed/.test(st?.text || ''), st);
+check('Citi (developer switch): no clicks, the 4 offers stay', banks.citi.clicks === 0 && banks.citi.enrolled.length === 2, { clicks: banks.citi.clicks, enrolled: banks.citi.enrolled.length });
+await ev(sw, `chrome.storage.local.remove('dev')`);
+banks.citi.enroll = 0;
+await send('Page.reload', { ignoreCache: true }, citi.sid);
+await sleep(5000);
+// Then as users get it: Fast mode fails → PerkIt clicks the rest.
 await popupAdd('Citi', 'citi', 'Custom Cash');
 st = await runEnds('citi');
 check(`Citi: Fast mode failed → added by clicking, and says so`, /Added 4/.test(st?.text || '') && /Fast mode didn't work/.test(st?.text || ''), st);

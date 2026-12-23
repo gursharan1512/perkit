@@ -385,6 +385,16 @@ const PerkRunner = (() => {
 
     const budget = run.budget ?? Infinity;
     const todo = Math.min(adapter.offerElements().filter(adapter.canAdd).length, budget);
+    // Developer switch, not in the UI (for testing Fast mode without using up offers):
+    // chrome.storage.local.set({ dev: { fastOnly: true } }). With it, a Fast mode run that would
+    // click the rest stops instead, so the offers stay for the next try. Users never see it.
+    if (run.fast && todo > 0) {
+      const { dev = {}, fastLast = {} } = await chrome.storage.local.get(['dev', 'fastLast']);
+      if (dev.fastOnly) {
+        await PerkLog.warn(adapter.bank, 'fast.devStop', `${todo} left`);
+        throw new PageProblem(`Developer test: Fast mode left ${todo} offers, so PerkIt stopped instead of clicking. Fast mode said: ${fastLast[adapter.bank]?.why || 'nothing'}`);
+      }
+    }
     const tried = new Set();
     let added = 0;
     let failsInRow = 0;

@@ -101,3 +101,17 @@ the `perkit:page-health` event), `cards.none`/`cards.fail`, `reminder.others`/`r
 `silentSave.ok`/`silentSave.fail`, `load.incomplete`, `storage.readOnly`, `icon.rules`, `box.ref`.
 Things that can repeat on every page load use `PerkLog.daily` (counted each time, listed once a day). Never put names, digits or page text in it: `PerkLog.clean`
 masks long numbers and addresses, and card notes go through runner `noteCode` (card names → `<card>`).
+
+## Testing Fast mode without using up offers
+
+Hidden developer switch (nothing in the UI). In the extension's service worker console:
+
+```js
+chrome.storage.local.set({ dev: { fastOnly: true } })   // on
+chrome.storage.local.remove('dev')                       // off
+```
+
+With it on, a Fast mode run that would click the rest (because Fast mode failed or skipped some)
+stops instead and says why, so the offers stay for the next try. Before a run, the page's
+self-check (`perkit:self-check`, see above) includes `fast`: each bank's dry run (`fastDry`), which
+checks Fast mode is ready without adding anything.
