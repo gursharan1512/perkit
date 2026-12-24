@@ -142,8 +142,8 @@ setTimeout(() => {
   const r = res.run || {};
   const logged = mode === 'remind' || mode === 'selfcheck' || mode === 'nodata' || mode === 'badshape' ? true
     : mode === 'fail' ? r.result === 'done' && r.added === 0 && r.notes === 1
-    : mode === 'fast' ? r.result === 'done' && r.fast === 3 && r.click === 0 && r.fastTried && !r.fastWhy && res.via === 'fast' && /^Added 3 offers with Fast mode\.$/.test(res.final || '')
-    : mode === 'fastbroken' ? r.fast === 0 && r.click === 3 && /3 adds failed/.test(r.fastWhy || '') && res.via === 'click' && /Fast mode didn't work this time, so PerkIt added them by clicking/.test(res.final || '')
+    : mode === 'fast' ? r.result === 'done' && r.fast === 3 && r.click === 0 && r.fastTried && !r.fastWhy && res.via === 'fast' && /^Added 3 offers\.$/.test(res.final || '')
+    : mode === 'fastbroken' ? r.fast === 0 && r.click === 3 && /3 adds failed/.test(r.fastWhy || '') && res.via === 'click' && res.final === 'Added 3 offers.'
     : mode === 'fastlimit' ? r.fast === 2 && r.limit === 2
     : r.result === 'done' && r.click === 3 && r.fast === 0 && !r.fastTried && res.via === 'click' && res.counts?.['data.used'] >= 1 && res.final === 'Added 3 offers.';
   res.logged = logged;

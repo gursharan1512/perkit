@@ -442,7 +442,7 @@
       // No time-out warning on Amex: refresh the page every few minutes, then carry on.
       if (api.dueForRefresh()) return 'reloadAgain';
       await api.checkpoint(ctx, card);
-      await api.report('running', `${ctx.prefix}Fast mode: adding ${added + 1} of ${total}: ${plain(o.title) || 'offer'}`);
+      await api.report('running', `${ctx.prefix}Adding ${added + 1} of ${total}: ${plain(o.title) || 'offer'}`);
       tried.push(o.id);
       const r = await call('enroll', { offerId: o.id });
       if (r.ok) {

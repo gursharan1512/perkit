@@ -197,6 +197,10 @@ const PerkRunner = (() => {
     `position:absolute;top:8px;right:8px;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:none;color:${t.muted};font:20px/1 ${FONT};cursor:pointer;`;
   // PerkIt's logo (icons/icon32.png) built in, not loaded from the extension: loading an extension
   // file would let the bank's page detect that PerkIt is installed.
+  // Fast mode (the bank's own add request) is always on. If a bank changes something, an update can
+  // turn it off for that bank here and PerkIt clicks instead. Also set fast: false in src/banks/index.js.
+  const FAST_OFF = [];
+  const fastOn = (a) => !!a?.step_fastAdd && !FAST_OFF.includes(a.bank);
   const LOGO = PerkLogo; // src/logo.js
   const titleHtml = (t) =>
     `<div style="display:flex;align-items:center;gap:7px;margin-bottom:4px;font-weight:700;color:${t.fg}">` +
@@ -335,8 +339,9 @@ const PerkRunner = (() => {
       return PerkLog.count(adapter.bank, 'fast.ok');
     }
     if (currentRun) currentRun.fastWhy ||= PerkLog.clean(why, 60); // the first reason, for the finish message and the log
-    await PerkLog.warn(adapter.bank, 'fast.fallback', why);
-    await report('running', `${ctx.prefix}Fast mode didn't work here, so adding by clicking…`);
+    // Nothing for you to do (the offers still get added), so it's not a warning in Activity.
+    await PerkLog.info(adapter.bank, 'fast.fallback', why);
+    await report('running', `${ctx.prefix}Adding…`);
   }
 
   // "Read full terms": how many offers' terms were read, and a warning if some couldn't be.
@@ -525,7 +530,7 @@ const PerkRunner = (() => {
       bank: adapter.bank,
       mode: opts.mode,
       details: !!opts.details,
-      fast: !!opts.fast && !!adapter.step_fastAdd, // opt-in, only banks that have it
+      fast: !!opts.fast && fastOn(adapter), // always on where the bank has it (FAST_OFF turns one off)
       limit: opts.limit || null,
       budget: opts.limit || null, // null = no limit
       cards: valid.length ? valid : [{ label: adapter.currentCard() || `${adapter.name} card`, index: -1 }],
@@ -726,18 +731,9 @@ const PerkRunner = (() => {
       }
 
       const s = (x) => `${x} offer${x === 1 ? '' : 's'}`;
-      // Fast mode: say whether it did the adding, so a quiet fall back to clicking gets noticed.
-      const allFast = run.fast && run.fastAdded > 0 && !run.clickAdded && !run.fastWhy;
-      const someFast = run.fast && run.fastAdded > 0 && run.clickAdded > 0 && !run.fastWhy; // a few left for clicking on purpose
-      const head =
-        run.mode === 'scan' ? 'Your list is up to date.'
-        : `Added ${s(run.totalAdded)}${allFast ? ' with Fast mode' : someFast ? ` (${run.fastAdded} with Fast mode)` : ''}.`;
-      const fastLine =
-        run.mode === 'add' && run.fast && run.fastWhy
-          ? run.clickAdded
-            ? "Fast mode didn't work this time, so PerkIt added them by clicking."
-            : "Fast mode didn't work this time."
-          : null;
+      // Fast mode is how PerkIt adds (clicking when it can't); you only hear how many were added.
+      const head = run.mode === 'scan' ? 'Your list is up to date.' : `Added ${s(run.totalAdded)}.`;
+      const fastLine = null;
       // Saving is off (a newer PerkIt wrote the data): the adds happened at the bank, but say the list wasn't saved.
       const saveLine = PerkStore.readOnly ? "PerkIt couldn't save your list: a newer version of PerkIt saved your data. Update PerkIt." : null;
       const extra = [fastLine, saveLine].filter(Boolean);
@@ -976,7 +972,7 @@ const PerkRunner = (() => {
       pending = res.some((x) => !x.known);
       return before !== `${more}|${withNew.map((c) => c.label)}`; // changed
     };
-    const asksOthers = !!(adapter.newOnCards && prefs.fast?.[adapter.bank] && ticked.length);
+    const asksOthers = !!(adapter.newOnCards && fastOn(adapter) && ticked.length);
     // Ask about your other cards (again) and update the box shown for this card if their count changed.
     const update = (res) => {
       const changed = took(res);
@@ -1045,9 +1041,7 @@ const PerkRunner = (() => {
     const go = async (cards) => {
       reminder.hide();
       starting = true;
-      // Same Fast mode setting as the popup's "Add offers" (set per bank in the popup).
-      const { prefs = {} } = await chrome.storage.local.get('prefs');
-      const fast = !!prefs.fast?.[adapter.bank];
+      const fast = fastOn(adapter);
       const r = await start({ mode: 'add', cards, details: true, fast }).catch((e) => ({ ok: false, error: e.message }));
       if (!r.ok) {
         starting = false;

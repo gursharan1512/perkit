@@ -165,11 +165,6 @@ input:focus-visible + .check { outline: 2px solid var(--accent); outline-offset:
 .handle svg { width: 14px; height: 14px; fill: currentColor; }
 
 /* Fast mode switch (banks that have it) */
-.fast-row { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
-.fast-row input { margin: 2px 0 0; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
-.fast-row .grow { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.fast-sub { font-size: 11px; color: var(--muted); }
-.fast-title { display: flex; align-items: center; gap: 6px; }
 .tag { padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; }
 
 /* buttons */
@@ -423,8 +418,6 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 
 /* ---------- health (footer button + dialog) ---------- */
 .read-only-note { margin: 0 16px 10px; color: var(--warn); border-color: var(--warn); }
-.fast-last { font-size: 11px; color: var(--fg); }
-.fast-last.warn { color: var(--warn); }
 .health-btn { margin-left: auto; margin-right: 10px; border: 0; background: none; padding: 2px 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .health-btn:hover { color: var(--fg); }
 .health-dot { display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }

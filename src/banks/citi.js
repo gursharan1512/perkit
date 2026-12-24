@@ -264,7 +264,7 @@
           continue;
         }
         await api.checkpoint(ctx, card);
-        await api.report('running', `${ctx.prefix}Fast mode: reading details ${i + 1} of ${ids.length}: ${nameOf(id)}`);
+        await api.report('running', `${ctx.prefix}Reading details ${i + 1} of ${ids.length}: ${nameOf(id)}`);
         const r = await fastCall('details', { offerId: id, card: card.label });
         const det = r.ok ? PerkCitiData.details(r.text) : null;
         if (det?.expiry) det.expiry.seenAt = PerkStore.ymd();
@@ -475,7 +475,7 @@
     for (const o of todo) {
       if (added >= budget) break;
       await api.checkpoint(ctx, card);
-      await api.report('running', `${ctx.prefix}Fast mode: adding ${added + 1} of ${Math.min(todo.length, budget)}: ${o.merchant || 'offer'}`);
+      await api.report('running', `${ctx.prefix}Adding ${added + 1} of ${Math.min(todo.length, budget)}: ${o.merchant || 'offer'}`);
       const r = await fastCall('enroll', { offerId: o.id, card: card.label });
       if (!r.ok) {
         lastErr = String(r.status || r.error || '').slice(0, 20);

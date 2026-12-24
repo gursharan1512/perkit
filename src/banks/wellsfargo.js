@@ -268,7 +268,7 @@
     for (const o of todo) {
       if (added >= budget) break;
       await api.checkpoint(ctx, card);
-      await api.report('running', `${ctx.prefix}Fast mode: adding ${added + 1} of ${n}: ${o.merchant || 'deal'}`);
+      await api.report('running', `${ctx.prefix}Adding ${added + 1} of ${n}: ${o.merchant || 'deal'}`);
       const r = await api.pageCall('perkit:wf-fast', 'activate', { offerId: o.id });
       if (r.ok) {
         failsInRow = 0;

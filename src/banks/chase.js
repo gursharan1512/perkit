@@ -581,7 +581,7 @@
     for (const o of todo) {
       if (sent.length >= budget) break;
       await api.checkpoint(ctx, card);
-      await api.report('running', `${ctx.prefix}Fast mode: adding ${sent.length + 1} of ${total}: ${o.merchant || 'offer'}`);
+      await api.report('running', `${ctx.prefix}Adding ${sent.length + 1} of ${total}: ${o.merchant || 'offer'}`);
       const r = await api.pageCall(FAST, 'add', { account, offerId: o.id });
       if (r.ok) {
         failsInRow = 0;

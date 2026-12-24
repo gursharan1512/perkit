@@ -21,9 +21,8 @@ S['offers:fake'] = { a: { key: 'a', bank: 'fake', cardId: 'fake-2222', status: '
              b: { key: 'b', bank: 'fake', cardId: 'fake-2222', status: 'available', lastSeenAt: '2026-12-01' } };
 if (mode === 'off') S.prefs = { reminders: false };
 // others / both / nofast: the bank can say which offers your OTHER cards have (Amex, Fast mode on).
-// others = none on this card, 2 on Silver; both = 3 here + 1 on Silver; nofast = Fast mode off: not asked, no box.
+// others = none on this card, 2 on Silver; both = 3 here + 1 on Silver; nofast = a bank without Fast mode: not asked, no box.
 // late = like others, but this card's offers are drawn 2 s later: the box must switch to include them.
-if (['others', 'both', 'late', 'slowothers', 'switch', 'retry'].includes(mode)) S.prefs = { fast: { fake: true } };
 // stale = this bank's run left behind by a closed tab yesterday (old lock): must not block the box, and gets cleared
 if (mode === 'stale') { S['run:fake'] = { token: 'old', bank: 'fake', tabId: 'gone', cards: [], i: 0, step: 2, totalAdded: 0, lines: [] }; S['lock:fake'] = { token: 'other', beat: Date.now() - 27 * 3600e3 }; }
 // live = this bank's run is really going in another tab: no box
@@ -51,6 +50,7 @@ PerkRunner.register({
   canAdd: (e) => window.__n > 0 && !added.has(e.id), newOfferCount: () => window.__n,
   newOnCards: async (cards) => { res.asked = cards.map((c) => c.label).join(','); if (mode === 'retry' && ++asks === 1) return null; /* retry = the bank couldn't be asked at first */ if (mode === 'slowothers') await new Promise((r) => setTimeout(r, 8000)); return cards.map((c) => ({ label: c.label, ids: /Silver/.test(c.label) ? (mode === 'both' ? ['x'] : ['x', 'y']) : [] })); },
   addOne: async (e) => { added.add(e.id); return { bankOfferId: e.id, merchant: e.textContent, status: 'added' }; },
+  ...(!['nofast', 'on'].includes(mode) && { step_fastAdd: async () => {} }), // Fast mode is always on where a bank has it ('on': a bank without it)
 });
 const box = () => [...document.querySelectorAll('[data-perkit]')].find((x) => /not added yet/.test(x.innerText));
 setTimeout(async () => {

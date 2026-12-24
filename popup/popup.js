@@ -42,9 +42,6 @@ async function checkTab() {
   $('cardsTitle').textContent = bank ? `Your ${bank.name} cards` : 'Your cards';
   $('buttons').hidden = !ready || running;
   $('connect').hidden = ready || running;
-  $('fastRow').hidden = !bank?.fast;
-  if (bank?.fast) $('fastMode').checked = !!fastPrefs[bank.id];
-  showFastLast();
   if (bank) {
     $('orderHint').textContent = bank.orderHint;
     if (!editing) $('editCards').textContent = bank.orderHint ? 'Change order' : 'Edit';
@@ -246,7 +243,6 @@ function setRunning(isRunning) {
   const noneTicked = cardBoxes().length > 0 && !cardBoxes().some((b) => b.checked);
   ['addAll'].forEach((id) => ($(id).disabled = isRunning || noCards || noneTicked));
   $('editCards').disabled = isRunning;
-  $('fastMode').disabled = isRunning;
   $('cards').querySelectorAll('input, button').forEach((i) => (i.disabled = isRunning));
   $('stop').hidden = !isRunning;
   if (isRunning && !listView) {
@@ -557,7 +553,7 @@ async function start(mode, limit) {
   }
   setRunning(true); // before asking, so a double-click can't send a second "run"
   // Terms (min spend, caps) are always read: free on Chase, one-time on Citi, one page per card on Amex.
-  const fast = !!bank?.fast && $('fastMode').checked;
+  const fast = !!bank?.fast; // always on where the bank has it (src/banks/index.js)
   const r = await send('run', { mode, cards, limit, details: true, fast });
   if (!r?.ok) {
     setRunning(false);
@@ -1025,17 +1021,8 @@ $('reminders').onclick = async () => {
   showReminderPref(on);
 };
 
-// Fast mode, per bank (off unless you turn it on).
-let fastPrefs = {};
-$('fastMode').onchange = async () => {
-  const { prefs = {} } = await chrome.storage.local.get('prefs');
-  fastPrefs = { ...(prefs.fast || {}), [bank.id]: $('fastMode').checked };
-  await chrome.storage.local.set({ prefs: { ...prefs, fast: fastPrefs } });
-};
-
 async function loadPrefs() {
   const { prefs = {} } = await chrome.storage.local.get('prefs');
-  fastPrefs = prefs.fast || {};
   showReminderPref(prefs.reminders !== false);
   showAutoPref(prefs.siteBox === true && !!(await chrome.permissions?.contains(ALL_SITES).catch(() => false)));
 }
@@ -1044,7 +1031,7 @@ async function loadPrefs() {
 
 // What each problem means, and what to do about it ({bank} = the bank's name).
 const PROBLEMS = {
-  'fast.fallback': ["Fast mode didn't work", 'PerkIt clicked instead, so your offers were still added. If it happens again, turn Fast mode off for {bank}.'],
+  'fast.fallback': ["The quick way of adding didn't work", 'PerkIt clicked each offer instead, so your offers were still added. Nothing to do.'],
   'scan.odd': ['A saved offer list looked wrong', 'Some offers may show the wrong status. Run PerkIt on {bank} again; if it repeats, send a report.'],
   'card.note': ['A card had a problem during a run', null], // the note itself says what happened
   'run.pageProblem': ['A run stopped because of something on the page', 'Run PerkIt again. Offers already added are skipped.'],
@@ -1082,27 +1069,6 @@ async function readHealth() {
   return PerkLog.readAll(PerkStore.banks());
 }
 
-// Under the Fast mode switch: what Fast mode did on this bank's last Fast mode run.
-async function showFastLast() {
-  const el = $('fastLast');
-  if (!bank?.fast) return (el.hidden = true);
-  const { health } = await readHealth();
-  const { last, streak } = PerkLog.fastRecord(health[bank.id]);
-  if (!last) return (el.hidden = true);
-  const fellBack = !!last.fastWhy;
-  const when = `Last run ${dayText(last.at)}`;
-  const good = streak > 1 ? ` ${streak} good runs in a row.` : '';
-  el.textContent = fellBack
-    ? `${when}: Fast mode didn't work, so PerkIt clicked (${last.fastWhy}).`
-    : last.click
-      ? `${when}: Fast mode added ${last.fast}, PerkIt clicked ${last.click}${last.fastLeft ? ` (${last.fastLeft})` : ''}.${good}`
-      : last.added
-        ? `${when}: Fast mode added ${last.added}.${good}`
-        : `${when}: nothing new to add.${good}`;
-  el.classList.toggle('warn', fellBack);
-  el.hidden = false;
-}
-
 async function showHealthDot() {
   const { health, seen } = await readHealth();
   $('healthDot').hidden = !PerkLog.newWarnings(health, seen);
@@ -1126,21 +1092,11 @@ function bankRow(id, h, open) {
   const r = (h.runs || []).at(-1);
   if (r) {
     const sub = el('div', 'bank-sub');
-    const fell = r.fastTried && !!r.fastWhy;
-    // Fast mode may leave a few offers for clicking on purpose (e.g. one missing from Chase's data): not a problem.
-    const how = !r.fastTried || fell ? '' : r.click ? ` (${r.fast} with Fast mode, ${r.click} by clicking)` : ' with Fast mode';
     const did =
       r.mode === 'scan' ? 'list updated'
-      : r.result === 'done' ? (r.added ? `added ${r.added}${how}` : 'nothing new to add')
+      : r.result === 'done' ? (r.added ? `added ${r.added}` : 'nothing new to add')
       : `${{ stopped: 'stopped by you', 'signed-out': 'signed out', 'page-problem': 'stopped on a page problem', crash: 'stopped by an error', 'cut-off': 'cut off', 'signin-timeout': 'not signed back in' }[r.result] || r.result}${r.added ? ` after adding ${r.added}` : ''}`;
-    sub.append(`${cap(dayText(r.at))}: ${did}`);
-    if (fell) {
-      sub.append('. ');
-      sub.append(el('span', 'warn', 'Fast mode fell back to clicking'));
-    }
-    sub.append('.');
-    const { streak } = PerkLog.fastRecord(h);
-    if (!fell && streak > 1) sub.append(` Fast mode worked the last ${streak} runs.`);
+    sub.append(`${cap(dayText(r.at))}: ${did}.`);
     li.append(sub);
   }
   return li;
@@ -1230,7 +1186,6 @@ $('healthClear').onclick = async () => {
     $('healthClear').textContent = 'Cleared. Undo';
   }
   await openHealth();
-  showFastLast();
 };
 $('healthView').addEventListener('close', () => {
   clearedHealth = null;
@@ -1427,10 +1382,7 @@ chrome.storage.onChanged.addListener((changes) => {
   const st = changes[PerkStore.key.status(viewing)];
   if (st) showStatus(st.newValue);
   else if (!$('connect').hidden && Object.keys(changes).some((k) => /^(status|lock|run):/.test(k))) renderBankTiles();
-  if (Object.keys(changes).some((k) => k.startsWith('health:'))) {
-    showHealthDot();
-    showFastLast();
-  }
+  if (Object.keys(changes).some((k) => k.startsWith('health:'))) showHealthDot();
   const offersOrCards = PerkStore.changedOffers(changes) || PerkStore.changedCards(changes);
   if (offersOrCards || changes.usedOffers) renderList();
   if (offersOrCards || changes.siteTeach || changes.bankSites || changes.siteBoxOff || changes.usedOffers) renderSite();

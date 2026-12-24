@@ -195,9 +195,9 @@ const navigate = (t, url) => send('Page.navigate', { url }, t.sid);
 // Open PerkIt on a bank's tab, check its Add offers view, press Add.
 async function popupAdd(name, bank, expectCard) {
   const p = await popup();
-  const v = await waitFor(() => ev(p.sid, `document.getElementById('buttons').hidden || /Reading your cards/.test(document.getElementById('cards').textContent) ? null : ({ cards: document.getElementById('cards').textContent.replace(/\\s+/g, ' ').trim(), fast: document.getElementById('fastMode').checked, fastShown: !document.getElementById('fastRow').hidden, button: document.getElementById('addAll').textContent, disabled: document.getElementById('addAll').disabled })`), 15000);
+  const v = await waitFor(() => ev(p.sid, `document.getElementById('buttons').hidden || /Reading your cards/.test(document.getElementById('cards').textContent) ? null : ({ cards: document.getElementById('cards').textContent.replace(/\\s+/g, ' ').trim(), noSwitch: !document.getElementById('fastMode') && !document.getElementById('fastRow'), button: document.getElementById('addAll').textContent, disabled: document.getElementById('addAll').disabled })`), 15000);
   check(`${name}: popup on its offers page shows the card and Add`, v && v.cards.includes(expectCard) && !v.disabled, v);
-  check(`${name}: Fast mode is on (you turned it on)`, v?.fastShown && v?.fast, v);
+  check(`${name}: no Fast mode switch (always on)`, v?.noSwitch, v);
   await ev(p.sid, `document.getElementById('addAll').click()`);
   await sleep(1500);
   const running = await ev(p.sid, `({ status: !document.getElementById('statusBox').hidden && document.getElementById('status').textContent, stop: !document.getElementById('stop').hidden })`);
@@ -221,7 +221,7 @@ async function afterRun(name, prefix, n, card) {
   await close(blank);
 }
 
-await ev(sw, `chrome.storage.local.clear().then(() => chrome.storage.local.set({ prefs: { fast: { chase: true, amex: true, citi: true, wellsfargo: true } } })).then(() => 'set')`);
+await ev(sw, `chrome.storage.local.clear().then(() => 'set')`);
 resetBanks();
 
 // --- Chase: popup → Add → signed out partway → sign in → finishes ---
@@ -235,7 +235,7 @@ check('Chase: signed out partway → "sign in again and PerkIt will continue"', 
 banks.chase.signedOut = false; // you sign in; Chase takes you back to the offers page
 await send('Page.reload', { ignoreCache: true }, chase.sid);
 let st = await runEnds('chase');
-check('Chase: after signing in, the run finishes: "Added 4 offers with Fast mode."', /^Added 4 offers with Fast mode\./.test(st?.text || ''), st);
+check('Chase: after signing in, the run finishes: "Added 4 offers."', /^Added 4 offers\./.test(st?.text || ''), st);
 check('Chase: server got 4 adds, no clicks, no bad requests', banks.chase.reco === 4 && banks.chase.clicks === 0 && banks.chase.bad === 0 && banks.chase.enrolled.length === 6, { reco: banks.chase.reco, clicks: banks.chase.clicks, bad: banks.chase.bad, enrolled: banks.chase.enrolled });
 let got = await bankOffers('chase');
 check('Chase: all 6 got as added, 4 by PerkIt, with min spend', got?.length === 6 && got.every((o) => o.s === 'added' && o.min === 40) && got.filter((o) => o.by).length === 4, got);
@@ -250,7 +250,7 @@ await shot(amex, 'amex-reminder.png');
 const pressed = await ev(amex.sid, `(() => { const b = [...document.querySelectorAll('[data-perkit] button')].find((x) => /^add/i.test(x.textContent.trim())); if (b) b.click(); return b?.textContent.trim() || null; })()`);
 check('Amex: the box has an Add button', !!pressed, pressed);
 st = await runEnds('amex');
-check('Amex: run from the box: "Added 4 offers with Fast mode."', /^Added 4 offers with Fast mode\./.test(st?.text || ''), st);
+check('Amex: run from the box: "Added 4 offers."', /^Added 4 offers\./.test(st?.text || ''), st);
 check('Amex: server got 4 adds, no clicks, no bad requests', banks.amex.enroll === 4 && banks.amex.clicks === 0 && banks.amex.bad === 0 && banks.amex.enrolled.length === 6, { enroll: banks.amex.enroll, clicks: banks.amex.clicks, bad: banks.amex.bad });
 got = await bankOffers('amex');
 check('Amex: all 6 got as added', got?.length === 6 && got.every((o) => o.s === 'added'), got);
@@ -277,7 +277,7 @@ await sleep(5000);
 // Then as users get it: Fast mode fails → PerkIt clicks the rest.
 await popupAdd('Citi', 'citi', 'Custom Cash');
 st = await runEnds('citi');
-check(`Citi: Fast mode failed → added by clicking, and says so`, /Added 4/.test(st?.text || '') && /Fast mode didn't work/.test(st?.text || ''), st);
+check(`Citi: Fast mode failed → added by clicking, says "Added 4 offers." (no Fast mode talk)`, /^Added 4 offers\./.test(st?.text || '') && !/Fast mode/.test(st?.text || ''), st);
 check('Citi: server got 3 failed adds, then 4 clicks', banks.citi.enroll === 3 && banks.citi.clicks === 4 && banks.citi.enrolled.length === 6 && banks.citi.bad === 0, { enroll: banks.citi.enroll, clicks: banks.citi.clicks, bad: banks.citi.bad });
 got = await bankOffers('citi');
 check('Citi: all 6 got as added', got?.length === 6 && got.every((o) => o.s === 'added'), got);
@@ -289,7 +289,7 @@ const wf = await target('https://web.secure.wellsfargo.com/auth/deals-portal');
 await sleep(5000);
 await popupAdd('Wells Fargo', 'wellsfargo', 'Wells Fargo card');
 st = await runEnds('wellsfargo');
-check('Wells Fargo: "Added 3 offers with Fast mode."', /^Added 3 offers with Fast mode\./.test(st?.text || ''), st);
+check('Wells Fargo: "Added 3 offers."', /^Added 3 offers\./.test(st?.text || ''), st);
 check('Wells Fargo: server got 3 activations, no tile clicks, no bad requests', banks.wellsfargo.calls === 3 && banks.wellsfargo.clicks === 0 && banks.wellsfargo.bad === 0, { calls: banks.wellsfargo.calls, clicks: banks.wellsfargo.clicks, bad: banks.wellsfargo.bad });
 got = await bankOffers('wellsfargo');
 check('Wells Fargo: 4 deals got as added', got?.filter((o) => o.s === 'added').length === 4, got);

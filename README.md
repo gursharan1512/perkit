@@ -2,7 +2,7 @@
 
 **Adds all your card offers for you, and keeps track of them. Free, open source, and your offers never leave your computer.**
 
-Banks give you "card-linked offers" (for example *$10 back on $50 at a store*), but you have to click **Add** on each one, on each card, and they expire. PerkIt does the clicking for you at a human pace and keeps one searchable list of what you've added, with exact expiry dates and minimum spend.
+Banks give you "card-linked offers" (for example *$10 back on $50 at a store*), but you have to click **Add** on each one, on each card, and they expire. PerkIt adds them for you, one at a time, and keeps one searchable list of what you've added, with exact expiry dates and minimum spend.
 
 | Bank | Add offers | Exact expiry | Min spend / max reward |
 | --- | --- | --- | --- |
@@ -19,10 +19,10 @@ More banks are planned (Bank of America, U.S. Bank). Help is welcome: see [Addin
 ## Why PerkIt
 
 - **Private.** PerkIt runs inside your own signed-in browser tab. It never asks for or sees your password, has no server, no account, no analytics, and talks to no one but your bank. See [PRIVACY.md](PRIVACY.md).
-- **Fast mode (optional; Chase, Amex, Citi and Wells Fargo).** Adds each offer in about 1–2 seconds by sending the same request the bank's own "+" button (on Wells Fargo, a click on the deal) sends, one at a time. Falls back to clicking if anything looks wrong. Your list is saved from the bank's own data where it has the whole list (no scrolling). When a run ends, PerkIt says whether Fast mode did the adding, and the popup shows the last Fast mode result under the switch.
-- **Activity (in the popup's header).** First the answer: "All good", or how many things to look at. Then one line per bank (its last run, and whether Fast mode did the adding), each problem with what to do about it, and "Fixed since" once a later run went well. A dot shows when there's something new to look at. Technical counts are under "Show details". Counts and short codes only, kept on your computer; "Copy report" is for a bug report you choose to send.
+- **Quick (Chase, Amex, Citi and Wells Fargo).** Adds each offer in about 1–2 seconds by sending the same request the bank's own "+" button (on Wells Fargo, a click on the deal) sends, one at a time ("Fast mode", always on). If anything looks wrong, it clicks the bank's buttons instead, so your offers still get added. Your list is saved from the bank's own data where it has the whole list (no scrolling).
+- **Activity (in the popup's header).** First the answer: "All good", or how many things to look at. Then one line per bank (its last run), each problem with what to do about it, and "Fixed since" once a later run went well. A dot shows when there's something new to look at. Technical counts are under "Show details". Counts and short codes only, kept on your computer; "Copy report" is for a bug report you choose to send.
 - **Free and open.** No subscription, no paywall. Read every line of code.
-- **Gentle.** Adds offers one at a time with short random pauses, like a person clicking.
+- **Gentle.** Adds offers one at a time, with a short pause between them.
 - **Keeps working.** You can switch to other tabs while it runs, and run two banks at the same time. During a run it answers the bank's own "Your session is about to end" warning (Chase, Citi, Wells Fargo) or refreshes the page every few minutes (Amex), and if the bank still signs you out, it waits and continues after you sign in again.
 
 ## Install
@@ -83,7 +83,7 @@ Developer notes and tests: [dev/README.md](dev/README.md).
 
 ## Disclaimer
 
-PerkIt is an independent project and is not affiliated with, endorsed by, or sponsored by JPMorgan Chase, American Express, Citi, Wells Fargo, or any other bank. Automated clicking may go against a bank's online terms, and a bank could limit your access. PerkIt only adds offers to the cards you choose, at a human pace, and never tries to get around an offer's rules, but use it at your own risk.
+PerkIt is an independent project and is not affiliated with, endorsed by, or sponsored by JPMorgan Chase, American Express, Citi, Wells Fargo, or any other bank. Adding offers automatically may go against a bank's online terms, and a bank could limit your access. PerkIt only adds offers to the cards you choose, one at a time, and never tries to get around an offer's rules, but use it at your own risk.
 
 ## License
 
