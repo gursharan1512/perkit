@@ -7,6 +7,8 @@
 # Never commit real data: screenshots, exports, saved storage, local test output
 *.png
 !icons/*.png
+!store/screenshots/*.png
+!store/store-icon-128.png
 *.jpg
 *.jpeg
 *.zip
@@ -17,3 +19,6 @@ dev/out/
 dev/local/
 *.local.*
 node_modules/
+
+# Store uploads (made by dev/store/zip.sh)
+store/*.zip

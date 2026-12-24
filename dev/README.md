@@ -115,3 +115,7 @@ With it on, a Fast mode run that would click the rest (because Fast mode failed 
 stops instead and says why, so the offers stay for the next try. Before a run, the page's
 self-check (`perkit:self-check`, see above) includes `fast`: each bank's dry run (`fastDry`), which
 checks Fast mode is ready without adding anything.
+
+## Chrome Web Store files
+
+`node dev/store/shots.mjs` makes the store screenshots (1280×800, made-up data) into `store/screenshots/`. `sh dev/store/zip.sh` makes the upload zip (`store/perkit-<version>.zip`, extension files only). See `store/README.md`.
