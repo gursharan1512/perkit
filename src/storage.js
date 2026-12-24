@@ -335,6 +335,7 @@ const PerkStore = {
     const o = offers[key];
     if (!o) return false;
     o.terms = { ...terms, at: new Date().toISOString() };
+    delete o.termsNone; // it has details after all
     o.expiry = this.mergeExpiry(o.expiry, expiry);
     await chrome.storage.local.set({ [k]: offers });
     return true;

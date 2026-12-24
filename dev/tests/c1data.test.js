@@ -129,8 +129,23 @@ t('no terms from Capital One: skipped for a week, then asked again', () => {
   assert.equal(D.noTerms({ termsNone: '2026-12-23' }, '2026-12-23'), true);
   assert.equal(D.noTerms({ termsNone: '2026-12-23' }, '2026-12-29'), true);
   assert.equal(D.noTerms({ termsNone: '2026-12-23' }, '2026-12-30'), false);
-  assert.equal(D.noTerms({ termsNone: '2026-12-23', terms: { at: 'x' } }, '2026-12-23'), false); // has terms after all
+  assert.equal(D.noTerms({ termsNone: '2026-12-23', terms: { v: D.TERMS_V, at: '2026-12-23T10:00:00Z' } }, '2026-12-23'), false); // has current terms after all
   assert.equal(D.noTerms({ termsNone: 'junk' }, '2026-12-23'), false);
   assert.equal(D.noTerms({}, '2026-12-23'), false);
+});
+t('terms read by this version, under 30 days old, count as saved', () => {
+  const v = D.TERMS_V;
+  assert.equal(D.hasTerms({ terms: { v, at: '2026-12-20T10:00:00Z' } }, '2026-12-24'), true);
+  assert.equal(D.hasTerms({ terms: { at: '2026-12-20T10:00:00Z' } }, '2026-12-24'), false); // older version: read again
+  assert.equal(D.hasTerms({ terms: { v, at: '2026-11-20T10:00:00Z' } }, '2026-12-24'), false); // over 30 days
+  assert.equal(D.hasTerms({}, '2026-12-24'), false);
+  // Old terms and no details today: skipped for a week (not asked on every visit).
+  assert.equal(D.noTerms({ terms: { at: '2026-12-01T10:00:00Z' }, termsNone: '2026-12-24' }, '2026-12-24'), true);
+});
+t('terms: "between $120 - $200" and "between $120-$200" tiers', () => {
+  for (const name of ['Purchases between $120 - $200', 'Purchases between $120-$200', 'Purchases between $120 to $200']) {
+    const j = { success: true, offer: { merchantTLD: 'storeeee.com', merchantDisplayName: 'E', cardLinked: { categories: [{ name, displayAmount: '$30 back' }] } } };
+    assert.deepEqual(D.details(j, '2026-12-24').tiers, [{ min: 120, reward: '$30 back' }], name);
+  }
 });
 console.log(`ALL CAPITAL ONE DATA TESTS PASSED (${n})`);

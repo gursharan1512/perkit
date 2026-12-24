@@ -76,9 +76,16 @@ const PerkC1Data = {
   // saved by an older version are read again.
   TERMS_V: 2,
   NONE_DAYS: 7, // an offer Capital One had no details for: asked again after this many days
+  TERMS_DAYS: 30, // read an offer's terms again after this long
+  // Terms read by this version, not too old: nothing to ask.
+  hasTerms(o, today) {
+    const at = o?.terms?.at;
+    return !!at && o.terms.v === this.TERMS_V && (Date.parse(today) - Date.parse(at.slice(0, 10))) / 864e5 < this.TERMS_DAYS;
+  },
   // Capital One had no details for it lately (so it isn't asked, and isn't counted as missing).
+  // Saving terms clears termsNone (PerkStore.saveDetails), so an older copy of the terms doesn't hide it.
   noTerms(o, today) {
-    if (o?.terms?.at || !/^\d{4}-\d{2}-\d{2}$/.test(o?.termsNone || '')) return false;
+    if (this.hasTerms(o, today) || !/^\d{4}-\d{2}-\d{2}$/.test(o?.termsNone || '')) return false;
     return (Date.parse(today) - Date.parse(o.termsNone)) / 864e5 < this.NONE_DAYS;
   },
   dollar: (deal) => /\$\s?\d/.test(String(deal || '')),
@@ -106,7 +113,7 @@ const PerkC1Data = {
       .flatMap((x) => (Array.isArray(x.categories) ? x.categories : []))
       .map((c) => {
         const name = this.str(c?.name, 80);
-        const m = name.match(/\$\s?([\d,]+(?:\.\d{2})?)\s*(?:and up|or more|\+)/i) || name.match(/\bbetween \$\s?([\d,]+(?:\.\d{2})?)\s*(?:and|-|to)\b/i);
+        const m = name.match(/\$\s?([\d,]+(?:\.\d{2})?)\s*(?:and up|or more|\+)/i) || name.match(/\bbetween \$\s?([\d,]+(?:\.\d{2})?)\s*(?:and\b|to\b|-|–)/i);
         const reward = this.str(c?.displayAmount, 40);
         return m && /[1-9]/.test(reward) ? { min: Number(m[1].replace(/,/g, '')), reward } : null;
       })

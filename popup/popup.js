@@ -96,7 +96,7 @@ async function showCapitalOne() {
   // Terms of dollar offers: how many have theirs, and what PerkIt is doing about the rest.
   const { c1Terms: ts = {} } = await chrome.storage.local.get('c1Terms');
   const dollar = mine.filter((o) => o.bankSite && PerkC1Data.dollar(o.deal));
-  const known = dollar.filter((o) => o.terms?.at).length;
+  const known = dollar.filter((o) => PerkC1Data.hasTerms(o, PerkStore.ymd())).length; // read by this version
   const none = dollar.filter((o) => PerkC1Data.noTerms(o, PerkStore.ymd())).length; // Capital One had none
   const today = ts.day === PerkStore.ymd();
   const fresh = ts.at && Date.now() - Date.parse(ts.at) < 2 * 60e3; // a reader that went quiet isn't "reading"

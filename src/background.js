@@ -225,8 +225,11 @@ let c1Queue = Promise.resolve();
 function syncCapitalOne() {
   const p = c1Queue.then(async () => {
     const on = await chrome.permissions.contains(C1);
-    const have = (await chrome.scripting.getRegisteredContentScripts({ ids: C1_SCRIPTS.map((x) => x.id) })).map((x) => x.id);
-    if (on && have.length < C1_SCRIPTS.length) {
+    const reg = await chrome.scripting.getRegisteredContentScripts({ ids: C1_SCRIPTS.map((x) => x.id) });
+    const have = reg.map((x) => x.id);
+    // Registered with another file list (an older PerkIt): register again.
+    const same = C1_SCRIPTS.every((want) => reg.some((r) => r.id === want.id && (r.js || []).join() === want.js.join()));
+    if (on && !same) {
       if (have.length) await chrome.scripting.unregisterContentScripts({ ids: have });
       await chrome.scripting.registerContentScripts(C1_SCRIPTS);
     } else if (!on && have.length) {

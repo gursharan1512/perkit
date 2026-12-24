@@ -17,7 +17,6 @@
     chain = p.catch(() => {});
     return p;
   };
-  const TERMS_DAYS = 30; // read an offer's terms again after this long
   const PER_DAY = PerkC1Data.PER_DAY;
   // Terms reading, shared with the popup: { day, used, state, at, blockedUntil }.
   const termsState = async () => {
@@ -27,6 +26,7 @@
   };
   const pageId = Math.random().toString(36).slice(2); // this tab, for "one tab reads at a time"
   let reading = false; // this tab's page script is reading terms
+  const wanted = new Set(); // offers this page already sent to the page script (it asks each once)
   const setTerms = (fn) => serial(async () => chrome.storage.local.set({ c1Terms: { ...fn(await termsState()), at: new Date().toISOString() } }));
 
   // The card shown at the top of the page ("Savor...1234"), from the page's text.
@@ -68,14 +68,15 @@
     if (t.state === 'reading' && t.owner && t.owner !== pageId && Date.now() - Date.parse(t.at || 0) < 30000) return;
     if (reading) return; // this tab's reader picks up new offers on its own next visit
     const { offers } = await PerkStore.getAll();
-    const old = new Date(Date.now() - TERMS_DAYS * 864e5).toISOString();
     // Every saved dollar offer on this card, not only the ones this page has loaded so far
     // (Capital One loads its list in parts as you scroll).
     const items = Object.values(offers)
-      .filter((o) => o.bank === BANK && o.cardId === cardId && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal) && !(o.terms?.at > old && o.terms.v === PerkC1Data.TERMS_V) && !PerkC1Data.noTerms(o, PerkStore.ymd()))
-      .map((o) => ({ site: o.bankSite, kind: o.status === 'instore' ? 'cardLinked' : 'affiliate' }));
+      .filter((o) => o.bank === BANK && o.cardId === cardId && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal) && !PerkC1Data.hasTerms(o, PerkStore.ymd()) && !PerkC1Data.noTerms(o, PerkStore.ymd()))
+      .map((o) => ({ site: o.bankSite, kind: o.status === 'instore' ? 'cardLinked' : 'affiliate' }))
+      .filter((it) => !wanted.has(`${cardId}|${it.site}|${it.kind}`)); // the page script skips those: nothing would answer
     const max = PER_DAY - (t.used || 0);
     if (!items.length || max <= 0) return;
+    for (const it of items) wanted.add(`${cardId}|${it.site}|${it.kind}`);
     reading = true;
     await setTerms((s) => ({ ...s, state: 'reading', owner: pageId })); // claim it before asking
     document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items, max }) }));
@@ -218,12 +219,15 @@
   const STRIP = 'perkit-c1-strip';
   let strip = null;
   let stripGone = null;
-  async function showStrip(end) {
+  // One at a time: two calls close together would otherwise both draw a strip.
+  let stripChain = Promise.resolve();
+  const showStrip = (end) => (stripChain = stripChain.then(() => drawStrip(end)).catch(() => {}));
+  async function drawStrip(end) {
     if (sessionStorage.getItem(STRIP)) return; // closed with × in this tab
     const { offers } = await PerkStore.getAll();
     const dollar = Object.values(offers).filter((o) => o.bank === BANK && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal));
     const n = dollar.length;
-    const known = dollar.filter((o) => o.terms?.at).length;
+    const known = dollar.filter((o) => PerkC1Data.hasTerms(o, PerkStore.ymd())).length;
     const none = dollar.filter((o) => PerkC1Data.noTerms(o, PerkStore.ymd())).length;
     if (!n) return;
     if (!strip) {

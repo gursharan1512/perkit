@@ -117,7 +117,8 @@
       }
       // Capital One answered but has no details for this offer (its own page gets the same error,
       // e.g. 500 for some sign-up offers): PerkIt notes it and doesn't ask again for a while.
-      document.dispatchEvent(new CustomEvent('perkit:c1-none', { detail: JSON.stringify({ site, kind }) }));
+      // Only a plain 500: gateway errors (502-504) and bad requests (400) are passing problems.
+      if (r.status === 500) document.dispatchEvent(new CustomEvent('perkit:c1-none', { detail: JSON.stringify({ site, kind }) }));
     } catch {}
     return 'fail';
   }
@@ -176,7 +177,7 @@
     if (queue.length && max) {
       progress('reading', { total: Math.min(queue.length, max) });
       readTerms(max);
-    }
+    } else if (!running) progress('done'); // nothing new to ask: say so (the content script is waiting)
   });
 
   const realFetch = window.fetch;
