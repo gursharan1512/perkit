@@ -315,9 +315,17 @@ ${BOX_CSS}
       stripGone = setTimeout(fade, 8000);
     }
   }
-  // Each saved offer (and Stop) updates it while this tab reads.
+  // Each saved offer (and Stop) updates it. Every Capital One offers tab shows it, not only the one
+  // reading (one tab reads at a time; you may be looking at another).
   chrome.storage.onChanged.addListener((ch) => {
-    if (reading && strip && (ch['offers:capitalone'] || ch.c1Terms)) showStrip().catch(() => {});
+    if (!(ch['offers:capitalone'] || ch.c1Terms) || /^\/login\b/.test(location.pathname)) return;
+    termsState()
+      .then((t) => {
+        const live = ['reading', 'stopping'].includes(t.state) && Date.now() - Date.parse(t.at || 0) < 30000;
+        if (live) return showStrip();
+        if (strip && ch.c1Terms && ['done', 'stopped', 'paused', 'blocked'].includes(t.state)) return showStrip(t.state);
+      })
+      .catch(() => {});
   });
 
   // Capital One's offers login page links only to capitalone.com, which lands on your account

@@ -461,7 +461,10 @@ n0 = banks.c1.details.length;
 await send('Page.reload', { ignoreCache: true }, c1.sid);
 await sleep(2500);
 const c1b = await target('https://capitaloneoffers.com/feed');
-await sleep(25000);
+await sleep(9000);
+const [stripA, stripB] = [await shadowText(c1, 'perkit-c1-strip'), await shadowText(c1b, 'perkit-c1-strip')];
+check('Two Capital One tabs: both show the reading strip', /Reading offer terms/.test(stripA || '') && /Reading offer terms/.test(stripB || ''), { stripA, stripB });
+await sleep(16000);
 const two = banks.c1.details.slice(n0);
 check('Two Capital One tabs: one reads, each dollar offer asked once', two.length === 4 && new Set(two.map((d) => d.site + d.kind)).size === 4, two);
 // Stop pressed when no tab is reading: it doesn't hang on "Stopping".
