@@ -92,7 +92,7 @@ t('terms: only the offer facts are kept', () => {
   const d = D.details(det('', 'x', { id: 'SECRET', accountRef: 'SECRET' }));
   assert.ok(!/SECRET/.test(JSON.stringify(d)));
   const sv = D.saved({ minSpend: 25, newOnly: false, catch: null, endDate: '2027-01-05' }, true);
-  assert.deepEqual(sv.terms, { channel: 'in-store', minSpend: 25, newOnly: false });
+  assert.deepEqual(sv.terms, { v: D.TERMS_V, channel: 'in-store', minSpend: 25, newOnly: false });
   assert.deepEqual(sv.expiry, { date: '2027-01-05', source: 'exact' });
 });
 t('"Up to" deals show a known minimum', () => {
@@ -114,6 +114,16 @@ t('terms: in-store reward tiers and "Use by" date (no year)', () => {
   const d2 = D.details(two, '2026-12-22');
   assert.equal(d2.minSpend, 200); assert.equal(d2.tiers.length, 2);
   assert.equal(O.describe({ deal: 'Up to $100 back', terms: { minSpend: 200, tiers: d2.tiers } }), 'Up to $100 back on $200+');
+});
+t('terms: "between $X and $Y" tier (Nordstrom), "$0 back" is not a tier', () => {
+  const j = { success: true, offer: { merchantTLD: 'storeddd.com', merchantDisplayName: 'Store D', termsAndConditions: [],
+    cardLinked: { displayAmount: 'Up to $50 back', categories: [{ name: 'Purchases $200 and up', displayAmount: '$50 back' }, { name: 'Purchases between $120 and $200', displayAmount: '$30 back' }, { name: 'Purchases less than $120', displayAmount: '$0 back' }], callouts: [] } } };
+  const d = D.details(j, '2026-12-23');
+  assert.deepEqual(d.tiers, [{ min: 120, reward: '$30 back' }, { min: 200, reward: '$50 back' }]);
+  assert.equal(d.minSpend, 120);
+  const s = D.saved(d, true).terms;
+  assert.equal(s.v, D.TERMS_V);
+  assert.equal(O.describe({ deal: 'Up to $50 back', terms: s }), 'Up to $50 back on $120+');
 });
 t('no terms from Capital One: skipped for a week, then asked again', () => {
   assert.equal(D.noTerms({ termsNone: '2026-12-23' }, '2026-12-23'), true);

@@ -72,7 +72,7 @@
     // Every saved dollar offer on this card, not only the ones this page has loaded so far
     // (Capital One loads its list in parts as you scroll).
     const items = Object.values(offers)
-      .filter((o) => o.bank === BANK && o.cardId === cardId && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal) && !(o.terms?.at > old) && !PerkC1Data.noTerms(o, PerkStore.ymd()))
+      .filter((o) => o.bank === BANK && o.cardId === cardId && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal) && !(o.terms?.at > old && o.terms.v === PerkC1Data.TERMS_V) && !PerkC1Data.noTerms(o, PerkStore.ymd()))
       .map((o) => ({ site: o.bankSite, kind: o.status === 'instore' ? 'cardLinked' : 'affiliate' }));
     const max = PER_DAY - (t.used || 0);
     if (!items.length || max <= 0) return;

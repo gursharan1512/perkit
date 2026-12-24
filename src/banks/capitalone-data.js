@@ -72,6 +72,9 @@ const PerkC1Data = {
   // Its firewall blocked a browser for a day after ~58 quick requests in about 30 minutes; PerkIt waits
   // 4–5 s between requests and stops at the first refusal.
   PER_DAY: 50,
+  // How PerkIt reads terms. Raised when it learns to read more (2: "between $X and $Y" tiers): terms
+  // saved by an older version are read again.
+  TERMS_V: 2,
   NONE_DAYS: 7, // an offer Capital One had no details for: asked again after this many days
   // Capital One had no details for it lately (so it isn't asked, and isn't counted as missing).
   noTerms(o, today) {
@@ -97,13 +100,15 @@ const PerkC1Data = {
     const md = (t) => this.str(String(t || '').replace(/\*\*|__|\[([^\]]*)\]\([^)]*\)/g, (m, x) => x || ''), 2000);
     const parts = [o.affiliate, o.cardLinked].filter((x) => x && typeof x === 'object');
     const callouts = parts.flatMap((x) => (Array.isArray(x.callouts) ? x.callouts : []));
-    // Reward tiers: { name: "Purchases $200 and up", displayAmount: "$50 back" } -> { min: 200, reward: "$50 back" }.
+    // Reward tiers: { name: "Purchases $200 and up", displayAmount: "$50 back" } -> { min: 200, reward: "$50 back" };
+    // "Purchases between $120 and $200" -> min 120. "Purchases less than $120" / "$0 back" are not tiers.
     const tiers = parts
       .flatMap((x) => (Array.isArray(x.categories) ? x.categories : []))
       .map((c) => {
-        const m = this.str(c?.name, 80).match(/\$\s?([\d,]+(?:\.\d{2})?)\s*(?:and up|or more|\+)/i);
+        const name = this.str(c?.name, 80);
+        const m = name.match(/\$\s?([\d,]+(?:\.\d{2})?)\s*(?:and up|or more|\+)/i) || name.match(/\bbetween \$\s?([\d,]+(?:\.\d{2})?)\s*(?:and|-|to)\b/i);
         const reward = this.str(c?.displayAmount, 40);
-        return m && /\d/.test(reward) ? { min: Number(m[1].replace(/,/g, '')), reward } : null;
+        return m && /[1-9]/.test(reward) ? { min: Number(m[1].replace(/,/g, '')), reward } : null;
       })
       .filter((t) => t && t.min > 0 && t.min < 100000)
       .sort((a, b) => a.min - b.min)
@@ -156,7 +161,7 @@ const PerkC1Data = {
 
   // Turn read details into what saveDetails keeps on an offer (channel kept for in-store offers).
   saved(d, inStore) {
-    const terms = { ...(inStore && { channel: 'in-store' }), ...(d.minSpend && { minSpend: d.minSpend }), ...(d.tiers?.length && { tiers: d.tiers }), ...(d.catch && { catch: d.catch }), ...(d.exclusions && { exclusions: d.exclusions }), newOnly: !!d.newOnly };
+    const terms = { v: this.TERMS_V, ...(inStore && { channel: 'in-store' }), ...(d.minSpend && { minSpend: d.minSpend }), ...(d.tiers?.length && { tiers: d.tiers }), ...(d.catch && { catch: d.catch }), ...(d.exclusions && { exclusions: d.exclusions }), newOnly: !!d.newOnly };
     return { terms, expiry: d.endDate ? { date: d.endDate, source: 'exact' } : undefined };
   },
 
