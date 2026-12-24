@@ -77,6 +77,7 @@
     reading = true;
     await setTerms((s) => ({ ...s, state: 'reading', owner: pageId })); // claim it before asking
     document.dispatchEvent(new CustomEvent('perkit:c1-want', { detail: JSON.stringify({ items, max }) }));
+    showStrip().catch(() => {});
   }
 
   // Terms reading progress from the page script (the popup shows it). Only known words are kept.
@@ -93,11 +94,16 @@
     else if (state === 'reading') setTerms((t) => ({ ...t, state: t.state === 'stopping' ? 'stopping' : 'reading', owner: pageId })).catch(() => {});
     else if (['done', 'stopped', 'paused'].includes(state)) {
       reading = false;
-      setTerms((t) => end(t, state)).catch(() => {});
+      setTerms((t) => end(t, state))
+        .then(() => termsState())
+        .then((t) => showStrip(t.state))
+        .catch(() => {});
     } else if (state === 'blocked') {
       reading = false;
       const sec = Number.isFinite(m.retryAfter) && m.retryAfter > 0 ? Math.min(m.retryAfter, 2 * 86400) : 86400;
-      setTerms((t) => ({ ...t, state, blockedUntil: Date.now() + sec * 1000 })).catch(() => {});
+      setTerms((t) => ({ ...t, state, blockedUntil: Date.now() + sec * 1000 }))
+        .then(() => showStrip('blocked'))
+        .catch(() => {});
     }
   });
   // Stop button in the popup: it sets state 'stopping'. This tab's reader stops; if no tab is
@@ -165,17 +171,8 @@
     timer = setTimeout(() => save().catch((err) => PerkLog.daily(BANK, 'warn', 'silentSave.fail', err?.message)), 1500);
   });
 
-  // Capital One's offers login page links only to capitalone.com, which lands on your account
-  // page, not back here. A small tip says the one click that brings you back: "View all offers".
-  function loginTip() {
-    const ID = 'perkit-c1-login-tip';
-    if (!/^\/login\b/.test(location.pathname) || document.getElementById(ID) || sessionStorage.getItem(ID)) return;
-    const host = document.createElement('div');
-    host.id = ID;
-    host.style.cssText = 'all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;';
-    const root = host.attachShadow({ mode: 'closed' });
-    root.innerHTML = `
-<style>
+  // Look shared by PerkIt's boxes on this site (same tokens as the store box and the popup).
+  const BOX_CSS = `
   :host { all: initial; }
   * { box-sizing: border-box; }
   .box {
@@ -194,6 +191,130 @@
   .brand img { width: 18px; height: 18px; border-radius: 4px; }
   .brand .x { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-family: inherit; font-size: 19px; line-height: 26px; cursor: pointer; }
   .brand .x:hover { background: var(--soft); color: var(--fg); }
+`;
+  const boxHost = (id) => {
+    const host = document.createElement('div');
+    host.id = id;
+    host.style.cssText = 'all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;';
+    return host;
+  };
+
+  // While this tab reads offer terms: a small strip at the bottom right, so you can see it
+  // without opening the popup. It says how far it got, then goes away by itself.
+  const STRIP = 'perkit-c1-strip';
+  let strip = null;
+  let stripGone = null;
+  async function showStrip(end) {
+    if (sessionStorage.getItem(STRIP)) return; // closed with × in this tab
+    const { offers } = await PerkStore.getAll();
+    const dollar = Object.values(offers).filter((o) => o.bank === BANK && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal));
+    const n = dollar.length;
+    const known = dollar.filter((o) => o.terms?.at).length;
+    if (!n) return;
+    if (!strip) {
+      const host = boxHost(STRIP);
+      const root = host.attachShadow({ mode: 'closed' });
+      root.innerHTML = `
+<style>
+${BOX_CSS}
+  .box { width: min(300px, calc(100vw - 32px)); padding: 10px 10px 11px 12px; transition: opacity .4s ease; }
+  .box.gone { opacity: 0; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row img { width: 16px; height: 16px; border-radius: 4px; flex: none; }
+  .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 650; }
+  /* Live dot while reading (each offer takes a few seconds; it shows PerkIt is still at it). */
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .dot[hidden] { display: none; }
+  @media (prefers-reduced-motion: no-preference) { .dot { animation: pulse 1.2s ease-in-out infinite; } }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .count { color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .x { width: 24px; height: 24px; margin: -2px -2px -2px 0; border: 0; border-radius: 7px; background: none; color: var(--muted); font-family: inherit; font-size: 18px; line-height: 24px; cursor: pointer; flex: none; }
+  .x:hover { background: var(--soft); color: var(--fg); }
+  .track { display: flex; align-items: center; gap: 10px; margin: 8px 2px 0 24px; } /* under the title, past the logo */
+  .track[hidden] { display: none; }
+  .bar { flex: 1; height: 4px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; min-width: 6px; border-radius: inherit; background: var(--accent); transition: width .4s ease; }
+  /* Same Stop as the popup's: a small ringed pill. */
+  .stop { padding: 1px 10px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 18px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+  .stop:hover { color: var(--fg); }
+  .stop[hidden] { display: none; }
+  .note { margin: 5px 0 0; padding-left: 24px; color: var(--muted); font-size: 12px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .box, .bar span { transition: none; } }
+</style>
+<div class="box" role="region" aria-label="PerkIt">
+  <div class="row"><img alt="PerkIt" title="PerkIt" src="${PerkLogo}"><span class="title" aria-live="polite"><span class="dot"></span><span class="title-text"></span></span><span class="count"></span><button class="x" type="button" aria-label="Close">×</button></div>
+  <div class="track"><span class="bar" role="progressbar" aria-label="Offer terms saved" aria-valuemin="0"><span></span></span><button class="stop" type="button">Stop</button></div>
+  <p class="note"></p>
+</div>`;
+      root.querySelector('.x').onclick = () => {
+        sessionStorage.setItem(STRIP, '1');
+        host.remove();
+        strip = null;
+      };
+      root.querySelector('.stop').onclick = () => setTerms((t) => ({ ...t, state: 'stopping' })).catch(() => {});
+      document.documentElement.append(host);
+      strip = { host, root };
+    }
+    const { root } = strip;
+    const { c1Terms: t = {} } = await chrome.storage.local.get('c1Terms');
+    const at = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    // Same words as the popup's pill ("Stopped", "Resumes tomorrow", "Resumes 3:40 PM").
+    const stopping = !end && t.state === 'stopping';
+    const [title, note] = stopping
+      ? ['Stopping', 'PerkIt stops after this offer.']
+      : !end
+        ? ['Reading offer terms', 'Keep this tab open.']
+        : known >= n
+          ? ['All terms saved', 'Minimum spends and catches show on store sites.']
+          : end === 'blocked' && t.blockedUntil > Date.now()
+            ? ['Paused by Capital One', `Resumes ${new Date(t.blockedUntil).toDateString() === new Date().toDateString() ? at(t.blockedUntil) : 'tomorrow'}.`]
+            : end === 'paused'
+              ? ['Stopped', 'Resumes tomorrow.']
+              : (t.used || 0) >= PER_DAY
+                ? ['Done for today', 'Resumes tomorrow. Capital One allows only a few a day.']
+                : ['Done for now', 'PerkIt reads the rest next time you open your offers.'];
+    root.querySelector('.title-text').textContent = title;
+    root.querySelector('.dot').hidden = !!end;
+    root.querySelector('.count').textContent = `${known} of ${n} saved`;
+    root.querySelector('.note').textContent = note;
+    root.querySelector('.stop').hidden = !!end || stopping;
+    root.querySelector('.track').hidden = !!end;
+    const bar = root.querySelector('.bar');
+    bar.setAttribute('aria-valuemax', String(n));
+    bar.setAttribute('aria-valuenow', String(known));
+    bar.firstElementChild.style.width = `${Math.round((known / n) * 100)}%`;
+    clearTimeout(stripGone);
+    root.querySelector('.box').classList.remove('gone');
+    if (end) {
+      // Gone after a few seconds (it's only news), unless the mouse is on it.
+      const box = root.querySelector('.box');
+      const fade = () => {
+        if (box.matches(':hover')) return (stripGone = setTimeout(fade, 2000));
+        box.classList.add('gone');
+        stripGone = setTimeout(() => {
+          strip?.host.remove();
+          strip = null;
+        }, 500);
+      };
+      stripGone = setTimeout(fade, 8000);
+    }
+  }
+  // Each saved offer (and Stop) updates it while this tab reads.
+  chrome.storage.onChanged.addListener((ch) => {
+    if (reading && strip && (ch['offers:capitalone'] || ch.c1Terms)) showStrip().catch(() => {});
+  });
+
+  // Capital One's offers login page links only to capitalone.com, which lands on your account
+  // page, not back here. A small tip says the one click that brings you back: "View all offers".
+  function loginTip() {
+    const ID = 'perkit-c1-login-tip';
+    if (!/^\/login\b/.test(location.pathname) || document.getElementById(ID) || sessionStorage.getItem(ID)) return;
+    const host = boxHost(ID);
+    const root = host.attachShadow({ mode: 'closed' });
+    root.innerHTML = `
+<style>
+${BOX_CSS}
   h2 { margin: 8px 0 10px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; }
   ol { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
   li { counter-increment: s; display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; }

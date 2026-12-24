@@ -117,6 +117,7 @@ const shot = async (t, file) => {
 // Text of PerkIt's box on a store page (it's in a closed shadow root: DevTools can still read it).
 // Text of a box in a closed shadow root, by its host's id.
 const shadowText = async (t, id) => {
+  await send('DOM.disable', {}, t.sid); // a fresh copy of the page, not the one read last time
   await send('DOM.enable', {}, t.sid);
   const { root } = (await send('DOM.getDocument', { depth: -1, pierce: true }, t.sid)).result;
   let host = null;
@@ -126,15 +127,11 @@ const shadowText = async (t, id) => {
     for (const k of [...(n.children || []), ...(n.shadowRoots || [])]) find(k);
   };
   find(root);
-  if (!host) return null;
-  const parts = [];
-  const walk = (n) => {
-    if (n.nodeType === 3) parts.push(n.nodeValue);
-    if (n.nodeName === 'STYLE') return;
-    for (const k of [...(n.shadowRoots || []), ...(n.children || [])]) walk(k);
-  };
-  walk(host);
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  if (!host?.shadowRoots?.[0]) return host ? '' : null;
+  // The text you'd see (innerText skips hidden parts), read from the closed shadow root through CDP.
+  const { object } = (await send('DOM.resolveNode', { backendNodeId: host.shadowRoots[0].backendNodeId }, t.sid)).result;
+  const r = await send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { return (this.querySelector(".box") || {}).innerText || ""; }', returnByValue: true }, t.sid);
+  return String(r.result?.result?.value || '').replace(/\s+/g, ' ').trim();
 };
 const boxText = async (t) => {
   await send('DOM.enable', {}, t.sid);
@@ -372,6 +369,9 @@ const reloadC1 = async () => {
 await ev(sw, forget);
 let n0 = banks.c1.details.length;
 await reloadC1();
+const stripRead = await shadowText(c1, 'perkit-c1-strip');
+check('Capital One page while reading: strip says "Reading offer terms", N of 4', /Reading offer terms [0-3] of 4 saved × Stop Keep this tab open\./.test(stripRead || ''), stripRead);
+await shot(c1, 'c1-strip-reading.png');
 p = await popup();
 const readingText = await ev(p.sid, `({ s: ${ST}, stop: !document.getElementById('c1Stop').hidden, bar: !document.querySelector('#c1Terms .bar').hidden })`);
 check('Popup while reading: "Reading" pill, live bar, Stop button', readingText?.bar && readingText.stop && /^Reading \| [0-3] of 4 saved\. Keep this tab open\.$/.test(readingText.s || ''), readingText);
@@ -382,6 +382,12 @@ const afterStop = banks.c1.details.length - n0;
 const stopText = await ev(p.sid, `${ST}`);
 check('Stop: reading stops (fewer than 4 asked)', afterStop >= 1 && afterStop < 4, afterStop);
 check('Stop: "Stopped" pill, more tomorrow', /^Stopped \| [1-3] of 4 saved\. More tomorrow\.$/.test(stopText || ''), stopText);
+const stripStop = await shadowText(c1, 'perkit-c1-strip');
+check('Stop: the strip on the page says Stopped, no Stop button', /Stopped [1-3] of 4 saved × Resumes tomorrow\.$/.test(stripStop || ''), stripStop);
+await shot(c1, 'c1-strip-stopped.png');
+await sleep(8000);
+const stripGone = await shadowText(c1, 'perkit-c1-strip');
+check('Stop: the strip goes away by itself', stripGone === null, stripGone);
 await close(p);
 n0 = banks.c1.details.length;
 await reloadC1();
