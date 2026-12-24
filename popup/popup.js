@@ -80,7 +80,9 @@ async function showCapitalOne() {
   const inStore = mine.filter((o) => o.status === 'instore').length;
   const cardIds = [...new Set(mine.map((o) => o.cardId))];
   const cardName = cardIds.length === 1 ? PerkOffers.cardName(cards[cardIds[0]]?.product || 'card') : null;
-  $('c1InStoreText').textContent = `Activate up to 3 on this page, then pay with ${cardName || 'that card'}.`;
+  // Signed out, the offers site shows its login page: refreshing won't help, signing in will.
+  const signedOut = /^https:\/\/capitaloneoffers\.com\/login\b/.test(tabUrl || '');
+  $('c1InStoreText').textContent = `Activate up to 3 on ${signedOut ? 'the offers page' : 'this page'}, then pay with ${cardName || 'that card'}.`;
   // The count leads; under it, where they came from (or what to do first).
   $('c1Count').hidden = !allowed || !mine.length;
   $('c1Count').textContent = `${mine.length} ${mine.length === 1 ? 'offer' : 'offers'} saved`;
@@ -88,7 +90,9 @@ async function showCapitalOne() {
     ? 'PerkIt can save the offers on this page, on this computer only, so they show up on store sites.'
     : mine.length
       ? `${online} online, ${inStore} in store${cardName ? `, from your ${cardName} card` : ''}.`
-      : 'Refresh this page and PerkIt saves the offers it shows.';
+      : signedOut
+        ? 'Sign in to Capital One and open your offers. PerkIt saves the offers it shows.'
+        : 'Refresh this page and PerkIt saves the offers it shows.';
   // Terms of dollar offers: how many have theirs, and what PerkIt is doing about the rest.
   const { c1Terms: ts = {} } = await chrome.storage.local.get('c1Terms');
   const dollar = mine.filter((o) => o.bankSite && PerkC1Data.dollar(o.deal));
@@ -105,6 +109,7 @@ async function showCapitalOne() {
     wait: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
     stopped: '<rect x="4.5" y="4" width="2.4" height="8" rx=".8"/><rect x="9.1" y="4" width="2.4" height="8" rx=".8"/>',
     all: '<path d="M3.5 8.4 6.6 11.4 12.5 4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    signin: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.4"/><path d="M5.6 7V5.4a2.4 2.4 0 0 1 4.8 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/>',
   };
   const day = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? '' : new Date(ms).toLocaleDateString([], { weekday: 'short' }) + ' ');
   const time = (ms) => day(ms) + new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -124,7 +129,9 @@ async function showCapitalOne() {
             ? ['stopped', 'Stopped', `${saved} More tomorrow.`]
             : today && (ts.used || 0) >= 15
               ? ['wait', 'Resumes tomorrow', `${saved} ${few}`]
-              : ['stopped', 'Refresh to read', saved];
+              : signedOut
+                ? ['signin', 'Sign in to read', `${saved} PerkIt reads the rest once your offers are open.`]
+                : ['stopped', 'Refresh to read', saved];
   box.dataset.mode = mode;
   box.querySelector('.ico').innerHTML = ICON[mode];
   box.querySelector('.state-text').textContent = pill;

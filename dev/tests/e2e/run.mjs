@@ -440,6 +440,17 @@ const stopIdle = await ev(sw, `chrome.storage.local.get('c1Terms').then((s) => s
 check('Stop with no reader running: becomes stopped', stopIdle === 'paused', stopIdle);
 await close(c1b);
 
+// Signed out (the offers site shows its login page): the pill says to sign in, not to refresh.
+await ev(sw, forget);
+const c1out = await target('https://capitaloneoffers.com/login');
+await sleep(2500);
+p = await popup();
+const outText = await ev(p.sid, `${ST} + ' | ' + document.getElementById('c1InStoreText').textContent`);
+check('Signed out: pill says "Sign in to read"', /^Sign in to read \| \d of 4 saved\. PerkIt reads the rest once your offers are open\. \| Activate up to 3 on the offers page/.test(outText || ''), outText);
+await shot(p, 'popup-c1-signed-out.png');
+await close(p);
+await close(c1out);
+
 // 3. My offers (popup on a page that isn't a bank or store)
 const blank = await target('https://www.nothing-here.com/');
 await sleep(2500);

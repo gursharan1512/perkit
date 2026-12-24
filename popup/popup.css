@@ -491,7 +491,7 @@ footer { display: flex; justify-content: center; gap: 18px; padding: 10px 16px 1
 .c1-terms[data-mode='reading'] .state { background: var(--accent-soft); color: var(--accent); }
 .c1-terms[data-mode='reading'] .ico { animation: c1-pulse 1.2s ease-in-out infinite; }
 .c1-terms[data-mode='all'] .state { background: var(--accent-soft); color: var(--accent); }
-.c1-terms[data-mode='stopped'] .state { color: var(--muted); }
+.c1-terms[data-mode='stopped'] .state, .c1-terms[data-mode='signin'] .state { color: var(--muted); }
 .c1-terms .stop { padding: 2px 9px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
 .c1-terms .stop:hover { color: var(--fg); }
 .c1-terms .stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
