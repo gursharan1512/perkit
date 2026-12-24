@@ -97,10 +97,11 @@ async function showCapitalOne() {
   const { c1Terms: ts = {} } = await chrome.storage.local.get('c1Terms');
   const dollar = mine.filter((o) => o.bankSite && PerkC1Data.dollar(o.deal));
   const known = dollar.filter((o) => o.terms?.at).length;
+  const none = dollar.filter((o) => PerkC1Data.noTerms(o, PerkStore.ymd())).length; // Capital One had none
   const today = ts.day === PerkStore.ymd();
   const fresh = ts.at && Date.now() - Date.parse(ts.at) < 2 * 60e3; // a reader that went quiet isn't "reading"
   const blocked = ts.blockedUntil > Date.now();
-  const reading = !blocked && fresh && ['reading', 'stopping'].includes(ts.state) && known < dollar.length;
+  const reading = !blocked && fresh && ['reading', 'stopping'].includes(ts.state) && known + none < dollar.length;
   const box = $('c1Terms');
   box.hidden = !allowed || !dollar.length;
   // The state goes in a pill next to the title (people skip small text); the bar shows only while reading.
@@ -114,11 +115,11 @@ async function showCapitalOne() {
   const day = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? '' : new Date(ms).toLocaleDateString([], { weekday: 'short' }) + ' ');
   const time = (ms) => day(ms) + new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const n = dollar.length;
-  const saved = `${known} of ${n} saved.`;
+  const saved = `${known} of ${n} saved.${none ? ` Capital One has no terms for ${none}.` : ''}`;
   const few = 'Capital One allows only a few a day.';
   const [mode, pill, words] =
-    known >= n
-      ? ['all', 'All saved', `All ${n} have their minimum spend and catches.`]
+    known + none >= n
+      ? ['all', none ? 'All read' : 'All saved', none ? saved : `All ${n} have their minimum spend and catches.`]
       : reading
         ? ts.state === 'stopping'
           ? ['reading', 'Stopping', saved]
@@ -127,7 +128,7 @@ async function showCapitalOne() {
           ? ['wait', `Resumes ${time(ts.blockedUntil)}`, `${saved} ${few}`]
           : today && (ts.state === 'paused' || ts.state === 'stopping')
             ? ['stopped', 'Stopped', `${saved} More tomorrow.`]
-            : today && (ts.used || 0) >= 15
+            : today && (ts.used || 0) >= PerkC1Data.PER_DAY
               ? ['wait', 'Resumes tomorrow', `${saved} ${few}`]
               : signedOut
                 ? ['signin', 'Sign in to read', `${saved} PerkIt reads the rest once your offers are open.`]

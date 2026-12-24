@@ -115,4 +115,12 @@ t('terms: in-store reward tiers and "Use by" date (no year)', () => {
   assert.equal(d2.minSpend, 200); assert.equal(d2.tiers.length, 2);
   assert.equal(O.describe({ deal: 'Up to $100 back', terms: { minSpend: 200, tiers: d2.tiers } }), 'Up to $100 back on $200+');
 });
+t('no terms from Capital One: skipped for a week, then asked again', () => {
+  assert.equal(D.noTerms({ termsNone: '2026-12-23' }, '2026-12-23'), true);
+  assert.equal(D.noTerms({ termsNone: '2026-12-23' }, '2026-12-29'), true);
+  assert.equal(D.noTerms({ termsNone: '2026-12-23' }, '2026-12-30'), false);
+  assert.equal(D.noTerms({ termsNone: '2026-12-23', terms: { at: 'x' } }, '2026-12-23'), false); // has terms after all
+  assert.equal(D.noTerms({ termsNone: 'junk' }, '2026-12-23'), false);
+  assert.equal(D.noTerms({}, '2026-12-23'), false);
+});
 console.log(`ALL CAPITAL ONE DATA TESTS PASSED (${n})`);

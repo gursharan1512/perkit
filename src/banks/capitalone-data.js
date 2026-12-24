@@ -68,6 +68,16 @@ const PerkC1Data = {
 
   // A dollar reward ("$30 back", "Up to $50 back", "Spend $5, earn $5"): the offers whose terms
   // PerkIt reads (Capital One allows only a few detail requests a day).
+  // Most offer details PerkIt asks Capital One for in a day (the content script and the popup use it).
+  // Its firewall blocked a browser for a day after ~58 quick requests in about 30 minutes; PerkIt waits
+  // 4–5 s between requests and stops at the first refusal.
+  PER_DAY: 50,
+  NONE_DAYS: 7, // an offer Capital One had no details for: asked again after this many days
+  // Capital One had no details for it lately (so it isn't asked, and isn't counted as missing).
+  noTerms(o, today) {
+    if (o?.terms?.at || !/^\d{4}-\d{2}-\d{2}$/.test(o?.termsNone || '')) return false;
+    return (Date.parse(today) - Date.parse(o.termsNone)) / 864e5 < this.NONE_DAYS;
+  },
   dollar: (deal) => /\$\s?\d/.test(String(deal || '')),
 
   // The id PerkIt uses for a store (the same in records() and the details reader).

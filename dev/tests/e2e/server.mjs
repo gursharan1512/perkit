@@ -235,6 +235,7 @@ function c1Details(tok, headers) {
     'storebbb.com|cardLinked': [``, `Pay with the card you activated this offer on.`],
   }[`${site}|${kind}`] || [``, `To earn the rebate you must make an eligible purchase.`];
   if (!site) return [400, { success: false }];
+  if (site === 'nodetails.com') return [500, { message: 'Internal Server Error' }]; // as for some real sign-up offers
   return [200, { success: true, offer: { id: 'ID'.repeat(100), merchantTLD: site, merchantDisplayName: site, rewardDisplayText: 'x', accountRef: 'SECRETREF',
     termsAndConditions: [{ title: 'How to receive the payout', markdownTextSections: [terms[1]] }], disclaimer: 'Payouts are usually issued within 45 days.',
     ...(kind === 'cardLinked'

@@ -18,7 +18,7 @@
     return p;
   };
   const TERMS_DAYS = 30; // read an offer's terms again after this long
-  const PER_DAY = 15; // Capital One's firewall blocks a browser for a day after ~50 quick detail requests
+  const PER_DAY = PerkC1Data.PER_DAY;
   // Terms reading, shared with the popup: { day, used, state, at, blockedUntil }.
   const termsState = async () => {
     const { c1Terms: t = {} } = await chrome.storage.local.get('c1Terms');
@@ -72,7 +72,7 @@
     // Every saved dollar offer on this card, not only the ones this page has loaded so far
     // (Capital One loads its list in parts as you scroll).
     const items = Object.values(offers)
-      .filter((o) => o.bank === BANK && o.cardId === cardId && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal) && !(o.terms?.at > old))
+      .filter((o) => o.bank === BANK && o.cardId === cardId && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal) && !(o.terms?.at > old) && !PerkC1Data.noTerms(o, PerkStore.ymd()))
       .map((o) => ({ site: o.bankSite, kind: o.status === 'instore' ? 'cardLinked' : 'affiliate' }));
     const max = PER_DAY - (t.used || 0);
     if (!items.length || max <= 0) return;
@@ -117,6 +117,18 @@
     else if (!v.owner || v.owner === pageId || Date.now() - Date.parse(v.at || 0) > 30000) {
       setTimeout(() => setTerms((t) => (t.state === 'stopping' ? { ...t, state: 'paused' } : t)).catch(() => {}), 1500);
     }
+  });
+
+  // Capital One had no details for an offer PerkIt asked about (only while this tab reads).
+  document.addEventListener('perkit:c1-none', (e) => {
+    let d = null;
+    try {
+      d = typeof e.detail === 'string' && e.detail.length < 500 ? JSON.parse(e.detail) : null;
+    } catch {}
+    const site = PerkC1Data.site(d?.site);
+    if (!reading || !site || !lastCard) return;
+    const key = `${BANK}|${lastCard}|${site}|${d.kind === 'cardLinked' ? 'instore' : 'online'}`;
+    serial(() => PerkStore.noteNoTerms(key)).catch(() => {});
   });
 
   // One offer's terms, from the page script. Any script on the page can send this: re-checked.
@@ -212,6 +224,7 @@
     const dollar = Object.values(offers).filter((o) => o.bank === BANK && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal));
     const n = dollar.length;
     const known = dollar.filter((o) => o.terms?.at).length;
+    const none = dollar.filter((o) => PerkC1Data.noTerms(o, PerkStore.ymd())).length;
     if (!n) return;
     if (!strip) {
       const host = boxHost(STRIP);
@@ -267,8 +280,8 @@ ${BOX_CSS}
       ? ['Stopping', 'PerkIt stops after this offer.']
       : !end
         ? ['Reading offer terms', 'Keep this tab open.']
-        : known >= n
-          ? ['All terms saved', 'Minimum spends and catches show on store sites.']
+        : known + none >= n
+          ? [none ? 'All terms read' : 'All terms saved', none ? `Capital One has no terms for ${none}.` : 'Minimum spends and catches show on store sites.']
           : end === 'blocked' && t.blockedUntil > Date.now()
             ? ['Paused by Capital One', `Resumes ${new Date(t.blockedUntil).toDateString() === new Date().toDateString() ? at(t.blockedUntil) : 'tomorrow'}.`]
             : end === 'paused'

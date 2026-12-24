@@ -3,7 +3,7 @@
 // itself downloads and hands PerkIt only store name, website, reward and online/in-store
 // (PerkC1Data.slim). Then it reads each offer's terms (minimum spend, new customers only, end
 // date): the same details request the page makes when you open an offer, one every 4-5 seconds,
-// at most 15 a day, only for dollar offers PerkIt has no terms for (the content script asks, 'perkit:c1-want'). It changes no
+// at most PerkC1Data.PER_DAY a day, only for dollar offers PerkIt has no terms for (the content script asks, 'perkit:c1-want'). It changes no
 // links, clicks nothing and never opens "Shop now", so it can't get in the way of Capital One's
 // tracking of your purchases.
 (() => {
@@ -115,6 +115,9 @@
         sendDetails(j, kind);
         return 'ok';
       }
+      // Capital One answered but has no details for this offer (its own page gets the same error,
+      // e.g. 500 for some sign-up offers): PerkIt notes it and doesn't ask again for a while.
+      document.dispatchEvent(new CustomEvent('perkit:c1-none', { detail: JSON.stringify({ site, kind }) }));
     } catch {}
     return 'fail';
   }

@@ -315,6 +315,18 @@ const PerkStore = {
 
   // Facts from an offer's details page (min spend, cap, exact date). Scans never
   // overwrite these, because scan records don't carry `terms`.
+  // The bank had no details for this offer today (Capital One): don't ask again for a while.
+  async noteNoTerms(key) {
+    await this.ready();
+    if (this.readOnly) return false;
+    const k = this.key.offers(this.bankOfKey(key));
+    const { [k]: offers = {} } = await chrome.storage.local.get(k);
+    if (!offers[key]) return false;
+    offers[key].termsNone = this.ymd();
+    await chrome.storage.local.set({ [k]: offers });
+    return true;
+  },
+
   async saveDetails(key, { terms, expiry }) {
     await this.ready();
     if (this.readOnly) return false;
