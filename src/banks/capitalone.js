@@ -69,9 +69,11 @@
     if (reading) return; // this tab's reader picks up new offers on its own next visit
     const { offers } = await PerkStore.getAll();
     const old = new Date(Date.now() - TERMS_DAYS * 864e5).toISOString();
-    const items = records
-      .filter((r) => r.bankSite && PerkC1Data.dollar(r.deal) && !(offers[r.key]?.terms?.at > old))
-      .map((r) => ({ site: r.bankSite, kind: r.status === 'instore' ? 'cardLinked' : 'affiliate' }));
+    // Every saved dollar offer on this card, not only the ones this page has loaded so far
+    // (Capital One loads its list in parts as you scroll).
+    const items = Object.values(offers)
+      .filter((o) => o.bank === BANK && o.cardId === cardId && PerkStore.isLive(o) && o.bankSite && PerkC1Data.dollar(o.deal) && !(o.terms?.at > old))
+      .map((o) => ({ site: o.bankSite, kind: o.status === 'instore' ? 'cardLinked' : 'affiliate' }));
     const max = PER_DAY - (t.used || 0);
     if (!items.length || max <= 0) return;
     reading = true;

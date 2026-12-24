@@ -430,6 +430,18 @@ await reloadC1();
 await sleep(6000);
 check('Block: a refresh while blocked asks nothing', banks.c1.details.length === n0, banks.c1.details.length - n0);
 
+// A dollar offer saved earlier that this page hasn't loaded yet (Capital One loads its list as you
+// scroll): its terms are read too, not only the offers on screen.
+await ev(sw, forget);
+await ev(sw, `chrome.storage.local.get('offers:capitalone').then((s) => { const all = s['offers:capitalone']; const o = Object.values(all).find((x) => x.status === 'link' && /\\$/.test(x.deal)); const key = o.key.replace(o.bankSite, 'savedearlier.com'); all[key] = { ...o, key, bankOfferId: o.bankOfferId.replace(o.bankSite, 'savedearlier.com'), bankSite: 'savedearlier.com', merchant: 'Saved Earlier', merchantKey: 'saved earlier' }; return chrome.storage.local.set({ 'offers:capitalone': all }); })`);
+n0 = banks.c1.details.length;
+await reloadC1();
+await sleep(26000);
+const early = banks.c1.details.slice(n0);
+const earlyTerms = await ev(sw, `chrome.storage.local.get('offers:capitalone').then((s) => !!Object.values(s['offers:capitalone']).find((o) => o.bankSite === 'savedearlier.com')?.terms?.at)`);
+check('Saved earlier, not on screen: its terms are read too (5 asked)', early.length === 5 && early.some((d) => d.site === 'savedearlier.com') && earlyTerms, { asked: early.map((d) => d.site), earlyTerms });
+await ev(sw, `chrome.storage.local.get('offers:capitalone').then((s) => { const all = s['offers:capitalone']; for (const k of Object.keys(all)) if (all[k].bankSite === 'savedearlier.com') delete all[k]; return chrome.storage.local.set({ 'offers:capitalone': all }); })`);
+
 // Two Capital One tabs: only one reads (the daily allowance isn't spent twice).
 await ev(sw, forget);
 n0 = banks.c1.details.length;
