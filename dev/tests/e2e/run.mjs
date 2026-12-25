@@ -519,6 +519,17 @@ r = await search(p, 'store');
 check('Search "store": 3 added offers, then 5 Capital One offers (the list scrolls)', r?.length === 8 && r.slice(0, 3).every((x) => !/Capital One/.test(x)) && r.slice(3).every((x) => /Savor/.test(x) && /Online|In store/.test(x)), r);
 await shot(p, 'popup-search.png');
 
+// Before its code runs, the popup shows no "Add all offers" (it flashed for a moment on every open).
+{
+  const pj = await target(`chrome-extension://${extId}/popup/popup.html`, true);
+  await send('Emulation.setScriptExecutionDisabled', { value: true }, pj.sid);
+  await send('Page.reload', {}, pj.sid);
+  await sleep(1200);
+  const flash = await send('Runtime.evaluate', { expression: '1' }, pj.sid).then(() => send('DOM.getDocument', { depth: -1 }, pj.sid)).then((r) => JSON.stringify(r.result.root).match(/"attributes":\["id","buttons"[^\]]*\]/)?.[0] || null);
+  check('Popup before its code runs: the Add offers section is hidden', /"hidden"/.test(flash || ''), flash);
+  await close(pj);
+}
+
 // 3b. Activity with many entries, in a window as tall as the real popup (Chrome sizes it to the page,
 // at most 600): the panel's title and verdict are inside the window, not cut off above it.
 await ev(sw, `chrome.storage.local.get('health:chase').then((s) => { const h = s['health:chase'] || { counts: {}, events: [], runs: [] }; for (let i = 0; i < 8; i++) h.events.push({ at: Date.now() - (i + 1) * 6e4, level: 'warn', code: i % 2 ? 'scan.odd' : 'fast.devStop', d: 'x' }); return chrome.storage.local.set({ 'health:chase': h }); })`);

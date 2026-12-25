@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PerkIt",
-  "version": "0.39.1",
+  "version": "0.39.2",
   "description": "Adds your Chase, Amex, Citi and Wells Fargo card offers for you and shows them on store sites. Stays on your computer.",
   "permissions": [
     "storage",
