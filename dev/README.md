@@ -119,3 +119,5 @@ checks Fast mode is ready without adding anything.
 ## Chrome Web Store files
 
 `node dev/store/shots.mjs` makes the store screenshots (1280×800, made-up data) into `store/screenshots/`. `sh dev/store/zip.sh` makes the upload zip (`store/perkit-<version>.zip`, extension files only). See `store/README.md`.
+
+To test the store upload itself: `sh dev/store/zip.sh` (it fails if a file the pages or manifest name is missing), unzip it to a folder, then `PERKIT_EXT=<that folder> node dev/tests/e2e/run.mjs`.

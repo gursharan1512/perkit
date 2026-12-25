@@ -29,7 +29,9 @@ const OUT = resolve(process.argv[2] || mkdtempSync(join(tmpdir(), 'perkit-e2e-ou
 mkdirSync(OUT, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'perkit-e2e-'));
 const ext = join(tmp, 'ext');
-cpSync(ROOT, ext, { recursive: true, filter: (p) => !/\/(dev|\.git)(\/|$)/.test(p.slice(ROOT.length)) });
+// PERKIT_EXT=<folder>: test that folder instead, e.g. the unzipped store upload (dev/store/zip.sh).
+const SRC = resolve(process.env.PERKIT_EXT || ROOT);
+cpSync(SRC, ext, { recursive: true, filter: (p) => !/\/(dev|\.git)(\/|$)/.test(p.slice(SRC.length)) });
 const man = JSON.parse(readFileSync(join(ext, 'manifest.json'), 'utf8'));
 man.host_permissions = [...man.host_permissions, 'https://*/*', 'http://*/*'];
 writeFileSync(join(ext, 'manifest.json'), JSON.stringify(man));
