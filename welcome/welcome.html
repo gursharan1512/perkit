@@ -8,34 +8,48 @@
   </head>
   <body>
     <main>
-      <header>
-        <img class="logo" src="../icons/logo.svg" alt="" />
-        <h1>Welcome to PerkIt</h1>
-        <p class="lead">PerkIt adds your Chase, Amex, Citi and Wells Fargo card offers and remembers them. Everything stays on this computer.</p>
-      </header>
+      <p class="brand"><img class="logo" src="../icons/logo.svg" alt="" />PerkIt</p>
 
-      <section class="step">
-        <span class="num">1</span>
-        <div class="body">
-          <h2>See your offers when you shop</h2>
-          <p>When you visit a store you have an offer for, PerkIt shows a small box: which card to use, the deal and when it ends.</p>
-          <button id="turnOn" class="primary" type="button">Show my offers on store sites</button>
-          <p id="onMsg" class="ok" hidden>On. Turn it off anytime at the bottom of the PerkIt popup.</p>
-          <p id="noMsg" class="muted" hidden>No problem. PerkIt's icon still shows a number on stores you have offers for: click it to see them.</p>
-          <p class="fine">Chrome will ask to let PerkIt "read and change your data on all websites". PerkIt only compares a site's name (like nike.com) with your offers, on this computer. It never reads pages, and never saves or sends the sites you visit.</p>
+      <section class="choice" aria-labelledby="choiceTitle">
+        <div class="ask">
+          <h1 id="choiceTitle">See which card to use, right on the store's site</h1>
+          <p class="lead">When you visit a store you have an offer for, PerkIt shows a small box with the card to pay with, the deal and when it ends.</p>
+          <div class="actions">
+            <button id="turnOn" class="primary" type="button">Show my offers on store sites</button>
+            <button id="notNow" class="quiet" type="button">Not now</button>
+          </div>
+          <p id="onMsg" class="ok" role="status" hidden>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            On. You can turn it off at the bottom of the PerkIt popup.
+          </p>
+          <p id="noMsg" class="note" role="status" hidden>Off. PerkIt's icon still shows a number on stores you have offers for; click it to see them. You can turn the box on later at the bottom of the PerkIt popup.</p>
+          <p id="fine" class="fine">Chrome will ask to let PerkIt "Read and change all your data on all websites". PerkIt only compares the site's address (like nike.com) with your offers, on this computer. It doesn't read the page, and never saves or sends the sites you visit.</p>
+        </div>
+
+        <!-- A picture of the real box (src/sitebox.js), with made-up offers. Not interactive. -->
+        <div class="preview" aria-hidden="true">
+          <div class="site">
+            <div class="site-bar"><span class="site-name">Northline</span><span class="site-nav"></span></div>
+            <div class="site-hero"><span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="btn"></span></div>
+          </div>
+          <div class="box">
+            <div class="b-brand"><img src="../icons/logo.svg" alt="" />PerkIt<span class="b-x">×</span></div>
+            <div class="b-store"><b>Northline Outfitters</b><span>2 offers on northlineoutfitters.com</span></div>
+            <ul>
+              <li><div class="b-row"><b>$20 back on $100+</b><span>Jan 14</span></div><span class="chip"><i class="art gold"></i>Gold Card</span></li>
+              <li><div class="b-row"><b>$15 back on $75+</b><span>Jan 2</span></div><span class="chip"><i class="art blue"></i>Freedom Unlimited</span></li>
+            </ul>
+          </div>
         </div>
       </section>
 
-      <section class="step">
-        <span class="num">2</span>
-        <div class="body">
-          <h2>Add your offers</h2>
-          <p>Sign in to your bank's offers page, then click the PerkIt icon and press <strong>Add all offers</strong>.</p>
-          <div id="banks" class="banks"></div>
-        </div>
+      <section class="add" aria-labelledby="addTitle">
+        <h2 id="addTitle">Then add your offers</h2>
+        <p>Sign in to your bank, open its offers page, then click the PerkIt icon and press <strong>Add all offers</strong>.</p>
+        <div id="banks" class="banks"></div>
+        <p class="note small">Capital One offers can't be added ahead of time, so PerkIt saves them and reminds you on the store's site.</p>
+        <p class="tip">Pin PerkIt so its icon is always in view: click the puzzle-piece icon next to the address bar, then the pin next to PerkIt.</p>
       </section>
-
-      <p class="tip">Tip: pin PerkIt so its icon is always visible: click the puzzle-piece icon next to the address bar, then the pin next to PerkIt.</p>
     </main>
     <script src="../src/banks/index.js"></script>
     <script src="welcome.js"></script>

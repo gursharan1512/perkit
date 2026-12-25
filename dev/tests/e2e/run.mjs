@@ -532,6 +532,35 @@ await shot(p, 'popup-search.png');
   await close(pj);
 }
 
+// Welcome page (opened once after install): the store-box choice, with "Not now", and the bank links with their icons.
+{
+  const setBox = (on) => ev(sw, `chrome.storage.local.get('prefs').then(({ prefs = {} }) => chrome.storage.local.set({ prefs: { ...prefs, siteBox: ${on} } })).then(() => 'ok')`);
+  await setBox(false); // as on a first install
+  const pw = await target(`chrome-extension://${extId}/welcome/welcome.html`, true);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }, pw.sid);
+  await sleep(1500);
+  const w0 = await ev(pw.sid, `({ banks: [...document.querySelectorAll('.bank')].map((a) => a.textContent).join(','), choice: !document.getElementById('turnOn').parentElement.hidden })`);
+  check('Welcome: 5 bank links, the choice shown', w0?.banks === 'Open Chase,Open Amex,Open Citi,Open Wells Fargo,Open Capital One' && w0.choice, w0);
+  await shot(pw, 'welcome.png');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 1300, deviceScaleFactor: 1, mobile: true }, pw.sid);
+  await sleep(500);
+  const wn = await ev(pw.sid, `({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
+  check('Welcome: fits a narrow window (no sideways scrolling)', wn && wn.sw <= wn.cw, wn);
+  await shot(pw, 'welcome-narrow.png');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }, pw.sid);
+  await ev(pw.sid, `document.getElementById('notNow').click()`);
+  await sleep(300);
+  const w1 = await ev(pw.sid, `({ off: !document.getElementById('noMsg').hidden, buttons: !document.getElementById('turnOn').parentElement.hidden })`);
+  check('Welcome: "Not now" says how to turn it on later, buttons gone', w1?.off && !w1.buttons, w1);
+  await setBox(true); // already on (all-sites access is granted in this test copy): says so, no buttons
+  await send('Page.reload', {}, pw.sid);
+  await sleep(1200);
+  const w2 = await ev(pw.sid, `({ on: !document.getElementById('onMsg').hidden, buttons: !document.getElementById('turnOn').parentElement.hidden, fine: !document.getElementById('fine').hidden })`);
+  check('Welcome: with the box already on, says "On", no buttons, no Chrome note', w2?.on && !w2.buttons && !w2.fine, w2);
+  await shot(pw, 'welcome-on.png');
+  await close(pw);
+}
+
 // 3b. Activity with many entries, in a window as tall as the real popup (Chrome sizes it to the page,
 // at most 600): the panel's title and verdict are inside the window, not cut off above it.
 await ev(sw, `chrome.storage.local.get('health:chase').then((s) => { const h = s['health:chase'] || { counts: {}, events: [], runs: [] }; for (let i = 0; i < 8; i++) h.events.push({ at: Date.now() - (i + 1) * 6e4, level: 'warn', code: i % 2 ? 'scan.odd' : 'fast.devStop', d: 'x' }); return chrome.storage.local.set({ 'health:chase': h }); })`);
