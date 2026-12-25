@@ -1031,6 +1031,7 @@ async function loadPrefs() {
 
 // What each problem means, and what to do about it ({bank} = the bank's name).
 const PROBLEMS = {
+  'fast.devStop': ['A developer test stopped a run', 'Nothing to do (only on with the developer switch).'],
   'fast.fallback': ["The quick way of adding didn't work", 'PerkIt clicked each offer instead, so your offers were still added. Nothing to do.'],
   'scan.odd': ['A saved offer list looked wrong', 'Some offers may show the wrong status. Run PerkIt on {bank} again; if it repeats, send a report.'],
   'card.note': ['A card had a problem during a run', null], // the note itself says what happened
@@ -1049,7 +1050,7 @@ const PROBLEMS = {
   'box.ref': ['A "Mark used" click on a store\'s site did nothing', 'Mark it used in the PerkIt popup instead (My offers).'],
 };
 const problemText = (e) => {
-  const [what, todo] = PROBLEMS[e.code] || (e.code.startsWith('crash.') ? ['PerkIt hit an error', 'Part of its work stopped. If it happens again, send a report.'] : [e.code, null]);
+  const [what, todo] = PROBLEMS[e.code] || (e.code.startsWith('crash.') ? ['PerkIt hit an error', 'Part of its work stopped. If it happens again, send a report.'] : ['Something unexpected happened during a run', null]); // never a bare code
   const name = e.bank === 'app' ? 'PerkIt' : bankName(e.bank);
   const note = e.code === 'card.note' && e.d ? e.d.replaceAll('<card>', 'a card') : null; // the log keeps no card names
   return { what: what.replaceAll('{bank}', name), todo: (todo || note || '').replaceAll('{bank}', name) };
@@ -1161,6 +1162,9 @@ async function openHealth() {
   $('healthTech').replaceChildren(...Object.entries(health).map(([id, h]) => techFor(id, h)));
   $('healthDetails').hidden = !Object.keys(health).length;
   $('healthCopied').hidden = true;
+  // The popup window is only as tall as the page behind the panel: grow it first, so the panel's top
+  // (title, verdict) isn't cut off above the window.
+  document.body.style.minHeight = '580px';
   if (!$('healthView').open) $('healthView').showModal();
   await chrome.storage.local.set({ healthSeen: Date.now() });
   $('healthDot').hidden = true;
@@ -1188,6 +1192,7 @@ $('healthClear').onclick = async () => {
   await openHealth();
 };
 $('healthView').addEventListener('close', () => {
+  document.body.style.minHeight = '';
   clearedHealth = null;
   $('healthClear').textContent = 'Clear activity';
 });

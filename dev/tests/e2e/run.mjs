@@ -519,6 +519,28 @@ r = await search(p, 'store');
 check('Search "store": 3 added offers, then 5 Capital One offers (the list scrolls)', r?.length === 8 && r.slice(0, 3).every((x) => !/Capital One/.test(x)) && r.slice(3).every((x) => /Savor/.test(x) && /Online|In store/.test(x)), r);
 await shot(p, 'popup-search.png');
 
+// 3b. Activity with many entries, in a window as tall as the real popup (Chrome sizes it to the page,
+// at most 600): the panel's title and verdict are inside the window, not cut off above it.
+await ev(sw, `chrome.storage.local.get('health:chase').then((s) => { const h = s['health:chase'] || { counts: {}, events: [], runs: [] }; for (let i = 0; i < 8; i++) h.events.push({ at: Date.now() - (i + 1) * 6e4, level: 'warn', code: i % 2 ? 'scan.odd' : 'fast.devStop', d: 'x' }); return chrome.storage.local.set({ 'health:chase': h }); })`);
+{
+  const pa = await popup();
+  const fit = async () => {
+    const hh = await ev(pa.sid, 'Math.min(600, Math.ceil(document.body.getBoundingClientRect().height))');
+    await send('Emulation.setDeviceMetricsOverride', { width: 380, height: hh, deviceScaleFactor: 1, mobile: false }, pa.sid);
+    await sleep(400);
+    return hh;
+  };
+  await fit();
+  await ev(pa.sid, `document.getElementById('healthBtn').click()`);
+  await sleep(800);
+  const winH = await fit(); // the popup grows to fit the panel, as Chrome does
+  const box = await ev(pa.sid, `(() => { const d = document.getElementById('healthView').getBoundingClientRect(); const t = document.getElementById('healthTitle').getBoundingClientRect(); return { top: Math.round(d.top), bottom: Math.round(d.bottom), titleTop: Math.round(t.top), win: innerHeight, raw: /fast\.devStop/.test(document.getElementById('healthView').innerText) }; })()`);
+  check('Activity: the panel fits in the popup window, its title shows', box && box.top >= 0 && box.titleTop >= 0 && box.bottom <= box.win && winH > 500, box);
+  check('Activity: no bare codes like "fast.devStop"', box && !box.raw, box);
+  await shot(pa, 'popup-activity.png');
+  await close(pa);
+}
+
 // 4. My cards
 await ev(p.sid, `document.getElementById('tabCards').click()`);
 await sleep(600);
